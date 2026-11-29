@@ -1,0 +1,26 @@
+# MIT License - see LICENSE file in the project root for details.
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Barry contributors
+name: barry
+version: 1.0.0
+description: Scan, localize, and decode barcodes from grayscale frames with the Barry engine on native Flutter platforms and the web.
+
+environment:
+  sdk: '>=3.14.0 <4.0.0'
+  flutter: '>=3.50.0'
+
+platforms:
+  android:
+  ios:
+  macos:
+  linux:
+  windows:
+  web:
+
+dependencies:
+  flutter:
+    sdk: flutter
+  code_assets: ^2.2.0
+  ffi: ^2.1.4
+  hooks: ^2.2.0
+  native_toolchain_c: ^0.19.4

@@ -1,0 +1,40 @@
+# Local environments and explicitly provisioned tool installations
+.venv/
+.tools/
+.cache/
+node_modules/
+.dart_tool/
+.flutter-plugins-dependencies
+
+# Compilation, freezing, packaging and generated test outputs
+build/
+dist/
+target/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Android local state and machine-specific configuration
+.gradle/
+.cxx/
+.externalNativeBuild/
+local.properties
+
+# Credentials and signing material; only sanitized templates are eligible
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+.secrets/
+.signing/
+
+# Host metadata; selected weights and generated fixture resources are source
+.DS_Store
+._*

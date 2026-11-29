@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="135" height="40" viewBox="0 0 135 40">
+  <title>Launch in your Browser</title>
+  <rect width="135" height="40" rx="6" fill="#a6a6a6" />
+  <rect x="1" y="1" width="133" height="38" rx="5" fill="#000" />
+  <g fill="none" stroke="#fff" stroke-width="1.5">
+    <circle cx="21" cy="20" r="12" />
+    <ellipse cx="21" cy="20" rx="5.5" ry="12" />
+    <path d="M9 20H33 M11.5 13.5H30.5 M11.5 26.5H30.5" />
+  </g>
+  <g fill="#fff" font-family="Arial, sans-serif">
+    <text x="41" y="14" font-size="10">Launch in your</text>
+    <text x="40" y="30" font-size="20">Browser</text>
+  </g>
+</svg>

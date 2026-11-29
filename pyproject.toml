@@ -1,0 +1,42 @@
+# MIT License - see LICENSE file in the project root for details.
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Barry contributors
+# Source distributions retain standalone build and offline support inputs;
+# wheels carry only the runtime library and applicable redistribution texts.
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "barry-scanner"
+version = "1.0.0"
+requires-python = ">=3.12"
+description = "Python records and ctypes bridge for the Rust Barry scanner"
+readme = "README.md"
+license = "MIT"
+license-files = [
+  "LICENSE", "THIRD-PARTY-NOTICES.md", "LICENSE-ASSETS.json",
+  "src/rust/LICENSE-Code128", "src/rust/NOTICE-Code128",
+  "src/rust/NOTICE-LinearFormats", "src/rust/NOTICE-MaxiCode", "src/rust/NOTICE-PDF417",
+  "src/rust/NOTICE-DotCode",
+]
+
+[project.optional-dependencies]
+images = ["Pillow"]
+typecheck = ["mypy==1.19.1"]
+dev = ["Pillow", "numpy", "zint-bindings==1.2.2", "psutil==7.2.2; sys_platform == 'darwin'"]
+ml = ["torch>=2.14.1", "Pillow", "numpy"]
+
+[project.scripts]
+barry = "barry.__main__:main"
+barry-backend-info = "barry.backend_info:main"
+
+[tool.setuptools]
+packages = ["barry"]
+package-dir = {"" = "src/python/src"}
+include-package-data = false
+
+
+[tool.setuptools.package-data]
+barry = ["py.typed", "LICENSE-Code128", "NOTICE-Code128", "NOTICE-LinearFormats"]

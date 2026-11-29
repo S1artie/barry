@@ -1,0 +1,31 @@
+# MIT License - see LICENSE file in the project root for details.
+# SPDX-License-Identifier: MIT AND BSD-3-Clause
+# Copyright (c) 2026 Barry contributors
+name: barry_flutter_mobile
+description: Offline Barry rear-camera scanner sample.
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  barry:
+    path: ../../dist/flutter
+  barry_flutter_common:
+    path: ../barry-flutter-common
+  camera: 0.12.2
+  material_ui: 1.11.0
+  shared_preferences: 2.5.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/

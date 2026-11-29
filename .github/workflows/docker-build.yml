@@ -1,0 +1,53 @@
+# MIT License - see LICENSE file in the project root for details.
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Barry contributors
+name: Docker full build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Docker linux-x86_64
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and verify the Docker distribution
+        run: python3.14 tools/build.py --docker
+      - name: Run Rust library tests
+        shell: bash
+        run: |
+          toolchain=$(python3.14 -c 'import tomllib; print(tomllib.load(open("src/rust/Cargo.toml", "rb"))["package"]["rust-version"])')
+          rustup toolchain install "$toolchain" --profile minimal
+          cargo "+$toolchain" test --locked -p barry --lib -- --test-threads=1
+      - name: Prepare snapshot archive for upload
+        id: snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          archives=(dist/barry-distribution-[0-9]*.tar.zst)
+          if (( ${#archives[@]} != 1 )); then
+            printf 'Expected one distribution archive, found %s\n' "${#archives[@]}" >&2
+            exit 1
+          fi
+          source=${archives[0]}
+          snapshot=${source##*/}
+          snapshot=${snapshot%.tar.zst}-$(date -u +%Y%m%d-%H%M).tar.zst
+          staging=$(mktemp -d dist/github-upload.XXXXXX)
+          ln "$source" "$staging/$snapshot"
+          printf 'path=%s\n' "$staging/$snapshot" >> "$GITHUB_OUTPUT"
+      - name: Upload the distribution archive
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.snapshot.outputs.path }}
+          archive: false
+          if-no-files-found: error

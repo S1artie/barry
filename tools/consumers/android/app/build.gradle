@@ -1,0 +1,64 @@
+// MIT License - see LICENSE file in the project root for details.
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Barry contributors
+plugins { id 'com.android.application' }
+def aar = providers.gradleProperty('barryAar').get()
+def controls = providers.gradleProperty('barryControls').get()
+android {
+    namespace 'org.barry.smoke'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    ndkVersion '27.2.12479018'
+    defaultConfig {
+        applicationId 'org.barry.smoke'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+        externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_static' } }
+    }
+    buildFeatures { prefab true }
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+            // loadPackaged authenticates the sealed AAR bytes before loading.
+            keepDebugSymbols += ['**/libbarry.so']
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+    externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
+    sourceSets { main { assets.srcDirs = [controls] } }
+    // Exercise JNI keep rules in the runnable development APK too. Its debug
+    // certificate is only for this local smoke, never a distribution identity.
+    buildTypes {
+        debug { minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'consumer-rules.pro' }
+        release { minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'consumer-rules.pro' }
+    }
+}
+dependencies {
+    implementation files(aar)
+    implementation 'androidx.camera:camera-core:1.3.4'
+}
+
+// Explicit provisioning only: resolve raw host tools and classpaths, never attach
+// compilation, lint, dex, native-build or packaging tasks to this cache operation.
+tasks.register('prepareSmokeDependencies') {
+    doLast {
+        def os = System.getProperty('os.name')
+        def host = os.startsWith('Mac') ? 'osx' : os == 'Linux' ? 'linux' : null
+        if (host == null) throw new GradleException('This sample provisions macOS/Linux host tools only')
+        def rawTools = configurations.detachedConfiguration(
+            dependencies.create('com.android.tools.build:aapt2:8.7.3-12006047:' + host + '@jar'),
+            dependencies.create('com.android.tools.lint:lint-gradle:31.7.3'))
+        def selected = ['debugCompileClasspath', 'releaseCompileClasspath',
+                        'debugRuntimeClasspath', 'releaseRuntimeClasspath',
+                        '_internal_prefab_binary'].collect { configurations.getByName(it) }
+        (selected + [rawTools]).each { configuration ->
+            configuration.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+                if (!artifact.file.isFile()) throw new GradleException('Resolved tool archive is absent')
+                logger.lifecycle('Cached ' + artifact.moduleVersion.id + ' ' + artifact.file.name)
+            }
+        }
+    }
+}
