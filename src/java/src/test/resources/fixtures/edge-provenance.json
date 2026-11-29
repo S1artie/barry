@@ -1,0 +1,41 @@
+{
+  "fixtures": [
+    {
+      "fixture": 0,
+      "name": "long-payload",
+      "reference_sha256": "9768366e18148708138773f29852f162aae66281779e267dc9cc7414f92a0967",
+      "resource": "edge-long-payload.gray.gz",
+      "source": "build/testdata/data_matrix/count-1000-seed-0/a76c692047135a7bc1ecfcf0f6fe89ba403732760e436a796300e9e57d553952/images/000080.png",
+      "source_sha256": "89c1bb1696a95a0631b26d19b55dc6714b8073d369b8e99cc1b3bf25a212e555"
+    },
+    {
+      "fixture": 1,
+      "name": "nul-text",
+      "reference_sha256": "ec04300dc95031e9ac4facc512ddbb10e68868800d9506480fe4a8696c1403bf",
+      "resource": "edge-nul-text.gray.gz",
+      "source": "build/testdata/data_matrix/count-1000-seed-0/a76c692047135a7bc1ecfcf0f6fe89ba403732760e436a796300e9e57d553952/images/000021.png",
+      "source_sha256": "f9498405b72cd744433fb45deb4f7a67c0040345b2df153742870b7749e92749"
+    },
+    {
+      "fixture": 2,
+      "name": "byte-only",
+      "reference_sha256": "3accbd7ed5cf30faf311008a2973548be653db5ae4cb53fd504b095e6a37482c",
+      "resource": "edge-byte-only.gray.gz",
+      "source": "build/testdata/data_matrix/count-1000-seed-0/a76c692047135a7bc1ecfcf0f6fe89ba403732760e436a796300e9e57d553952/images/000040.png",
+      "source_sha256": "a1fd5b2edf880dc64277957fbdfb094196e903aee7b1bc0a098357fe883c8b5b"
+    },
+    {
+      "fixture": 3,
+      "name": "qr-unicode",
+      "not_a_frozen_quality_cohort": true,
+      "qrErrorCorrection": "Q",
+      "qrMask": 3,
+      "qrVersion": 2,
+      "requested_error_minimum": "M",
+      "resource": "edge-qr-unicode.gray.gz",
+      "source": "independent-segno-minimum-M-v2-mask3-UTF8-ECI-control",
+      "writer_version": "1.6.6"
+    }
+  ],
+  "schema_version": 1
+}

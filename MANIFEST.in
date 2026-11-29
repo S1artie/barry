@@ -1,0 +1,111 @@
+# MIT License - see LICENSE file in the project root for details.
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Barry contributors
+# The sdist is a standalone source tree, not a copy of a developer environment.
+include LICENSE LICENSE-ASSETS.json THIRD-PARTY-NOTICES.md README.md AGENTS.md
+include Cargo.toml Cargo.lock pyproject.toml MANIFEST.in .gitignore .gitattributes
+include Dockerfile .dockerignore
+include assets/barry-logo-full.svg assets/barry-logo-full-dark.svg assets/barry-logo-small.svg assets/web-app.svg
+recursive-include docs *.md
+include src/python/README.md
+recursive-include src/python/src/barry *.py py.typed LICENSE-* NOTICE-*
+recursive-include src/rust *.rs Cargo.toml LICENSE-* NOTICE-* *.md
+recursive-include src/wasm *.rs *.mjs *.js *.ts *.json Cargo.toml
+recursive-include src/flutter *.dart *.yaml *.md *.c *.h
+include src/java/pom.xml
+recursive-include src/java/api *.txt
+recursive-include src/java/src *.java *.properties *.gray.gz *.json
+recursive-include bindings *.h
+recursive-include tools *.py *.mjs *.json *.rs *.c *.h *.cpp *.java *.swift *.sh *.gradle *.properties *.pro *.xml *.txt *.md *.dart *.yaml Cargo.toml Cargo.lock
+include tools/consumers/flutter/bindings/generator.lock
+recursive-include tests *.py *.mjs *.mts *.json *.rs *.avif Cargo.toml LICENSE-* NOTICE-*
+recursive-include examples *.rs *.c *.cpp *.h *.java *.swift *.py *.sh *.mjs *.ts *.html *.css *.json *.gradle *.properties *.pro *.xml *.txt *.md *.cmake *.pbxproj *.xcworkspacedata *.xcscheme *.plist *.xcconfig Cargo.toml Cargo.lock
+recursive-include apps *.java *.xml *.md *.py *.toml
+recursive-include apps/barry-flutter-common *.dart *.yaml *.png pubspec.lock LICENSE-* NOTICE-*
+recursive-include apps/barry-flutter-mobile *.dart *.yaml *.kt *.kts *.properties *.swift *.h *.plist *.storyboard *.xml *.pbxproj *.xcscheme *.xcsettings *.xcworkspacedata *.xcconfig *.png *.json *.md .gitignore .metadata pubspec.lock
+recursive-include apps/barry-flutter-gui *.dart *.yaml *.c *.cc *.cpp *.h *.swift *.plist *.entitlements *.xcconfig *.xib *.pbxproj *.xcscheme *.xcworkspacedata *.html *.json *.png *.ico *.rc *.manifest *.md CMakeLists.txt .gitignore .metadata pubspec.lock
+include apps/barry-flutter-mobile/android/gradlew apps/barry-flutter-mobile/android/gradlew.bat
+include apps/barry-flutter-mobile/android/gradle/wrapper/gradle-wrapper.jar
+prune apps/barry-flutter-mobile/.idea
+prune apps/barry-flutter-gui/.idea
+prune apps/barry-flutter-common/build
+prune apps/barry-flutter-mobile/build
+prune apps/barry-flutter-gui/build
+prune apps/barry-flutter-common/.dart_tool
+prune apps/barry-flutter-mobile/.dart_tool
+prune apps/barry-flutter-gui/.dart_tool
+prune apps/barry-flutter-mobile/android/.gradle
+prune apps/barry-flutter-mobile/ios/Pods
+prune apps/barry-flutter-mobile/ios/Flutter/ephemeral
+prune apps/barry-flutter-gui/macos/Pods
+prune apps/barry-flutter-gui/macos/Flutter/ephemeral
+prune apps/barry-flutter-gui/linux/flutter/ephemeral
+prune apps/barry-flutter-gui/windows/flutter/ephemeral
+prune apps/barry-flutter-common/.widget_preview
+prune apps/barry-flutter-mobile/.widget_preview
+prune apps/barry-flutter-gui/.widget_preview
+exclude apps/barry-flutter-mobile/ios/Flutter/Generated.xcconfig
+exclude apps/barry-flutter-mobile/ios/Flutter/flutter_export_environment.sh
+exclude apps/barry-flutter-mobile/ios/Flutter/.last_build_id
+exclude apps/barry-flutter-mobile/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+exclude apps/barry-flutter-mobile/ios/Runner/GeneratedPluginRegistrant.h
+exclude apps/barry-flutter-mobile/ios/Runner/GeneratedPluginRegistrant.m
+exclude apps/barry-flutter-gui/macos/Flutter/GeneratedPluginRegistrant.swift
+exclude apps/barry-flutter-gui/linux/flutter/generated_plugin_registrant.cc
+exclude apps/barry-flutter-gui/linux/flutter/generated_plugin_registrant.h
+exclude apps/barry-flutter-gui/linux/flutter/generated_plugins.cmake
+exclude apps/barry-flutter-gui/windows/flutter/generated_plugin_registrant.cc
+exclude apps/barry-flutter-gui/windows/flutter/generated_plugin_registrant.h
+exclude apps/barry-flutter-gui/windows/flutter/generated_plugins.cmake
+exclude apps/barry-flutter-gui/web/still_worker.js apps/barry-flutter-gui/web/still_worker.js.map apps/barry-flutter-gui/web/still_worker.js.deps
+exclude apps/barry-flutter-gui/assets/offline_notices.json apps/barry-flutter-mobile/assets/offline_notices.json
+exclude apps/barry-flutter-gui/assets/offline-notice-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].txt
+exclude apps/barry-flutter-mobile/assets/offline-notice-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].txt
+global-exclude *.iml .flutter-plugins-dependencies
+include apps/barry-python-gui/LICENSE
+recursive-include .github/workflows *.yml *.yaml
+
+# Historical research is checkout-only.
+prune cnn/models
+prune tools/developer
+exclude tools/cnn_numerical_vectors.py tools/rust_owned_numerical_fixture.rs
+exclude tools/rust_wasm_numerical_bridge.rs tools/rust_wasm_numerical_worker.mjs tools/rust_wasm_numerical_browser.mjs
+
+# Neither VCS state nor installed/compiled inputs belong to the source archive.
+prune .git
+prune .tools
+prune .cache
+prune .venv
+prune build
+prune dist
+prune target
+prune tools/browser/node_modules
+prune native
+prune src/rust/target
+prune src/wasm/target
+prune src/java/target
+prune apps/barry-java-gui/target
+prune apps/barry-python-gui/build
+prune apps/barry-python-gui/dist
+prune examples/java/target
+prune examples/rust/target
+prune tools/consumers/rust/target
+prune tools/consumers/java/target
+prune tools/consumers/android/.gradle
+prune tools/consumers/android/.cxx
+prune tools/consumers/android/.externalNativeBuild
+prune tools/consumers/android/app/.cxx
+prune tools/consumers/android/app/.externalNativeBuild
+prune tools/consumers/android/build
+prune tools/consumers/android/app/build
+prune examples/android/.gradle
+prune examples/android/.cxx
+prune examples/android/.externalNativeBuild
+prune examples/android/app/.cxx
+prune examples/android/app/.externalNativeBuild
+prune examples/android/build
+prune examples/android/app/build
+global-exclude */build/* */dist/* */target/* */.gradle/* */.cxx/* */.externalNativeBuild/*
+global-exclude */node_modules/* */__pycache__/* */*.egg-info/* */.cache/* */.venv/* */.dart_tool/*
+global-exclude */DerivedData/* */xcuserdata/* */.swiftpm/*
+global-exclude *.pyc *.pyo .DS_Store local.properties

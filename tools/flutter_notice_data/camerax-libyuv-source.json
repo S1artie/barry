@@ -1,0 +1,17 @@
+{
+  "coordinate": "androidx.camera:camera-core:1.6.2",
+  "archive": {
+    "sha256": "ebd66f090414f4c12f23a55b5023aeee1b096da8a06c02a0b6fb3520c4ddadf6",
+    "size": 1213194
+  },
+  "pom": {
+    "sha256": "cddb5bb0653654d8b7c2833484f4684d881dc7509411132e73a5fb4b167fd13c",
+    "size": 7109
+  },
+  "pom_source": "https://dl.google.com/dl/android/maven2/androidx/camera/camera-core/1.6.2/camera-core-1.6.2.pom",
+  "declared_license": "BSD-3-Clause",
+  "declaration_url": "https://opensource.org/licenses/BSD-3-Clause",
+  "full_grant_url": "https://chromium.googlesource.com/libyuv/libyuv/+/refs/heads/main/LICENSE?format=TEXT",
+  "grant_sha256": "2b2cc1180c7e6988328ad2033b04b80117419db9c4c584918bbb3cfec7e9364f",
+  "scope": "Full upstream libyuv grant matching CameraX Core 1.6.2 POM attribution and the selected AAR identity; this does not identify the vendored source revision or reproduce the binary."
+}

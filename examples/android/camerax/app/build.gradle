@@ -1,0 +1,93 @@
+// MIT License - see LICENSE file in the project root for details.
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Barry contributors
+plugins { id 'com.android.application' }
+
+final String selected = providers.gradleProperty('barryAar').orNull
+if (selected == null || !new File(selected).isAbsolute() || !new File(selected).isFile()) {
+    throw new GradleException('Pass -PbarryAar=/absolute/path/to/the-selected.aar')
+}
+
+android {
+    namespace 'de.firehead.barry.camerax'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+    defaultConfig {
+        applicationId 'de.firehead.barry.camerax'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    packaging { jniLibs { useLegacyPackaging true; keepDebugSymbols += ['**/libbarry.so'] } }
+}
+
+dependencies {
+    implementation files(selected)
+    ['core', 'camera2', 'lifecycle', 'view'].each {
+        implementation "androidx.camera:camera-$it:1.6.2"
+    }
+    implementation 'androidx.activity:activity:1.9.3'
+    androidTestImplementation 'androidx.test:core:1.7.0'
+    androidTestImplementation 'androidx.test:runner:1.7.0'
+    androidTestImplementation 'androidx.test.ext:junit:1.3.0'
+}
+
+// Only the test APK receives the single public fixture. No private or generated truth is staged.
+abstract class StageControlledFrame extends DefaultTask {
+    @InputFile abstract RegularFileProperty getFixture()
+    @OutputDirectory abstract DirectoryProperty getOutputDirectory()
+    @TaskAction void stage() {
+        final File output = outputDirectory.file('ean_13-000000.gray').get().asFile
+        output.parentFile.mkdirs()
+        fixture.get().asFile.withInputStream { source ->
+            new java.util.zip.GZIPInputStream(source).withCloseable { gray ->
+                java.nio.file.Files.copy(gray, output.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+    }
+}
+final def stage = tasks.register('stageControlledFrame', StageControlledFrame) {
+    fixture.set(rootProject.file(providers.gradleProperty('barryTestFixture').getOrElse(
+            '../../../src/java/src/test/resources/fixtures/ean_13-000000.gray.gz')))
+    outputDirectory.set(layout.buildDirectory.dir('generated/controlled-frame-raw'))
+}
+androidComponents.onVariants(androidComponents.selector().withBuildType('debug')) { variant ->
+    variant.androidTest.sources.assets.addGeneratedSourceDirectory(stage, { it.outputDirectory })
+}
+
+// Resolve Gradle/AGP's test runner tools as well as the app and instrumentation classpaths.
+final def sdkDirectory = androidComponents.sdkComponents.sdkDirectory
+tasks.register('prepareExampleDependencies') {
+    doLast {
+        final File sdk = sdkDirectory.get().asFile
+        if (!new File(sdk, 'platforms/android-36/android.jar').isFile() ||
+                !new File(sdk, 'build-tools/36.0.0/aapt2').isFile()) {
+            throw new GradleException('Explicitly install platforms;android-36 and build-tools;36.0.0 first')
+        }
+        final String os = System.getProperty('os.name')
+        final String host = os.startsWith('Mac') ? 'osx' : os == 'Linux' ? 'linux' : null
+        if (!host) throw new GradleException('Provision on macOS or Linux')
+        final def tools = configurations.detachedConfiguration(
+                dependencies.create("com.android.tools.build:aapt2:9.5.1-16666295:${host}@jar"),
+                dependencies.create('com.android.tools.lint:lint-gradle:32.5.1'),
+                dependencies.create('com.android.tools.utp:gradle-work-action:32.5.1'))
+        final def classpaths = configurations.findAll { it.canBeResolved && (
+                it.name.endsWith('CompileClasspath') || it.name.endsWith('RuntimeClasspath') ||
+                it.name.startsWith('_internal-unified-test-platform-')) }
+        (classpaths + [tools]).each { config ->
+            config.incoming.artifactView { componentFilter { id ->
+                !(id instanceof org.gradle.api.artifacts.component.ProjectComponentIdentifier)
+            } }.artifacts.artifacts.each { artifact ->
+                if (!artifact.file.isFile()) throw new GradleException('Missing ' + artifact.id)
+                logger.lifecycle('Cached ' + artifact.file.name)
+            }
+        }
+    }
+}

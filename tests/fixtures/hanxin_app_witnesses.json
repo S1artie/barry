@@ -1,0 +1,33 @@
+{
+  "source": "Zint 4896136bdbebb1a0908a5cc419513efa5bf4bf70 via zint-bindings 1.2.2, named producer18 witnesses; matrix_hex is MSB-first in row-major order with zero tail padding. modules_sha256 hashes one byte (0 or 1) per module.",
+  "witnesses": [
+    {
+      "case_id": "hanxin-opaque-binary",
+      "dimension": 27,
+      "inverted": true,
+      "text": null,
+      "payload_hex": "00ff1d",
+      "version": 3,
+      "level": 3,
+      "mask": 2,
+      "gs1": false,
+      "eci_controls": [],
+      "modules_sha256": "1cb94ae2ad94e64457a8f4df7b076530e6fa3109e4fb28b714f94d728559afdf",
+      "matrix_hex": "febc8ff0125c06fb53bed05a405ae1a4eb5cf89d6bb0cba801920017ffe804fa0d88bfbe877fdfd894925de8c924b3e93fffecd2649231f0493ff1323c0a92f4000e400fec06ea04c91d7e8483a8515f05eaa4afbd520407a97fbf80"
+    },
+    {
+      "case_id": "hanxin-utf8-eci",
+      "dimension": 29,
+      "inverted": false,
+      "text": "汉é",
+      "payload_hex": "e6b189c3a9",
+      "version": 4,
+      "level": 4,
+      "mask": 3,
+      "gs1": false,
+      "eci_controls": [[0, 26]],
+      "modules_sha256": "96484a5d659ebbc0bffd013f0b1be623c358b575e6a0ddfdccb9c6746996c6ab",
+      "matrix_hex": "fe72c3fc00c3806fa422fb418d305ae5403ad74e31d6baa86ea0194f00189c0604ca7fe66686f2832b7e15fc9bbf3c59aa3fa3fffa5320004bc4a40a38c66bd1ce164a86338f27131031328c0075d403fb6a6ea0494775fa12d3a85792c17abebefbd4b6401ea63f3f80"
+    }
+  ]
+}

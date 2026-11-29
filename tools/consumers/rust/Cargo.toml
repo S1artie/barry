@@ -1,0 +1,13 @@
+# MIT License - see LICENSE file in the project root for details.
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Barry contributors
+# Protocol consumer in the public workspace; binds the single maintained core.
+[package]
+name = "barry-consumer"
+version.workspace = true
+edition = "2021"
+publish = false
+license = "MIT"
+
+[dependencies]
+barry = { path = "../../../src/rust", default-features = false }

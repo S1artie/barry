@@ -1,0 +1,98 @@
+<!-- MIT License - see LICENSE file in the project root for details. -->
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 Barry contributors -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Barry image scanning example</title>
+<style>
+body{font:16px system-ui;max-width:1000px;margin:2rem auto;padding:0 1rem}
+label{display:inline-block;margin:.4rem 0}button{margin:.4rem}
+fieldset{min-inline-size:0}
+#preview{position:relative;width:fit-content;max-width:100%;outline:1px solid #888}
+#preview canvas{display:block;max-width:100%;height:auto}
+#outlines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#outlines polygon{fill:none;stroke:#087ba0;stroke-width:3;vector-effect:non-scaling-stroke}
+#payloads{white-space:pre-wrap;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<h1>Barry image scanner</h1>
+<p>Select a local PNG or JPEG. Decoding and scanning stay in your browser; no image is uploaded. Selecting an image does not start a scan.</p>
+<label>Image <input id="file" type="file" accept="image/*" disabled></label>
+<label>Format <select id="format" disabled><option value="">All supported formats</option></select></label>
+<button id="reset-formats" type="button" disabled>Reset formats</button>
+<fieldset id="ean-upc-options" disabled>
+  <legend>EAN/UPC settings</legend>
+  <label><input type="checkbox" name="ean-upc-subtype" value="EAN_13" checked> EAN-13</label>
+  <label><input type="checkbox" name="ean-upc-subtype" value="EAN_8" checked> EAN-8</label>
+  <label><input type="checkbox" name="ean-upc-subtype" value="UPC_A" checked> UPC-A</label>
+  <label><input type="checkbox" name="ean-upc-subtype" value="UPC_E" checked> UPC-E</label>
+  <label>Supplement (decoding only)
+    <select id="ean-upc-supplement">
+      <option value="IGNORE">Ignore</option>
+      <option value="READ_IF_FOUND">Read if found</option>
+      <option value="REQUIRE_2">Require 2 digits</option>
+      <option value="REQUIRE_5">Require 5 digits</option>
+      <option value="REQUIRE_2_OR_5">Require 2 or 5 digits</option>
+    </select>
+  </label>
+</fieldset>
+<fieldset id="itf-options" disabled>
+  <legend>ITF settings</legend>
+  <label><input type="checkbox" name="itf-subtype" value="STANDARD" checked> Standard ITF</label>
+  <label><input type="checkbox" name="itf-subtype" value="IATA_2_OF_5" checked> IATA 2 of 5</label>
+  <label><input type="checkbox" name="itf-subtype" value="ITF_14" checked> ITF-14</label>
+  <div>Digit bounds (decoding only):
+    <label>Minimum digits <input id="itf-min-length" inputmode="numeric" placeholder="0"></label>
+    <label>Maximum digits <input id="itf-max-length" inputmode="numeric" placeholder="No limit"></label>
+  </div>
+</fieldset>
+<fieldset id="qr-options" disabled>
+  <legend>QR Code subtypes</legend>
+  <label><input type="checkbox" name="qr-subtype" value="MODEL_1" checked> Model 1</label>
+  <label><input type="checkbox" name="qr-subtype" value="MODEL_2" checked> Model 2</label>
+  <label><input type="checkbox" name="qr-subtype" value="MICRO_QR" checked> Micro QR</label>
+</fieldset>
+<fieldset id="pdf417-options" disabled>
+  <legend>PDF417 subtypes</legend>
+  <label><input type="checkbox" name="pdf417-subtype" value="STANDARD" checked> Standard PDF417 (Full and Compact)</label>
+  <label><input type="checkbox" name="pdf417-subtype" value="MICROPDF417" checked> MicroPDF417</label>
+</fieldset>
+<fieldset id="databar-options" aria-describedby="databar-layout-help" disabled>
+  <legend>GS1 DataBar options</legend>
+  <label><input type="checkbox" name="databar-subtype" value="OMNIDIRECTIONAL" checked> Omnidirectional</label>
+  <label><input type="checkbox" name="databar-subtype" value="TRUNCATED" checked> Truncated</label>
+  <label><input type="checkbox" name="databar-subtype" value="STACKED" checked> Stacked</label>
+  <label><input type="checkbox" name="databar-subtype" value="STACKED_OMNIDIRECTIONAL" checked> Stacked Omnidirectional</label>
+  <label><input type="checkbox" name="databar-subtype" value="LIMITED" checked> Limited</label>
+  <label><input type="checkbox" name="databar-subtype" value="EXPANDED" checked> Expanded</label>
+  <label><input type="checkbox" name="databar-subtype" value="EXPANDED_STACKED" checked> Expanded Stacked</label>
+  <label><input type="checkbox" id="databar-read-linked-component" checked> Read linked component</label>
+  <p id="databar-layout-help">
+    A result reported as <em>Omnidirectional or Truncated</em> matches either of those switches.
+    A result reported as <em>Stacked unspecified</em> matches Stacked or Stacked Omnidirectional.
+    The result keeps its ambiguous layout regardless of which switch is on.
+  </p>
+</fieldset>
+<p id="itf-bounds-error" role="alert" hidden></p>
+<button id="scan" type="button" disabled>Scan</button>
+<button id="find" type="button" disabled>Find Regions</button>
+<button id="cancel" type="button" disabled>Cancel / clear</button>
+<p id="status" role="status">Select a PNG or JPEG image, then click Scan or Find Regions.</p>
+<h2>Normalized image preview</h2>
+<div id="preview" hidden>
+  <canvas id="frame" width="1" height="1" aria-label="Normalized grayscale image submitted to the scanner"></canvas>
+  <svg id="outlines" preserveAspectRatio="none" aria-hidden="true"></svg>
+</div>
+<p>EXIF orientation and white-background grayscale conversion are applied before scanning. Result geometry uses this frame: x rightward, y downward.</p>
+<h2>Decoded payloads</h2>
+<ol id="payloads"></ol>
+<h2>Complete result</h2>
+<pre id="result" aria-label="Complete operation result"></pre>
+<script type="module" src="./example.mjs"></script>
+</body>
+</html>
