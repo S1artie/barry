@@ -1,0 +1,14 @@
+// MIT License - see LICENSE file in the project root for details.
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Barry contributors
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+// Even IDE sync is offline. Only a standalone, explicitly requested provisioning task may fetch.
+if (gradle.startParameter.taskNames != [':app:prepareExampleDependencies']) {
+    gradle.startParameter.offline = true
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories { google(); mavenCentral() }
+}
+rootProject.name = 'BarryCameraXExample'
+include ':app'

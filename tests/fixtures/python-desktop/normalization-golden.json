@@ -1,0 +1,637 @@
+{
+  "P0CMYK-2": {
+    "height": 11,
+    "normalized_sha256": "ffe130f2aa638ed4f10fe405cb50cd8391768e8119b82209e5e6767499697acb",
+    "width": 17
+  },
+  "P0CMYK-255": {
+    "height": 11,
+    "normalized_sha256": "f01f4cab7ebc5b7b96fee10139ccfebabacb7dcf60ddf0e45ffd3e632ab9c5f9",
+    "width": 17
+  },
+  "P0CMYK-65535": {
+    "height": 11,
+    "normalized_sha256": "1c616309c2c62ee4244656b8dbc0ba1d0e93f58e172d84db41807ed64c99846e",
+    "width": 17
+  },
+  "P1": {
+    "height": 11,
+    "normalized_sha256": "892d6b8e78860d730bff99fb539c4ac1c0c6bcad385b74f2c54a4feecbacb6bc",
+    "width": 17
+  },
+  "P2-2": {
+    "height": 11,
+    "normalized_sha256": "a3b05198bb409cc19bc55a6aad2447279058fb8e919c922239f0beab02246a51",
+    "width": 17
+  },
+  "P2-255": {
+    "height": 11,
+    "normalized_sha256": "0581d963409a4ade31d4b9c47fbbcb1709bcb95a3577f1f4793b098d71630e0e",
+    "width": 17
+  },
+  "P2-65535": {
+    "height": 11,
+    "normalized_sha256": "2578b04ef2767e869c537eb6c8f8afede56612fa75afde3d4d0cc7d876c88a06",
+    "width": 17
+  },
+  "P3-2": {
+    "height": 11,
+    "normalized_sha256": "6c6b7d9d7a8aa0d290d68d6c74dff1f9a5b5a9ee80d795b07b12453484361094",
+    "width": 17
+  },
+  "P3-255": {
+    "height": 11,
+    "normalized_sha256": "892bb41f69f1935acc6c53ac609924315012691b0754da53957425a4bc992936",
+    "width": 17
+  },
+  "P3-65535": {
+    "height": 11,
+    "normalized_sha256": "89c1d155cffa5808a754967b73d11171d171d5db50a9afd76aca752033c5fe2b",
+    "width": 17
+  },
+  "P4": {
+    "height": 11,
+    "normalized_sha256": "892d6b8e78860d730bff99fb539c4ac1c0c6bcad385b74f2c54a4feecbacb6bc",
+    "width": 17
+  },
+  "P5-1023": {
+    "height": 11,
+    "normalized_sha256": "6f5ee4b15161e05e3aef55bb4d95ae1a06f3f190f62cd20c6ad74f5309585f1c",
+    "width": 17
+  },
+  "P5-2": {
+    "height": 11,
+    "normalized_sha256": "a3b05198bb409cc19bc55a6aad2447279058fb8e919c922239f0beab02246a51",
+    "width": 17
+  },
+  "P5-255": {
+    "height": 11,
+    "normalized_sha256": "0581d963409a4ade31d4b9c47fbbcb1709bcb95a3577f1f4793b098d71630e0e",
+    "width": 17
+  },
+  "P5-256": {
+    "height": 11,
+    "normalized_sha256": "6f5ee4b15161e05e3aef55bb4d95ae1a06f3f190f62cd20c6ad74f5309585f1c",
+    "width": 17
+  },
+  "P5-65535": {
+    "height": 11,
+    "normalized_sha256": "2578b04ef2767e869c537eb6c8f8afede56612fa75afde3d4d0cc7d876c88a06",
+    "width": 17
+  },
+  "P6-1023": {
+    "height": 11,
+    "normalized_sha256": "a10bb80e87c91bb3507e6bfd3d2b11647a33b38eb1cd8c7d05252df5e614a7ac",
+    "width": 17
+  },
+  "P6-2": {
+    "height": 11,
+    "normalized_sha256": "6c6b7d9d7a8aa0d290d68d6c74dff1f9a5b5a9ee80d795b07b12453484361094",
+    "width": 17
+  },
+  "P6-255": {
+    "height": 11,
+    "normalized_sha256": "892bb41f69f1935acc6c53ac609924315012691b0754da53957425a4bc992936",
+    "width": 17
+  },
+  "P6-256": {
+    "height": 11,
+    "normalized_sha256": "b3fcebce4d1265d0f3fa0c933f406bd552147022bd91365a7249efa03eff84f5",
+    "width": 17
+  },
+  "P6-65535": {
+    "height": 11,
+    "normalized_sha256": "89c1d155cffa5808a754967b73d11171d171d5db50a9afd76aca752033c5fe2b",
+    "width": 17
+  },
+  "PyCMYK-2": {
+    "height": 11,
+    "normalized_sha256": "ffe130f2aa638ed4f10fe405cb50cd8391768e8119b82209e5e6767499697acb",
+    "width": 17
+  },
+  "PyCMYK-255": {
+    "height": 11,
+    "normalized_sha256": "f01f4cab7ebc5b7b96fee10139ccfebabacb7dcf60ddf0e45ffd3e632ab9c5f9",
+    "width": 17
+  },
+  "PyCMYK-65535": {
+    "height": 11,
+    "normalized_sha256": "1c616309c2c62ee4244656b8dbc0ba1d0e93f58e172d84db41807ed64c99846e",
+    "width": 17
+  },
+  "PyP-2": {
+    "height": 11,
+    "normalized_sha256": "9708fd0c3a64591c024c02167f3b7cad1dcda62d1d41b6d0a27b96989b63864f",
+    "width": 17
+  },
+  "PyP-255": {
+    "height": 11,
+    "normalized_sha256": "9708fd0c3a64591c024c02167f3b7cad1dcda62d1d41b6d0a27b96989b63864f",
+    "width": 17
+  },
+  "PyP-65535": {
+    "height": 11,
+    "normalized_sha256": "9708fd0c3a64591c024c02167f3b7cad1dcda62d1d41b6d0a27b96989b63864f",
+    "width": 17
+  },
+  "PyRGBA-2": {
+    "height": 11,
+    "normalized_sha256": "5d963d92a911afade26e629177592d8b2df2afd119be6a45535bb7110a0f39a7",
+    "width": 17
+  },
+  "PyRGBA-255": {
+    "height": 11,
+    "normalized_sha256": "e307643fd79e19caab581f5057e11859c1b105cec666e0c663d914f6ed0b3a43",
+    "width": 17
+  },
+  "PyRGBA-65535": {
+    "height": 11,
+    "normalized_sha256": "94785554a155d2668bc3f8679dc55f2e8c739b8b8c4e35af4b49e4a73480a993",
+    "width": 17
+  },
+  "avif-rgb": {
+    "height": 11,
+    "normalized_sha256": "1cb09ae99ffadf80f2ea94e91f860094e783af3d07530f58c34ea45acc77fd06",
+    "width": 17
+  },
+  "avif-rgba": {
+    "height": 11,
+    "normalized_sha256": "12d65d874c5b7b82bc7dc5179221838ef6641f123029817fd47b211903a25b20",
+    "width": 17
+  },
+  "avif-transform-1": {
+    "height": 17,
+    "normalized_sha256": "c3c265213917e766af88a62a2bf1a5b07434241ebc6a651d3e1a960ededa0ea6",
+    "width": 11
+  },
+  "avif-transform-2": {
+    "height": 11,
+    "normalized_sha256": "00be3b32ea2535fcf4f3fcd7f340023389ff4b8dded0b5a6ab60c817a795c072",
+    "width": 17
+  },
+  "avif-transform-3": {
+    "height": 11,
+    "normalized_sha256": "77aa864d3bd1c61adbafa0184a8bb54cb5a03a0e3381f175505051f9430e00a0",
+    "width": 17
+  },
+  "avif-transform-4": {
+    "height": 11,
+    "normalized_sha256": "e03cc72c977ae8336fea30fc6219324206bd05c6ca06b8f1f869ac0ea1ffbddf",
+    "width": 17
+  },
+  "avif-transform-5": {
+    "height": 17,
+    "normalized_sha256": "e25cb42d375890191ef6ac32092fd350941f1101003c02527d71a0a59cd27b81",
+    "width": 11
+  },
+  "avif-transform-6": {
+    "height": 17,
+    "normalized_sha256": "ed621d691644f94259b4a9cac3f838dc9a2062826a77e1b4d8972d72cc5e4af5",
+    "width": 11
+  },
+  "avif-transform-7": {
+    "height": 17,
+    "normalized_sha256": "7e08e80c8899d2e251250eea07f77d8c18e986685f4b27f440696cf6b70ba5c7",
+    "width": 11
+  },
+  "avif-transform-8": {
+    "height": 17,
+    "normalized_sha256": "c3c265213917e766af88a62a2bf1a5b07434241ebc6a651d3e1a960ededa0ea6",
+    "width": 11
+  },
+  "bmp555-False": {
+    "height": 11,
+    "normalized_sha256": "3129ebc37b9e531aa1ce8b85d078b11c9cc508f366586321744be63fefca398c",
+    "width": 17
+  },
+  "bmp555-True": {
+    "height": 11,
+    "normalized_sha256": "3129ebc37b9e531aa1ce8b85d078b11c9cc508f366586321744be63fefca398c",
+    "width": 17
+  },
+  "bmp565-False": {
+    "height": 11,
+    "normalized_sha256": "d3969c92bfed195e53d29468fdbd29db657644c5ac88cf576fa29a5559fad099",
+    "width": 17
+  },
+  "bmp565-True": {
+    "height": 11,
+    "normalized_sha256": "d3969c92bfed195e53d29468fdbd29db657644c5ac88cf576fa29a5559fad099",
+    "width": 17
+  },
+  "exif-jpeg-1": {
+    "height": 11,
+    "normalized_sha256": "214336902d8a2ed088b331159eb0608e2295b715950ba9180d4b59780f245eeb",
+    "width": 17
+  },
+  "exif-jpeg-2": {
+    "height": 11,
+    "normalized_sha256": "578e5b3bf465a115ddb31f4778ec48ba36690b33f65ad7d6fb17a9a282f07486",
+    "width": 17
+  },
+  "exif-jpeg-3": {
+    "height": 11,
+    "normalized_sha256": "de4d44d7b579479356413b0af6cdd8d45ce863814886eb1031149a22eb0bfe62",
+    "width": 17
+  },
+  "exif-jpeg-4": {
+    "height": 11,
+    "normalized_sha256": "47c71f0d7889e353ac6ba8772415be3ae492c76e7d408a8a257884a3e9288dd6",
+    "width": 17
+  },
+  "exif-jpeg-5": {
+    "height": 17,
+    "normalized_sha256": "5e598e00aff00fed9a0c95b87be193f5260f6aad5a22590bfeabf2de357f0d03",
+    "width": 11
+  },
+  "exif-jpeg-6": {
+    "height": 17,
+    "normalized_sha256": "d7cb648ee37317ca073fc789b0ad7835cc80ebbf8d836dfc5342a0c343c3e545",
+    "width": 11
+  },
+  "exif-jpeg-7": {
+    "height": 17,
+    "normalized_sha256": "39c8e9754936b1a0c1c132e71812edc23c36b33632f79ff16bf290b679152654",
+    "width": 11
+  },
+  "exif-jpeg-8": {
+    "height": 17,
+    "normalized_sha256": "7be62da68587ec10db3a0357c381fe02784145b046e40585863f72706cfab3fb",
+    "width": 11
+  },
+  "exif-png-1": {
+    "height": 11,
+    "normalized_sha256": "860cd79afaf488f8cf23c84b14f3a19df35ce96e9edd73d36d0f303f7ac4adfe",
+    "width": 17
+  },
+  "exif-png-2": {
+    "height": 11,
+    "normalized_sha256": "1b3c83c35c05550014a53663c644bb28d29a3ebc740b6d869759538de6e9add8",
+    "width": 17
+  },
+  "exif-png-3": {
+    "height": 11,
+    "normalized_sha256": "c7f7c1a84dca78e1f9cc2d8ef874b390dddaf0c64525c06527d5bccd9925a329",
+    "width": 17
+  },
+  "exif-png-4": {
+    "height": 11,
+    "normalized_sha256": "9d5370384b4dc4381494e43351d6545d2e882ef3e84982c4533178cfd5f7dd26",
+    "width": 17
+  },
+  "exif-png-5": {
+    "height": 17,
+    "normalized_sha256": "7e4ae8e67a76467ef1187b2a82a29fed5bfc5e577eb0f88127d1b4863c585e2a",
+    "width": 11
+  },
+  "exif-png-6": {
+    "height": 17,
+    "normalized_sha256": "ce3aba69dea65b2028769b3a64d5b79aa196b5e01119edfeced06ef0b7e14302",
+    "width": 11
+  },
+  "exif-png-7": {
+    "height": 17,
+    "normalized_sha256": "7516c7e8fa14850bcaf132e83c1b867b023be60dea59e990d80853847f3569a2",
+    "width": 11
+  },
+  "exif-png-8": {
+    "height": 17,
+    "normalized_sha256": "0766a025d9e56e909f4c2059f283f0a7cb5c2f9c633e76dceb9fedbe8a14a15c",
+    "width": 11
+  },
+  "first-gif": {
+    "height": 11,
+    "normalized_sha256": "de78bfe8e582e278676a258d51889647b3e4d13c0724ae52ec835805985fc2bc",
+    "width": 17
+  },
+  "float32": {
+    "height": 11,
+    "normalized_sha256": "28f2bc4a06a1f51c380ae88793967f17a0374ffeefed3427abaef2c509848456",
+    "width": 17
+  },
+  "float32-boundaries": {
+    "height": 1,
+    "normalized_sha256": "625905ac8c54002f8a776026d9b6246490b5ee28226183b42ab12aa10ee25d2a",
+    "width": 11
+  },
+  "gray-transparent-key": {
+    "height": 11,
+    "normalized_sha256": "c7a095a0c481d426ee39a7e03db48b011ebb25a9425856a70100b402d988b463",
+    "width": 17
+  },
+  "ico-False": {
+    "height": 32,
+    "normalized_sha256": "87502abaf9783f7fdbe08c5bf9e77ffa343aed75b2da21cd0e238a7ae591efe8",
+    "width": 32
+  },
+  "ico-True": {
+    "height": 32,
+    "normalized_sha256": "87502abaf9783f7fdbe08c5bf9e77ffa343aed75b2da21cd0e238a7ae591efe8",
+    "width": 32
+  },
+  "ico555": {
+    "height": 11,
+    "normalized_sha256": "a2ddeb991f13b96fcf1d86c6e2028ac8e7e9d468864725577b704899c36a5d2f",
+    "width": 17
+  },
+  "ico565": {
+    "height": 11,
+    "normalized_sha256": "82ef9db9cbf0b88d74454c469e5bd774902d3d1d92e48d26d24b21f9d1bee8b1",
+    "width": 17
+  },
+  "jpeg-CMYK": {
+    "height": 11,
+    "normalized_sha256": "02128918a55bc301a3e0586f2b4cd080c93e73f0eec725d31885cc67035d07a2",
+    "width": 17
+  },
+  "jpeg-L": {
+    "height": 11,
+    "normalized_sha256": "def60237624a4e6586573707e232340572ef949759d732f33cb0926b5ed26f67",
+    "width": 17
+  },
+  "jpeg-RGB": {
+    "height": 11,
+    "normalized_sha256": "214336902d8a2ed088b331159eb0608e2295b715950ba9180d4b59780f245eeb",
+    "width": 17
+  },
+  "mode-1": {
+    "height": 11,
+    "normalized_sha256": "28b0d839a017565daa6fff90652213d4118dbc1187ac1dc9360375a5219ec626",
+    "width": 17
+  },
+  "mode-CMYK": {
+    "height": 11,
+    "normalized_sha256": "eafb5610c5084dfe40b2994ea67c617ba42ee5bedaa4f6813d5a2d9b4c738150",
+    "width": 17
+  },
+  "mode-L": {
+    "height": 11,
+    "normalized_sha256": "eafb5610c5084dfe40b2994ea67c617ba42ee5bedaa4f6813d5a2d9b4c738150",
+    "width": 17
+  },
+  "mode-LA": {
+    "height": 11,
+    "normalized_sha256": "718ff38469e66c97b7b47b868631d10d426318c8f18ab54a9df03b89d9961e3d",
+    "width": 17
+  },
+  "mode-RGB": {
+    "height": 11,
+    "normalized_sha256": "eafb5610c5084dfe40b2994ea67c617ba42ee5bedaa4f6813d5a2d9b4c738150",
+    "width": 17
+  },
+  "mode-RGBA": {
+    "height": 11,
+    "normalized_sha256": "860cd79afaf488f8cf23c84b14f3a19df35ce96e9edd73d36d0f303f7ac4adfe",
+    "width": 17
+  },
+  "multiple-first.avif": {
+    "height": 11,
+    "normalized_sha256": "bdb7167cd02a5208aa1e64167fd66f0cc25f2e0a6daca38f4da928295edefeec",
+    "width": 17
+  },
+  "multiple-first.gif": {
+    "height": 11,
+    "normalized_sha256": "92b5c08f48bff6ba883f00091fa96c88a5e341a3d96d5e5557494a32fbe20b94",
+    "width": 17
+  },
+  "multiple-first.tiff": {
+    "height": 11,
+    "normalized_sha256": "5d151ed48dec413c0f00a2b1ed56b4b952fd6c992c2adc645f3b0edddcfca87e",
+    "width": 17
+  },
+  "multiple-first.webp": {
+    "height": 11,
+    "normalized_sha256": "5d151ed48dec413c0f00a2b1ed56b4b952fd6c992c2adc645f3b0edddcfca87e",
+    "width": 17
+  },
+  "offset-first-gif": {
+    "height": 19,
+    "normalized_sha256": "21e1ed11c3af8b7c37891528314adeff0d4faf2b39c398890e65fe45cc51c77a",
+    "width": 23
+  },
+  "packed12": {
+    "height": 11,
+    "normalized_sha256": "f37b66d91fa8a1eab029be422f662678aa1dfbead65bb68b7ea4c66cb16b16f0",
+    "width": 17
+  },
+  "palette-key": {
+    "height": 11,
+    "normalized_sha256": "de78bfe8e582e278676a258d51889647b3e4d13c0724ae52ec835805985fc2bc",
+    "width": 17
+  },
+  "palette-raw": {
+    "height": 11,
+    "normalized_sha256": "d2281dc16097b82c863fa9aed6ad8e42201e446c1e0f228db16ac70bb79b418d",
+    "width": 17
+  },
+  "palette-table": {
+    "height": 11,
+    "normalized_sha256": "a397ff06d220fb41218aeeb8a8bd3f8c5613bf36f1c2f5d0870aa7f1c17101d3",
+    "width": 17
+  },
+  "palette-tiff_lzw": {
+    "height": 11,
+    "normalized_sha256": "d2281dc16097b82c863fa9aed6ad8e42201e446c1e0f228db16ac70bb79b418d",
+    "width": 17
+  },
+  "pfm--1.0": {
+    "height": 11,
+    "normalized_sha256": "a94510deabe98b588068bc5db0f9f1466c4943d066c307da3bd57dab32d7f02f",
+    "width": 17
+  },
+  "pfm--2.0": {
+    "height": 11,
+    "normalized_sha256": "a94510deabe98b588068bc5db0f9f1466c4943d066c307da3bd57dab32d7f02f",
+    "width": 17
+  },
+  "pfm-1.0": {
+    "height": 11,
+    "normalized_sha256": "a94510deabe98b588068bc5db0f9f1466c4943d066c307da3bd57dab32d7f02f",
+    "width": 17
+  },
+  "png-1": {
+    "height": 11,
+    "normalized_sha256": "28b0d839a017565daa6fff90652213d4118dbc1187ac1dc9360375a5219ec626",
+    "width": 17
+  },
+  "png-L": {
+    "height": 11,
+    "normalized_sha256": "eafb5610c5084dfe40b2994ea67c617ba42ee5bedaa4f6813d5a2d9b4c738150",
+    "width": 17
+  },
+  "png-LA": {
+    "height": 11,
+    "normalized_sha256": "718ff38469e66c97b7b47b868631d10d426318c8f18ab54a9df03b89d9961e3d",
+    "width": 17
+  },
+  "png-RGB": {
+    "height": 11,
+    "normalized_sha256": "eafb5610c5084dfe40b2994ea67c617ba42ee5bedaa4f6813d5a2d9b4c738150",
+    "width": 17
+  },
+  "png-RGBA": {
+    "height": 11,
+    "normalized_sha256": "860cd79afaf488f8cf23c84b14f3a19df35ce96e9edd73d36d0f303f7ac4adfe",
+    "width": 17
+  },
+  "png16-color-2": {
+    "height": 11,
+    "normalized_sha256": "107d20d61ff57ccb53de0822d86effdbf32825ef6ee3a29404e606f5ec000576",
+    "width": 17
+  },
+  "png16-color-4": {
+    "height": 11,
+    "normalized_sha256": "748b15496ed76bdc70cc4bff9fbae1d5977d5e2c0f17a3a7c6baa57a3d726d61",
+    "width": 17
+  },
+  "png16-color-6": {
+    "height": 11,
+    "normalized_sha256": "820095a0b521d7d2ba5c84392649026358cf4f6170db46f8138ea89ec591fb62",
+    "width": 17
+  },
+  "protected-photo": {
+    "height": 1000,
+    "normalized_sha256": "5aaea892ed9d8afcfcfd7988dcac2b615070e9ad0435a58e8546c2128993d8f1",
+    "width": 506
+  },
+  "rgb-jpeg": {
+    "height": 11,
+    "normalized_sha256": "2cd60cd983c5357358393f9b75dd617442c160ed6ef0016fbb451efa2f3cccca",
+    "width": 17
+  },
+  "rgb-raw": {
+    "height": 11,
+    "normalized_sha256": "eafb5610c5084dfe40b2994ea67c617ba42ee5bedaa4f6813d5a2d9b4c738150",
+    "width": 17
+  },
+  "rgb-tiff_adobe_deflate": {
+    "height": 11,
+    "normalized_sha256": "eafb5610c5084dfe40b2994ea67c617ba42ee5bedaa4f6813d5a2d9b4c738150",
+    "width": 17
+  },
+  "rgb-tiff_lzw": {
+    "height": 11,
+    "normalized_sha256": "eafb5610c5084dfe40b2994ea67c617ba42ee5bedaa4f6813d5a2d9b4c738150",
+    "width": 17
+  },
+  "rgb-transparent-key": {
+    "height": 11,
+    "normalized_sha256": "c7a095a0c481d426ee39a7e03db48b011ebb25a9425856a70100b402d988b463",
+    "width": 17
+  },
+  "signed-i32": {
+    "height": 11,
+    "normalized_sha256": "13eb642069837fb883aed7fb95fbfda0520e4a5bc1765bdcd70618eaf4a8dc22",
+    "width": 17
+  },
+  "unsigned-I-16": {
+    "height": 11,
+    "normalized_sha256": "13eb642069837fb883aed7fb95fbfda0520e4a5bc1765bdcd70618eaf4a8dc22",
+    "width": 17
+  },
+  "unsigned-I-16B": {
+    "height": 11,
+    "normalized_sha256": "13eb642069837fb883aed7fb95fbfda0520e4a5bc1765bdcd70618eaf4a8dc22",
+    "width": 17
+  },
+  "unsigned-png16": {
+    "height": 11,
+    "normalized_sha256": "13eb642069837fb883aed7fb95fbfda0520e4a5bc1765bdcd70618eaf4a8dc22",
+    "width": 17
+  },
+  "webp-rgb": {
+    "height": 11,
+    "normalized_sha256": "eafb5610c5084dfe40b2994ea67c617ba42ee5bedaa4f6813d5a2d9b4c738150",
+    "width": 17
+  },
+  "webp-rgba": {
+    "height": 11,
+    "normalized_sha256": "860cd79afaf488f8cf23c84b14f3a19df35ce96e9edd73d36d0f303f7ac4adfe",
+    "width": 17
+  },
+  "xmp-avif": {
+    "height": 17,
+    "normalized_sha256": "6b4c7fd103699042d11efbc536ae96ccc4ee232bc8b56d8c5436780a224ffddd",
+    "width": 11
+  },
+  "xmp-exif-precedence": {
+    "height": 11,
+    "normalized_sha256": "860cd79afaf488f8cf23c84b14f3a19df35ce96e9edd73d36d0f303f7ac4adfe",
+    "width": 17
+  },
+  "xmp-exif1-avif": {
+    "height": 17,
+    "normalized_sha256": "6b4c7fd103699042d11efbc536ae96ccc4ee232bc8b56d8c5436780a224ffddd",
+    "width": 11
+  },
+  "xmp-exif1-webp": {
+    "height": 11,
+    "normalized_sha256": "860cd79afaf488f8cf23c84b14f3a19df35ce96e9edd73d36d0f303f7ac4adfe",
+    "width": 17
+  },
+  "xmp-jpeg": {
+    "height": 17,
+    "normalized_sha256": "d7cb648ee37317ca073fc789b0ad7835cc80ebbf8d836dfc5342a0c343c3e545",
+    "width": 11
+  },
+  "xmp-png-itxt": {
+    "height": 17,
+    "normalized_sha256": "2a5d62ff4f881906f946fe97e8d82b276344934cbbd21120bf1c771dc4bfe117",
+    "width": 11
+  },
+  "xmp-png-iztext": {
+    "height": 17,
+    "normalized_sha256": "2a5d62ff4f881906f946fe97e8d82b276344934cbbd21120bf1c771dc4bfe117",
+    "width": 11
+  },
+  "xmp-png-text": {
+    "height": 17,
+    "normalized_sha256": "2a5d62ff4f881906f946fe97e8d82b276344934cbbd21120bf1c771dc4bfe117",
+    "width": 11
+  },
+  "xmp-png-ztext": {
+    "height": 17,
+    "normalized_sha256": "2a5d62ff4f881906f946fe97e8d82b276344934cbbd21120bf1c771dc4bfe117",
+    "width": 11
+  },
+  "xmp-tiff": {
+    "height": 17,
+    "normalized_sha256": "2a5d62ff4f881906f946fe97e8d82b276344934cbbd21120bf1c771dc4bfe117",
+    "width": 11
+  },
+  "xmp-webp": {
+    "height": 17,
+    "normalized_sha256": "ce3aba69dea65b2028769b3a64d5b79aa196b5e01119edfeced06ef0b7e14302",
+    "width": 11
+  },
+  "ycbcr-1x1-edge": {
+    "height": 7,
+    "normalized_sha256": "cbbafb65a7955abba91ba0febf3cd4caaf8c7233f44edca36b7b511728711e00",
+    "width": 19
+  },
+  "ycbcr-4x4-edge": {
+    "height": 7,
+    "normalized_sha256": "5f688e5bb9eadfb2ed968c1c5ab11d1d76d771c1f7f78e642f48774efceff8ab",
+    "width": 19
+  },
+  "ycbcr-jpeg": {
+    "height": 11,
+    "normalized_sha256": "33e67f72f98e7f8f82d92e3e4184190b4994614526a2e579900b54eb83701b63",
+    "width": 17
+  },
+  "ycbcr-raw": {
+    "height": 11,
+    "normalized_sha256": "022ac519712c2e95f4e331b086ed009a7597c8f1ad8849db53e17301627ecd1b",
+    "width": 17
+  },
+  "ycbcr-tiff_adobe_deflate": {
+    "height": 11,
+    "normalized_sha256": "022ac519712c2e95f4e331b086ed009a7597c8f1ad8849db53e17301627ecd1b",
+    "width": 17
+  },
+  "ycbcr-tiff_lzw": {
+    "height": 11,
+    "normalized_sha256": "022ac519712c2e95f4e331b086ed009a7597c8f1ad8849db53e17301627ecd1b",
+    "width": 17
+  }
+}

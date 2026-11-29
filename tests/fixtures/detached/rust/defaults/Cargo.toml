@@ -1,0 +1,17 @@
+# MIT License - see LICENSE file in the project root for details.
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Barry contributors
+[package]
+name = "installed-barry-defaults"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "installed-barry-defaults"
+path = "../consumer.rs"
+
+[dependencies]
+barry = { path = "../barry" }

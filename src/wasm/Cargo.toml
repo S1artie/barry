@@ -1,0 +1,27 @@
+# MIT License - see LICENSE file in the project root for details.
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Barry contributors
+# Adapter crate; distributable browser products carry the root license/notices.
+
+[package]
+name = "barry-wasm"
+version.workspace = true
+edition = "2021"
+publish = false
+license = "MIT"
+
+[lib]
+name = "barry_wasm"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+threads = ["barry/wasm-threads"]
+
+[dependencies]
+barry = { path = "../rust", default-features = false }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "=0.4.80"
+js-sys = "=0.3.107"

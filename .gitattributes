@@ -1,0 +1,2 @@
+# Preserve checkout bytes; use ordinary Git storage without EOL normalization.
+* -text

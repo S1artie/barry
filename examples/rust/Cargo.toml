@@ -1,0 +1,18 @@
+# MIT License - see LICENSE file in the project root for details.
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Barry contributors
+
+[package]
+name = "barry-image-example"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.99.1"
+publish = false
+license = "MIT"
+description = "Scan one PNG or JPEG with Barry's public Rust API"
+
+[workspace]
+
+[dependencies]
+barry = { path = "../../src/rust", default-features = false }
+image = { version = "=0.25.8", default-features = false, features = ["png", "jpeg"] }

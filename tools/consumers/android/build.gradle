@@ -1,0 +1,4 @@
+// MIT License - see LICENSE file in the project root for details.
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Barry contributors
+plugins { id 'com.android.application' version '8.7.3' apply false }

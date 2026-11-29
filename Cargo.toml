@@ -1,0 +1,15 @@
+# MIT License - see LICENSE file in the project root for details.
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Barry contributors
+# Public workspace only; the library crate also packages independently.
+
+[workspace]
+resolver = "2"
+members = ["src/rust", "src/wasm", "tools/consumers/rust"]
+default-members = ["src/rust"]
+# Explicitly provisioned third-party Cargo tools are not Barry workspace members.
+# Their pinned manifests remain untouched inside the project tool cache.
+exclude = ["examples/rust", ".tools/native/sources/cargo-zigbuild", ".tools/native/sources/wasm-bindgen-cli"]
+
+[workspace.package]
+version = "1.1.2"
