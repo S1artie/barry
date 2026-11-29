@@ -1,0 +1,45 @@
+{
+  "cohort": "6526701efc56d6bf40061bbad7a3b41ac82dbb8b1e8f371e6832e4bf4e097285",
+  "first_fixture_index": 43,
+  "fixtures": [
+    {
+      "case_id": "itf-iata-00123",
+      "fixture": 43,
+      "normalized_sha256": "bd432a4598ae55f8c5c3066a9b5da43fb07cfb07740877fb3e495a7effbaca7d",
+      "properties_sha256": "d3235d2af08796408cf4245b9698ebf735613017258586cdc8e1a0faf541a4dc",
+      "reference_sha256": "87a80a3b4f3cf44590db7647a7fe0d7604f98fe272ffd24b5ba1e7c11aa88d99",
+      "resource": "itf-iata-00123.gray.gz",
+      "resource_sha256": "fa0551a14263d053ae52345214a8b8ec1d17baa6efb7eeeab85f75fcea33f912",
+      "source_image": "images/itf-iata-00123.png",
+      "source_reference": "images/itf-iata-00123.json",
+      "source_sha256": "e795cf1ce834ae105ac9e979795918684a7a73280ad14615c063800d3b7cf169"
+    },
+    {
+      "case_id": "itf-standard-bad-check14",
+      "fixture": 44,
+      "normalized_sha256": "c264e8f47dc6c4d7917d8d5e4c53cbed7990e71d0d67e317b72893b9a0811495",
+      "properties_sha256": "493894473745e4253b2c45de35ca7f92c80849a5e43e24797a933d603f61eaa1",
+      "reference_sha256": "cd2643585dcbb4cb8c2cdebbfee234b11dff0a8596010f42f17ac4070aa6c7e0",
+      "resource": "itf-standard-bad-check14.gray.gz",
+      "resource_sha256": "855a160653d27db1875516dbba6efe38c2cc17d64e8f9f079153dbe328131215",
+      "source_image": "images/itf-standard-bad-check14.png",
+      "source_reference": "images/itf-standard-bad-check14.json",
+      "source_sha256": "623b0bbc77b6f10ff8561a780aa45858867384d7b3cd5117e0e4b3fd79cf67d8"
+    },
+    {
+      "case_id": "itf-valid-itf14",
+      "fixture": 45,
+      "normalized_sha256": "8982eeaca6937f2e8cd3f4dd045b272dfd8f9ee3e3d24510a79737761e700dde",
+      "properties_sha256": "c2ef3ebf5b08c4fe2cb5e98ca9aac973a538134cc952782af67035fd1b4a0485",
+      "reference_sha256": "84a8e8ec55125f2e95c8b635c63c0bcf654d8f0893f700d863354e88e1e9979f",
+      "resource": "itf-valid-itf14.gray.gz",
+      "resource_sha256": "2be1ef31e12ea2ab1f019275b11e83edc8b8812ca517ddf44b43cf648d658d3a",
+      "source_image": "images/itf-valid-itf14.png",
+      "source_reference": "images/itf-valid-itf14.json",
+      "source_sha256": "edc0c27ec77874f585363a600840fa3d22b6494c0bdc9badc5ed56c97188f983"
+    }
+  ],
+  "manifest_sha256": "2ceab1aca59950cb288b5a92c6e035dc59736c90d020d9ef46f06bd9404c282b",
+  "schema_version": 1,
+  "selection": "named-independent-itf-before-decoding"
+}

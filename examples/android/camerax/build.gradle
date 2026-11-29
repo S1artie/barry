@@ -1,0 +1,5 @@
+// MIT License - see LICENSE file in the project root for details.
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Barry contributors
+plugins { id 'com.android.application' version '9.5.1' apply false }
+if (gradle.gradleVersion != '9.6.0') throw new GradleException('Use the provisioned Gradle 9.6.0')

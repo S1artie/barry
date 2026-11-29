@@ -1,0 +1,23 @@
+{
+  "schema_version": 2,
+  "license": "MIT",
+  "copyright": "Copyright (c) 2026 Barry contributors",
+  "description": "ABI16/JNI12 thirteen-family recipes. Apple libraries compile without SDKs; sdk labels identify final-consumer platforms only. Android is API24 with 16KiB ELF layout. Target order is the release and Java resource order.",
+  "abi": 16,
+  "jni": 12,
+  "options_contract": 6,
+  "supported_symbologies": 1044080,
+  "targets": {
+    "macos-x86_64": {"triple":"x86_64-apple-darwin","architecture":"x86_64","format":"macho","family":"apple","sdk":"macosx","minimum":"11.0","output":"libbarry.dylib","dependencies":["/usr/lib/libSystem.B.dylib","/usr/lib/libobjc.A.dylib","/usr/lib/libiconv.2.dylib"]},
+    "macos-arm64": {"triple":"aarch64-apple-darwin","architecture":"arm64","format":"macho","family":"apple","sdk":"macosx","minimum":"11.0","output":"libbarry.dylib","dependencies":["/usr/lib/libSystem.B.dylib","/usr/lib/libobjc.A.dylib","/usr/lib/libiconv.2.dylib"]},
+    "linux-x86_64": {"triple":"x86_64-unknown-linux-gnu","architecture":"x86_64","format":"elf","family":"zig","minimum":"2.17","output":"libbarry.so","dependencies":["libc.so.6","libm.so.6","libpthread.so.0","libdl.so.2","librt.so.1","ld-linux-x86-64.so.2"]},
+    "linux-arm64": {"triple":"aarch64-unknown-linux-gnu","architecture":"arm64","format":"elf","family":"zig","minimum":"2.17","output":"libbarry.so","dependencies":["libc.so.6","libm.so.6","libpthread.so.0","libdl.so.2","librt.so.1","ld-linux-aarch64.so.1"]},
+    "windows-x86_64": {"triple":"x86_64-pc-windows-gnullvm","architecture":"x86_64","format":"pe","family":"mingw","minimum":"10.0","output":"barry.dll","dependencies":["kernel32.dll","advapi32.dll","bcrypt.dll","bcryptprimitives.dll","ntdll.dll","userenv.dll","ws2_32.dll","ucrtbase.dll","api-ms-win-core-synch-l1-2-0.dll","api-ms-win-crt-*.dll"]},
+    "windows-arm64": {"triple":"aarch64-pc-windows-gnullvm","architecture":"arm64","format":"pe","family":"mingw","minimum":"10.0","output":"barry.dll","dependencies":["kernel32.dll","advapi32.dll","bcrypt.dll","bcryptprimitives.dll","ntdll.dll","userenv.dll","ws2_32.dll","ucrtbase.dll","api-ms-win-core-synch-l1-2-0.dll","api-ms-win-crt-*.dll"]},
+    "android-arm64": {"triple":"aarch64-linux-android","architecture":"arm64","format":"elf","family":"android","minimum":"24","output":"libbarry.so","dependencies":["libc.so","libm.so","libdl.so","liblog.so","libandroid.so"]},
+    "android-x86_64": {"triple":"x86_64-linux-android","architecture":"x86_64","format":"elf","family":"android","minimum":"24","output":"libbarry.so","dependencies":["libc.so","libm.so","libdl.so","liblog.so","libandroid.so"]},
+    "ios-device-arm64": {"triple":"aarch64-apple-ios","architecture":"arm64","format":"archive","family":"apple","sdk":"iphoneos","minimum":"13.0","output":"libbarry.a","apple_platform":2,"dependencies":[]},
+    "ios-simulator-arm64": {"triple":"aarch64-apple-ios-sim","architecture":"arm64","format":"archive","family":"apple","sdk":"iphonesimulator","minimum":"14.0","output":"libbarry.a","apple_platform":7,"dependencies":[]},
+    "ios-simulator-x86_64": {"triple":"x86_64-apple-ios","architecture":"x86_64","format":"archive","family":"apple","sdk":"iphonesimulator","minimum":"13.0","output":"libbarry.a","apple_platform":7,"dependencies":[]}
+  }
+}

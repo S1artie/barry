@@ -1,0 +1,221 @@
+{
+  "schema_version": 2,
+  "rust": "1.99.1",
+  "downloads": {
+    "zig": {
+      "version": "0.14.1",
+      "url": "https://ziglang.org/download/0.14.1/zig-aarch64-macos-0.14.1.tar.xz",
+      "sha256": "39f3dc5e79c22088ce878edc821dedb4ca5a1cd9f5ef915e9b3cc3053e8faefa",
+      "destination": "zig",
+      "checksum_source": "https://ziglang.org/download/index.json"
+    },
+    "cargo-zigbuild": {
+      "version": "0.20.1",
+      "url": "https://static.crates.io/crates/cargo-zigbuild/cargo-zigbuild-0.20.1.crate",
+      "sha256": "a9584d77470f7ffea2fb67fbcc9e8dbe9fa79a80dafd579a83507c0a08d1f658",
+      "destination": "sources/cargo-zigbuild",
+      "checksum_source": "https://crates.io/api/v1/crates/cargo-zigbuild/0.20.1"
+    },
+    "llvm-mingw": {
+      "version": "20261104",
+      "url": "https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/llvm-mingw-20261104-ucrt-macos-universal.tar.xz",
+      "sha256": "66cbd5178c4a71b0d473e68ede172f8eb7d15d023e67f39201d0a69e21f6bf3c",
+      "destination": "llvm-mingw",
+      "checksum_source": "https://api.github.com/repos/mstorsjo/llvm-mingw/releases/434216167"
+    },
+    "ndk": {
+      "version": "27.2.12479018",
+      "url": "https://dl.google.com/android/repository/android-ndk-r27c-darwin.zip",
+      "sha256": "8c5685457c58a88527367d46d3f14e8c727d962c39f85344cff0c0768a73c3b7",
+      "destination": "android-ndk-27.2.12479018",
+      "sdk": true,
+      "checksum_source": "SHA256 streamed from official upstream archive, 836128272 bytes; https://github.com/android/ndk/releases/tag/r27c"
+    },
+    "maven": {
+      "version": "3.10.0",
+      "url": "https://archive.apache.org/dist/maven/maven-3/3.10.0/binaries/apache-maven-3.10.0-bin.tar.gz",
+      "sha256": "a46cc51bc74fa23fd267c7a0b9132b146dcf526da60d31aa5174e565632e9e0e",
+      "sha512": "908b1501bfb420bf7c8affb855534a9c407fd6099367bfb9f2f2dcb8e9799102bffb84518cde74c679bd76870247c6528683abdd620581bffa90f95d92d175aa",
+      "checksum_source": "https://archive.apache.org/dist/maven/maven-3/3.10.0/binaries/apache-maven-3.10.0-bin.tar.gz.sha512",
+      "destination": "maven"
+    },
+    "wasm-bindgen-cli": {
+      "version": "0.2.130",
+      "url": "https://static.crates.io/crates/wasm-bindgen-cli/wasm-bindgen-cli-0.2.130.crate",
+      "sha256": "c37f6904387d19a319525c74af274c73912f3871c35555aa49f3ea64ebb2fc7a",
+      "destination": "sources/wasm-bindgen-cli",
+      "checksum_source": "https://crates.io/api/v1/crates/wasm-bindgen-cli/0.2.130"
+    }
+  },
+  "python": {
+    "PyInstaller": "6.16.0",
+    "PySide6": "6.12.0",
+    "Pillow": "13.0.0"
+  },
+  "python_packaging": {
+    "build": {
+      "version": "1.3.0",
+      "url": "https://files.pythonhosted.org/packages/cb/8c/2b30c12155ad8de0cf641d76a8b396a16d2c36bc6d50b621a62b7c4567c1/build-1.3.0-py3-none-any.whl",
+      "sha256": "7145f0b5061ba90a1500d60bd1b13ca0a8a4cebdd0cc16ed8adf1c0e739f43b4"
+    },
+    "setuptools": {
+      "version": "84.1.0",
+      "url": "https://files.pythonhosted.org/packages/18/02/b4bbb90f8f29e334898ff45c6d9b1fffaa6f378017052b3023a06262b5f7/setuptools-84.1.0-py3-none-any.whl",
+      "sha256": "5231689c6ac8156cd155cfb98c3fd6fb252c3e7e9bd3d78b64d3c55f132624c9"
+    },
+    "packaging": {
+      "version": "25.0",
+      "url": "https://files.pythonhosted.org/packages/20/12/38679034af332785aac8774540895e234f4d07f7545804097de4b666afd8/packaging-25.0-py3-none-any.whl",
+      "sha256": "29572ef2b1f17581046b3a2227d5c611fb25ec70ca1ba8554b24b0e69331a484"
+    },
+    "pyproject-hooks": {
+      "version": "1.2.0",
+      "url": "https://files.pythonhosted.org/packages/bd/24/12818598c362d7f300f18e74db45963dbcb85150324092410c8b49405e42/pyproject_hooks-1.2.0-py3-none-any.whl",
+      "sha256": "9e5c6bfa8dcc30091c74b0cf803c81fdd29d94f01992a7707bc97babb1141913"
+    }
+  },
+  "maven": "3.10.0",
+  "junit": "4.13.2",
+  "license": {
+    "owned_manifest": "MIT; Copyright (c) 2026 Barry contributors",
+    "third_party": "Each acquired component retains its own licenses. Toolchains are not Barry MIT source."
+  },
+  "nightly": "nightly-2026-10-23",
+  "rustup": "1.29.3",
+  "llvm_lipo_minimum": "23.1.1",
+  "node_minimum": "20.0.0",
+  "wasm-bindgen": "0.2.130",
+  "rust_manifests": {
+    "1.99.1": {
+      "url": "https://static.rust-lang.org/dist/channel-rust-1.99.1.toml",
+      "sha256": "fb152be80975c194aa5fc684b2aec3a6e14e2b855efe2faa4e5f8ae6e590f463"
+    },
+    "nightly-2026-10-23": {
+      "url": "https://static.rust-lang.org/dist/2026-10-23/channel-rust-nightly.toml",
+      "sha256": "7acd0491f681582f02a4221d0dc69a4b0131c04155927af3fe24be37992ab3b7"
+    }
+  },
+  "hosts": {
+    "darwin-arm64": {
+      "triple": "aarch64-apple-darwin",
+      "downloads": {
+        "zig": {
+          "version": "0.14.1",
+          "url": "https://ziglang.org/download/0.14.1/zig-aarch64-macos-0.14.1.tar.xz",
+          "sha256": "39f3dc5e79c22088ce878edc821dedb4ca5a1cd9f5ef915e9b3cc3053e8faefa",
+          "destination": "zig",
+          "checksum_source": "https://ziglang.org/download/index.json"
+        },
+        "rustup-init": {
+          "version": "1.29.3",
+          "url": "https://static.rust-lang.org/rustup/archive/1.29.3/aarch64-apple-darwin/rustup-init",
+          "sha256": "63752a1919a3a4793173ec70f8f212621a7ce38ba6a246095984482f4de20f9f",
+          "destination": "rustup-init",
+          "checksum_source": "https://static.rust-lang.org/rustup/archive/1.29.3/aarch64-apple-darwin/rustup-init.sha256"
+        }
+      }
+    },
+    "linux-x86_64": {
+      "triple": "x86_64-unknown-linux-gnu",
+      "downloads": {
+        "zig": {
+          "version": "0.14.1",
+          "url": "https://ziglang.org/download/0.14.1/zig-x86_64-linux-0.14.1.tar.xz",
+          "sha256": "24aeeec8af16c381934a6cd7d95c807a8cb2cf7df9fa40d359aa884195c4716c",
+          "destination": "zig",
+          "checksum_source": "https://ziglang.org/download/index.json"
+        },
+        "rustup-init": {
+          "version": "1.29.3",
+          "url": "https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init",
+          "sha256": "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55",
+          "destination": "rustup-init",
+          "checksum_source": "https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init.sha256"
+        },
+        "llvm-mingw": {
+          "version": "20261104",
+          "url": "https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/llvm-mingw-20261104-ucrt-ubuntu-22.04-x86_64.tar.xz",
+          "sha256": "919380403de87dca3c581c2053230cd298af5e891286628ba0613b7fed370926",
+          "destination": "llvm-mingw",
+          "checksum_source": "https://api.github.com/repos/mstorsjo/llvm-mingw/releases/434216167"
+        },
+        "ndk": {
+          "version": "27.2.12479018",
+          "url": "https://dl.google.com/android/repository/android-ndk-r27c-linux.zip",
+          "sha256": "59c2f6dc96743b5daf5d1626684640b20a6bd2b1d85b13156b90333741bad5cc",
+          "destination": "android-ndk-27.2.12479018",
+          "sdk": true,
+          "checksum_source": "SHA256 streamed from official upstream archive, 663987688 bytes; https://github.com/android/ndk/releases/tag/r27c"
+        }
+      }
+    },
+    "linux-arm64": {
+      "triple": "aarch64-unknown-linux-gnu",
+      "downloads": {
+        "zig": {
+          "version": "0.14.1",
+          "url": "https://ziglang.org/download/0.14.1/zig-aarch64-linux-0.14.1.tar.xz",
+          "sha256": "f7a654acc967864f7a050ddacfaa778c7504a0eca8d2b678839c21eea47c992b",
+          "destination": "zig",
+          "checksum_source": "https://ziglang.org/download/index.json"
+        },
+        "rustup-init": {
+          "version": "1.29.3",
+          "url": "https://static.rust-lang.org/rustup/archive/1.29.3/aarch64-unknown-linux-gnu/rustup-init",
+          "sha256": "9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282",
+          "destination": "rustup-init",
+          "checksum_source": "https://static.rust-lang.org/rustup/archive/1.29.3/aarch64-unknown-linux-gnu/rustup-init.sha256"
+        },
+        "llvm-mingw": {
+          "version": "20261104",
+          "url": "https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/llvm-mingw-20261104-ucrt-ubuntu-22.04-aarch64.tar.xz",
+          "sha256": "595e95bdffabfc62559fe26e30bdfbccf277cbaed4902793555015ee47306b94",
+          "destination": "llvm-mingw",
+          "checksum_source": "https://api.github.com/repos/mstorsjo/llvm-mingw/releases/tags/20261104"
+        },
+        "ndk": {
+          "version": "27.2.12479018",
+          "url": "https://dl.google.com/android/repository/android-ndk-r27c-linux.zip",
+          "sha256": "59c2f6dc96743b5daf5d1626684640b20a6bd2b1d85b13156b90333741bad5cc",
+          "destination": "android-ndk-27.2.12479018",
+          "sdk": true,
+          "checksum_source": "SHA256 streamed from official upstream archive, 663987688 bytes; https://github.com/android/ndk/releases/tag/r27c"
+        }
+      }
+    }
+  },
+  "declaration_provenance": [
+    {
+      "paths": [
+        "lib/libc/darwin/**"
+      ],
+      "upstream": "https://github.com/ziglang/zig/tree/0.14.1/lib/libc/darwin",
+      "last_update_commit": "https://github.com/ziglang/zig/commit/a68119f8f1d54b70e713e1e8ce07491ddba0f093",
+      "last_update_description": "macos: vendored libc: bump to SDK15.1",
+      "git_blob": "b4bf452f224fb7fd671f1f6095b86ef91fcf61e1",
+      "license_status": "libSystem.tbd contains no inline license grant. Do not infer MIT from Zig LICENSE. Distribution of declaration files requires a path-specific provenance review."
+    },
+    {
+      "paths": [
+        "cargo-zigbuild/src/macos/libiconv.tbd",
+        "cargo-zigbuild/src/macos/libcharset.1.tbd"
+      ],
+      "upstream": "https://github.com/rust-cross/cargo-zigbuild/tree/v0.20.1/src/macos",
+      "introduction_commits": [
+        "https://github.com/rust-cross/cargo-zigbuild/commit/5d02b340bffea0d41718baac4feeeb32cea35066",
+        "https://github.com/rust-cross/cargo-zigbuild/commit/02d58bcc472def0af07a6641e6817f1ff4cdf42b"
+      ],
+      "license_status": "Embedded and cached interface declaration texts have no separate inline grant; path-specific redistribution basis remains unlocated. Tool/cache redistribution is distinct from Barry source export and compiled system references."
+    },
+    {
+      "paths": [
+        "lib/libc/include/any-macos-any/**",
+        "lib/libc/include/aarch64-macos-any/**",
+        "lib/libc/include/x86_64-macos-any/**"
+      ],
+      "upstream": "https://github.com/ziglang/zig/tree/0.14.1/lib/libc/include/any-macos-any",
+      "example_notice": "https://raw.githubusercontent.com/ziglang/zig/0.14.1/lib/libc/include/any-macos-any/stdio.h",
+      "license_status": "Individual headers carry Apple APSL2.0 and/or BSD notices, including Berkeley four-clause notices. Record complete file identities and retain each notice; these are not covered by Barry or Zig top-level MIT."
+    }
+  ]
+}

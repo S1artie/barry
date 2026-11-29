@@ -1,0 +1,22 @@
+# MIT License - see LICENSE file in the project root for details.
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Barry contributors
+name: barry_flutter_common
+description: Presentation and pixels for the Barry Flutter examples.
+publish_to: none
+environment:
+  sdk: ^3.14.0
+dependencies:
+  barry:
+    path: ../../dist/flutter
+  crypto: 3.0.8
+  flutter:
+    sdk: flutter
+  material_ui: 1.11.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+flutter:
+  assets:
+    - assets/barry-logo.png

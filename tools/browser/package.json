@@ -1,0 +1,13 @@
+{
+  "name": "barry-browser-verification-tools",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.64.1"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
+}

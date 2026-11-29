@@ -1,0 +1,65 @@
+# MIT License - see LICENSE file in the project root for details.
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Barry contributors
+name: Docker full build
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [gh-pages]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Docker linux-x86_64
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build the distribution and run all-small tests
+        id: build
+        shell: bash
+        env:
+          BARRY_CI_GOOGLE_MAVEN_MIRROR: '1'
+        run: |
+          set -euo pipefail
+          staging=$(mktemp -d "$RUNNER_TEMP/barry-snapshot.XXXXXX")
+          delivery=$staging/delivery
+          verdict=0
+          python3.14 tools/build.py --docker --suite all-small --snapshot-output "$delivery" \
+            --snapshot-commit "$GITHUB_SHA" || verdict=$?
+          printf 'verdict=%s\n' "$verdict" >> "$GITHUB_OUTPUT"
+
+          shopt -s nullglob
+          archives=("$delivery"/barry-distribution-*.tar.zst)
+          if (( ${#archives[@]} == 1 )); then
+            printf 'archive=%s\n' "${archives[0]}" >> "$GITHUB_OUTPUT"
+          elif (( ${#archives[@]} != 0 || verdict == 0 )); then
+            echo 'Unexpected snapshot archive inventory' >&2
+            exit 1
+          elif [[ -d "$delivery/tests" ]]; then
+            printf 'diagnostics=%s\n' "$delivery/tests" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Upload the distribution snapshot
+        if: ${{ !cancelled() && steps.build.outputs.archive != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.build.outputs.archive }}
+          archive: false
+          if-no-files-found: error
+      - name: Upload incomplete test diagnostics
+        if: ${{ !cancelled() && steps.build.outputs.diagnostics != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: docker-test-diagnostics
+          path: ${{ steps.build.outputs.diagnostics }}
+          if-no-files-found: error
+      - name: Enforce build and test verdict
+        if: ${{ !cancelled() && steps.build.outputs.verdict != '' }}
+        env:
+          VERDICT: ${{ steps.build.outputs.verdict }}
+        run: exit "$VERDICT"

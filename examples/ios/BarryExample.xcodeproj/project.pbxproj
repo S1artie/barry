@@ -1,0 +1,35 @@
+// !$*UTF8*$!
+// MIT License - see LICENSE file in the project root for details.
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Barry contributors
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 56;
+ objects = {
+  A00000000000000000000001 = {isa = PBXBuildFile; fileRef = A00000000000000000000011; };
+  A00000000000000000000002 = {isa = PBXBuildFile; fileRef = A00000000000000000000012; };
+  A00000000000000000000003 = {isa = PBXBuildFile; fileRef = A00000000000000000000013; };
+  A00000000000000000000004 = {isa = PBXBuildFile; fileRef = A00000000000000000000014; };
+  A00000000000000000000011 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+  A00000000000000000000012 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageInput.swift; sourceTree = "<group>"; };
+  A00000000000000000000013 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeScan.swift; sourceTree = "<group>"; };
+  A00000000000000000000014 = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = Barry.xcframework; path = "$(BARRY_XCFRAMEWORK)"; sourceTree = "<absolute>"; };
+  A00000000000000000000015 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+  A00000000000000000000016 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BarryExample.app; sourceTree = BUILT_PRODUCTS_DIR; };
+  A00000000000000000000020 = {isa = PBXGroup; children = (A00000000000000000000011,A00000000000000000000012,A00000000000000000000013,A00000000000000000000015,A00000000000000000000014,A00000000000000000000021,); sourceTree = "<group>"; };
+  A00000000000000000000021 = {isa = PBXGroup; children = (A00000000000000000000016,); name = Products; sourceTree = "<group>"; };
+  A00000000000000000000030 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000001,A00000000000000000000002,A00000000000000000000003,); runOnlyForDeploymentPostprocessing = 0; };
+  A00000000000000000000031 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000004,); runOnlyForDeploymentPostprocessing = 0; };
+  A00000000000000000000032 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  A00000000000000000000040 = {isa = PBXNativeTarget; buildConfigurationList = A00000000000000000000051; buildPhases = (A00000000000000000000030,A00000000000000000000031,A00000000000000000000032,); buildRules = (); dependencies = (); name = BarryExample; productName = BarryExample; productReference = A00000000000000000000016; productType = "com.apple.product-type.application"; };
+  A00000000000000000000041 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = YES; LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; }; buildConfigurationList = A00000000000000000000050; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en,Base,); mainGroup = A00000000000000000000020; productRefGroup = A00000000000000000000021; projectDirPath = ""; projectRoot = ""; targets = (A00000000000000000000040,); };
+  A00000000000000000000050 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000060,A00000000000000000000061,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A00000000000000000000051 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000062,A00000000000000000000063,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A00000000000000000000060 = {isa = XCBuildConfiguration; buildSettings = {CLANG_ENABLE_MODULES = YES; SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 13.0; SWIFT_VERSION = 5.0; }; name = Debug; };
+  A00000000000000000000061 = {isa = XCBuildConfiguration; buildSettings = {CLANG_ENABLE_MODULES = YES; SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 13.0; SWIFT_VERSION = 5.0; }; name = Release; };
+  A00000000000000000000062 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = Info.plist; PRODUCT_BUNDLE_IDENTIFIER = de.firehead.barry.example; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
+  A00000000000000000000063 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = Info.plist; PRODUCT_BUNDLE_IDENTIFIER = de.firehead.barry.example; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_OPTIMIZATION_LEVEL = "-O"; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
+ };
+ rootObject = A00000000000000000000041;
+}

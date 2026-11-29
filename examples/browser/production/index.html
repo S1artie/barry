@@ -1,0 +1,58 @@
+<!-- MIT License - see LICENSE file in the project root for details. -->
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 Barry contributors -->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Barry local scanner</title>
+  <style>
+    body { font: 1rem system-ui; margin: 1rem auto; max-width: 64rem; padding: 0 1rem }
+    fieldset { margin-block: 1rem } button, label { margin: .25rem }
+    pre, output { white-space: pre-wrap; overflow-wrap: anywhere }
+    canvas { display: block; background: #222; max-width: 100%; height: auto }
+    textarea { display: block; width: min(100%, 50rem) }
+  </style>
+</head>
+<body>
+<main id="scanner-app" data-barry="./__BARRY_ENTRY__">
+  <h1>Scan locally with Barry</h1>
+  <fieldset><legend>Worker</legend>
+    <label>Execution <select id="mode"><option>serial</option><option>threads</option></select></label>
+    <button id="open" disabled>Open</button><button id="close" disabled>Drain and close</button>
+    <output id="owner-status" aria-live="polite">closed</output>
+  </fieldset>
+  <fieldset><legend>Still image</legend>
+    <label>Image <input id="file" type="file" accept="image/*"></label>
+    <label>Formats <select id="formats"><option value="all">All supported</option><option value="none">None</option>
+      <option value="retail">EAN/UPC</option><option value="micro">MicroPDF417 only</option>
+      <option value="hanxin">Han Xin Code</option></select></label>
+    <label>Still-image budget (ms; 0 = unlimited) <input id="budget" type="number" min="0" step="1" value="0" required></label>
+    <p>Scan locates and reads. Find returns only geometry. Decode reuses Find's proposals on this image, or uses your external corners. Each click has its own budget.</p>
+    <label>External corners (optional; eight pixel coordinates in perimeter order)
+      <textarea id="corners" rows="2" placeholder="[10,10,90,10,90,50,10,50]"></textarea></label>
+    <button id="scan" disabled>Scan</button><button id="find" disabled>Find</button><button id="decode" disabled>Decode supplied</button>
+  </fieldset>
+  <fieldset><legend>Camera</legend>
+    <p>Start requests video only. One frame at a time is analyzed (100 ms budget); busy frames are dropped before readback. The preview shows the analyzed still, not the live video.</p>
+    <button id="start-camera" disabled>Start camera</button><button id="stop-camera" disabled>Stop camera</button>
+    <output id="camera-status" aria-live="polite">stopped</output>
+    <output id="camera-stats"></output>
+    <video id="camera-source" playsinline muted hidden></video>
+  </fieldset>
+  <fieldset><legend>Preview transform</legend>
+    <label>Crop <select id="crop"><option value="full">Full</option><option value="center">Center half</option></select></label>
+    <label>Clockwise rotation <select id="rotation"><option>0</option><option>90</option><option>180</option><option>270</option></select></label>
+    <label><input id="mirror" type="checkbox" checked> Mirror camera</label>
+    <label>Fit <select id="fit"><option>contain</option><option>cover</option></select></label>
+  </fieldset>
+  <canvas id="preview" width="800" height="800" aria-label="Submitted frame and returned geometry"></canvas>
+  <p>Click the preview for its location in the submitted frame: <output id="pointer"></output></p>
+  <details><summary>Displayed frame and matrix</summary><pre id="transform"></pre></details>
+  <pre id="error" role="alert"></pre>
+  <h2>Last result</h2><p id="summary" aria-live="polite"></p><pre id="result"></pre>
+</main>
+<script type="module" src="./__APP_ENTRY__"></script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+Barry synthetic test-data encoder attribution
+
+Current generation of all 16 linear/matrix/stacked families uses the developer-only
+zint-bindings 1.2.2 package (Apache License, Version 2.0), which bundles
+libzint 2.15.0 (BSD-3-Clause). The installed distribution retains its own complete
+licenses, copyright notices and disclaimers; Barry's MIT grant does not replace
+them. The wheel installs through .[dev], without a separate Zint CLI or source
+build. Neither package is a Barry production recognition/runtime dependency.
+
+Retained independent regression fixtures and unchanged historical synthetic
+provenance include/adapt standard constants and UPC-E expansion logic from
+ZXing zxing-3.5.3; these are not the current maintained dataset encoders:
+
+Code128Reader.java, CODE_PATTERNS (all 107 words including the full stop):
+Copyright 2008 ZXing authors.
+https://github.com/zxing/zxing/blob/zxing-3.5.3/core/src/main/java/com/google/zxing/oned/Code128Reader.java
+
+UPCEReader.java, NUMSYS_AND_CHECK_DIGIT_PATTERNS and convertUPCEtoUPCA:
+Copyright 2008 ZXing authors.
+https://github.com/zxing/zxing/blob/zxing-3.5.3/core/src/main/java/com/google/zxing/oned/UPCEReader.java
+
+Code93 masks and ASCII shifts are adapted from Barry's independent
+ tests/test_code93.py fixtures, originally transcribed from Code93Reader.java:
+Copyright 2010 ZXing authors.
+https://github.com/zxing/zxing/blob/zxing-3.5.3/core/src/main/java/com/google/zxing/oned/Code93Reader.java
+
+Code39 narrow/wide words and ITF digit words adapt Barry's independent
+ tests/test_code39.py and tests/test_itf.py fixtures. Their standard patterns
+are also published by ZXing in Code39Reader.java (Copyright 2008 ZXing authors)
+and ITFReader.java (Copyright 2009 ZXing authors):
+https://github.com/zxing/zxing/blob/zxing-3.5.3/core/src/main/java/com/google/zxing/oned/Code39Reader.java
+https://github.com/zxing/zxing/blob/zxing-3.5.3/core/src/main/java/com/google/zxing/oned/ITFReader.java
+
+These sources are licensed under the Apache License, Version 2.0; the complete
+shared license is included as ../../src/python/src/barry/LICENSE-Code128. Distributed on an AS IS basis,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the license for the specific language governing permissions and limitations.
+No ZXing decoder, production recognition table, or external encoder is a runtime
+dependency. Independent EAN patterns/checksum formulas remain in tests/fixtures.py
+and UPC-E hand truth remains in tests/test_ean_upc_recovery.py as decoder oracles.
+
+Unchanged static QR regression vectors retain their Segno 1.6.6 provenance:
+Copyright (c) 2016 - 2025, Lars Heuer. BSD-3-Clause; see LICENSE-Segno.
+https://github.com/heuer/segno/tree/1.6.6
+Segno is no longer required or loaded for current generation/loading. Its notice
+is retained for those static vectors, not as a production recognition dependency.
+
+DotCode symbol character facts and named grids come from Zint at commit
+4896136bdbebb1a0908a5cc419513efa5bf4bf70. See ../../src/rust/NOTICE-DotCode
+for complete upstream attribution and BSD-3-Clause license terms.

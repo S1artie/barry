@@ -1,0 +1,25 @@
+{
+  "components": {
+    "compiler_builtins": {
+      "declared_license": "MIT AND Apache-2.0 WITH LLVM-exception AND (MIT OR Apache-2.0)",
+      "grant_file": "compiler-builtins-LICENSE.txt",
+      "grant_sha256": "ab6eec6caf0fa5775e411c7a8bc6a45c4ef2956b0980b157ab74fc5cd62a928b",
+      "manifest_sha256": "d89e31fed70f2cad9c6e91b787bf4c0fb680c631196b2a7215c81745aaf7fb7e",
+      "version": "0.1.160"
+    },
+    "libm": {
+      "declared_license": "MIT",
+      "grant_file": "rust-libm-LICENSE.txt",
+      "grant_sha256": "3823dda7cf046602f4b4e77ec8e227863dc4736037cc85bb33d9f19febe16bb7",
+      "manifest_sha256": "a16719855189b11b05314762e96b8862876100a03c630e5dadf0ff3ac09ef5bc",
+      "version": "0.2.16"
+    }
+  },
+  "rust_release": "1.99.1",
+  "rustc_sha256": "1ba7bb8e273bd64125f4048d2ecce530e0a6470e565ab1b3aecf0b82b532f7b1",
+  "schema_version": 1,
+  "scope": "Version/hash-bound source attribution for stable Rust and rust-src 1.99.1 (58cf8f9c3 2026-10-13), verified in the native mobile Rust source precedent. The Flutter proof binds the identical stable rustc to all nine native compiles. This does not establish legal clearance or binary reproducibility.",
+  "source": "https://github.com/rust-lang/rust/tree/1.99.1/library/compiler-builtins",
+  "source_channel_sha256": "48419307eb32e389a25ac360b6bccd4d196f3c4f35ce9d67a223319eff017c6c",
+  "source_installer_sha256": "05da848f7a566e9c0e521ddf0df5fd1c8995b74990d97a9c372efc0a7ba2e822"
+}

@@ -1,0 +1,28 @@
+# MIT License - see LICENSE file in the project root for details.
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Barry contributors
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "barry-python-gui"
+version = "1.1.0"
+requires-python = ">=3.12"
+description = "Qt desktop application for the native Barry barcode scanner"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["barry-scanner==1.1.0", "Pillow>=12", "PySide6>=6.8,<7"]
+
+[project.scripts]
+barry-python-gui = "barry_gui:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+packages = ["barry_gui"]
+include-package-data = false
+
+[tool.setuptools.package-data]
+barry_gui = ["native/*/*"]
