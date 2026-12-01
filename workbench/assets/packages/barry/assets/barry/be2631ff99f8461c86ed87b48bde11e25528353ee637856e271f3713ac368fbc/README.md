@@ -1,4 +1,4 @@
-# @barry/barcode 0.1.0 — Barry for browsers
+# @slartie/barry 1.0.0 — Barry for browsers
 
 Serve this entire ESM package over HTTPS or loopback HTTP. The browser needs
 ES modules, module workers and standard WebAssembly SIMD (`simd128`). Node 20+
@@ -91,9 +91,9 @@ unchanged and import its `index.mjs` by URL.
 For a bundled app, the source distribution's `examples/browser/production`
 contains the strict TypeScript and esbuild recipe: use
 `node build.mjs --tarball /absolute/path/to/package.tgz` with its provisioned tools.
-Bundle the app, **not Barry**. At build time resolve `@barry/barcode/package.json`;
+Bundle the app, **not Barry**. At build time resolve `@slartie/barry/package.json`;
 copy the complete package (notices and both modes) under
-`vendor/barry/<version>-<tarball-sha256>/`. Use `typeof import('@barry/barcode')`
+`vendor/barry/<version>-<tarball-sha256>/`. Use `typeof import('@slartie/barry')`
 for types, and import the real URL against the deployment base on client mount,
 not during SSR. Stop admission on unmount; close even a late-ready worker.
 

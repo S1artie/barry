@@ -149,10 +149,10 @@ export interface InitOutput {
     readonly wbg_rayon_poolbuilder_numThreads: (a: number) => number;
     readonly wbg_rayon_poolbuilder_receiver: (a: number) => number;
     readonly wbg_rayon_start_worker: (a: number) => void;
-    readonly wasm_bindgen_ac160c7fd16679d4___convert__closures_____invoke___js_sys_cde4803b16aa7d81___Function_fn_wasm_bindgen_ac160c7fd16679d4___JsValue_____wasm_bindgen_ac160c7fd16679d4___sys__Undefined___js_sys_cde4803b16aa7d81___Function_fn_wasm_bindgen_ac160c7fd16679d4___JsValue_____wasm_bindgen_ac160c7fd16679d4___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
-    readonly wasm_bindgen_ac160c7fd16679d4___convert__closures_____invoke___wasm_bindgen_ac160c7fd16679d4___JsValue__core_4f05ee2f03ba470a___result__Result_____wasm_bindgen_ac160c7fd16679d4___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_ac160c7fd16679d4___convert__closures_____invoke___js_sys_cde4803b16aa7d81___futures__task__wait_async_polyfill__MessageEvent______true_: (a: number, b: number, c: any) => void;
-    readonly wasm_bindgen_ac160c7fd16679d4___convert__closures_____invoke___wasm_bindgen_ac160c7fd16679d4___JsValue______true_: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_9850a6d9e2ac92fd___convert__closures_____invoke___js_sys_cf2ddb75e8a8d0df___Function_fn_wasm_bindgen_9850a6d9e2ac92fd___JsValue_____wasm_bindgen_9850a6d9e2ac92fd___sys__Undefined___js_sys_cf2ddb75e8a8d0df___Function_fn_wasm_bindgen_9850a6d9e2ac92fd___JsValue_____wasm_bindgen_9850a6d9e2ac92fd___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen_9850a6d9e2ac92fd___convert__closures_____invoke___wasm_bindgen_9850a6d9e2ac92fd___JsValue__core_4f05ee2f03ba470a___result__Result_____wasm_bindgen_9850a6d9e2ac92fd___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_9850a6d9e2ac92fd___convert__closures_____invoke___js_sys_cf2ddb75e8a8d0df___futures__task__wait_async_polyfill__MessageEvent______true_: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_9850a6d9e2ac92fd___convert__closures_____invoke___wasm_bindgen_9850a6d9e2ac92fd___JsValue______true_: (a: number, b: number, c: any) => void;
     readonly memory: WebAssembly.Memory;
     readonly __wbindgen_exn_store: (a: number) => void;
     readonly __externref_table_alloc: () => number;

@@ -1,6 +1,6 @@
 {
-  "name": "@barry/barcode",
-  "version": "0.1.0",
+  "name": "@slartie/barry",
+  "version": "1.0.0",
   "license": "MIT",
   "type": "module",
   "description": "Rust barcode scanning for browsers, with explicit serial and threaded WebAssembly deployments",

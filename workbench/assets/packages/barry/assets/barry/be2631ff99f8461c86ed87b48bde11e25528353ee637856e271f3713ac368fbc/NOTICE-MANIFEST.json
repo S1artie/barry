@@ -463,11 +463,11 @@
     },
     {
       "destination": "THIRD-PARTY-NOTICES.md",
-      "sha256": "1d91682cfb56b0b021dd424420f5b84abc6dff2eab9d4b3399516fb2c7a874c3"
+      "sha256": "96b7bd9c0f90e2fe8a31177b6a9263304f507ee08ba1ebf4b0799c10de8561a1"
     },
     {
       "destination": "LICENSE-ASSETS.json",
-      "sha256": "05292e1251da71706282353c0f7f84271938a516ca97e1d8795636d6c30dea49"
+      "sha256": "926af2c0c64eccbfa18844b5f22fa06cc0e0ce81336480e8f5ff4c3d045d4833"
     },
     {
       "destination": "notices/wasm-bindgen-rayon/workerHelpers.no-bundler.js",

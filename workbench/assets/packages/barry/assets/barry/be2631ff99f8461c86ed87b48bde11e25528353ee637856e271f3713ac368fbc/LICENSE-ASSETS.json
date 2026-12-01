@@ -1,6 +1,11 @@
 {
   "schema_version": 1,
   "entries": {
+    "assets/app-store.svg": {"license": "LicenseRef-Apple-App-Store-Marketing-Artwork", "kind": "checkout-marketing-artwork", "notice": ["THIRD-PARTY-NOTICES.md"], "provenance": "README badge adapted from official Apple App Store marketing artwork; retained for project marketing, not for redistribution in source packages.", "sha256": "6be730035fcea5a135f66c5ef2516af903eb10531d0d20e6f530e5562b92706c"},
+    "assets/barry-logo-full.svg": {"license": "LicenseRef-Barry-App-Brand", "kind": "artwork", "notice": ["THIRD-PARTY-NOTICES.md"], "provenance": "Full Barry brand mark from design/barry-logo-full.svg, with display dimensions set for public documentation.", "sha256": "9f2754baa7721f23633d5bc693ed3e82a326294601d728557750a8fe1c7e9f22"},
+    "assets/barry-logo-small.svg": {"license": "LicenseRef-Barry-App-Brand", "kind": "artwork", "notice": ["THIRD-PARTY-NOTICES.md"], "provenance": "Compact Barry brand mark from design/barry-logo-small.svg, with display dimensions set for public documentation.", "sha256": "b778e1120ff2396d704e591aafea1921d2d4e4fd779caa94d2c8b1d64871c91d"},
+    "assets/google-play.svg": {"license": "LicenseRef-Google-Play-Marketing-Artwork", "kind": "checkout-marketing-artwork", "notice": ["THIRD-PARTY-NOTICES.md"], "provenance": "README badge adapted from official Google Play marketing artwork; retained for project marketing, not for redistribution in source packages.", "sha256": "4443aba8821a48686ae34128a72acc39dab3c6141100c7a69e1215381ca9e9b3"},
+    "assets/web-app.svg": {"license": "MIT", "kind": "artwork", "notice": ["LICENSE"], "provenance": "Barry documentation artwork for the browser app link.", "sha256": "4c6446fd2a98daef148d46a39f301bf4eceb2f1c853eb42018fc8b53a903fe89"},
     "docs/flutter-apps.md": {"license": "MIT", "kind": "documentation", "notice": ["LICENSE"], "provenance": "Barry-maintained Flutter app consumer build and deployment guide."},
     "tools/flutter_notice_data/camerax-libyuv-LICENSE.txt": {"license": "BSD-3-Clause", "kind": "license", "notice": ["tools/flutter_notice_data/camerax-libyuv-LICENSE.txt", "THIRD-PARTY-NOTICES.md"], "provenance": "Unmodified libyuv publisher copyright and grant tied to the CameraX Core 1.6.2 artifact and POM facts in camerax-libyuv-source.json.", "sha256": "2b2cc1180c7e6988328ad2033b04b80117419db9c4c584918bbb3cfec7e9364f"},
     "tools/flutter_notice_data/camerax-libyuv-source.json": {"license": "MIT", "kind": "metadata", "notice": ["LICENSE", "tools/flutter_notice_data/camerax-libyuv-LICENSE.txt"], "provenance": "Barry-maintained scope, version and custody of the CameraX libyuv notice supplement."},
@@ -81,7 +86,7 @@
     "apps/barry-flutter-mobile/.metadata": {"license": "BSD-3-Clause", "kind": "flutter-template", "notice": ["apps/barry-flutter-common/LICENSE-Flutter"], "provenance": "Flutter 3.50.0 empty-app template output, including generated project configuration."},
     "apps/barry-flutter-mobile/README.md": {"license": "MIT", "kind": "documentation", "notice": ["LICENSE"], "provenance": "Barry-maintained guide to running and verifying the Flutter sample."},
     "apps/barry-flutter-mobile/analysis_options.yaml": {"license": "BSD-3-Clause", "kind": "flutter-template", "notice": ["apps/barry-flutter-common/LICENSE-Flutter"], "provenance": "Flutter 3.50.0 empty-app template output, including generated project configuration."},
-    "apps/barry-flutter-mobile/android/.gitignore": {"license": "BSD-3-Clause", "kind": "flutter-template", "notice": ["apps/barry-flutter-common/LICENSE-Flutter"], "provenance": "Flutter 3.50.0 empty-app template output, including generated project configuration."},
+    "apps/barry-flutter-mobile/android/.gitignore": {"license": "BSD-3-Clause", "kind": "flutter-template", "notice": ["apps/barry-flutter-common/LICENSE-Flutter"], "provenance": "Flutter 3.50.0 empty-app template, adapted so the pinned Gradle wrapper files are not ignored."},
     "apps/barry-flutter-mobile/android/app/build.gradle.kts": {"license": "MIT AND BSD-3-Clause", "kind": "flutter-template", "notice": ["LICENSE", "apps/barry-flutter-common/LICENSE-Flutter"], "provenance": "Flutter 3.50.0 empty-app template adapted by Barry."},
     "apps/barry-flutter-mobile/android/app/src/debug/AndroidManifest.xml": {"license": "BSD-3-Clause", "kind": "flutter-template", "notice": ["apps/barry-flutter-common/LICENSE-Flutter"], "provenance": "Flutter 3.50.0 empty-app template output, including generated project configuration."},
     "apps/barry-flutter-mobile/android/app/src/main/AndroidManifest.xml": {"license": "MIT AND BSD-3-Clause", "kind": "flutter-template", "notice": ["LICENSE", "apps/barry-flutter-common/LICENSE-Flutter"], "provenance": "Flutter 3.50.0 empty-app template adapted by Barry."},
@@ -161,6 +166,14 @@
         "LICENSE"
       ],
       "provenance": "Barry public-tree development exclusions, not an export membership allowlist."
+    },
+    "AGENTS.md": {
+      "license": "MIT",
+      "kind": "documentation",
+      "notice": [
+        "LICENSE"
+      ],
+      "provenance": "Barry-authored guidance for coding agents working in the standalone public source tree."
     },
     "Cargo.lock": {
       "license": "MIT",
@@ -243,7 +256,7 @@
         "LICENSE",
         "docs/licensing.md"
       ],
-      "provenance": "Selected Barry pointpose.pt checkpoint; owner expressly authorizes MIT release. Original bytes and mtime retained; no grant for private training corpora or third-party dependencies.",
+      "provenance": "Selected Barry pointpose.pt checkpoint; owner expressly authorizes MIT release of this file. Original bytes and mtime retained.",
       "sha256": "cac63ae62532c4cf2e32fdf61e96c32183c59b8b7cfc9b35525811a892dec042"
     },
     "cnn/models/widecorners.pt": {
@@ -253,7 +266,7 @@
         "LICENSE",
         "docs/licensing.md"
       ],
-      "provenance": "Selected Barry widecorners.pt checkpoint; owner expressly authorizes MIT release. Original bytes and mtime retained; no grant for private training corpora or third-party dependencies.",
+      "provenance": "Selected Barry widecorners.pt checkpoint; owner expressly authorizes MIT release of this file. Original bytes and mtime retained.",
       "sha256": "a966c211a81ad7d4914090759a17ff82ce985c7c2f61da56f7360d6081a7a353"
     },
     "docs/browser-library.md": {
@@ -342,7 +355,7 @@
       "notice": [
         "LICENSE"
       ],
-      "provenance": "Barry-authored independent single-image language example index; no private qualification data."
+      "provenance": "Barry-authored independent single-image language example index."
     },
     "examples/android/README.md": {
       "license": "MIT",
@@ -483,6 +496,12 @@
       "provenance": "Versioned public/protected API contract derived from Barry's exported Java declarations; compared against compiled class descriptors at packaging."
     },
     "src/java/api/0.3.0.txt": {
+      "license": "MIT",
+      "kind": "metadata",
+      "notice": ["LICENSE"],
+      "provenance": "Versioned public/protected API contract derived from Barry's exported Java declarations; compared against compiled class descriptors at packaging."
+    },
+    "src/java/api/1.0.0.txt": {
       "license": "MIT",
       "kind": "metadata",
       "notice": ["LICENSE"],
@@ -1626,7 +1645,7 @@
       "notice": [
         "LICENSE"
       ],
-      "provenance": "Retained Barry generated desktop-normalization oracle results; tests construct synthetic codec/orientation inputs independently. No photographic corpus pixels.",
+      "provenance": "Retained Barry generated desktop-normalization oracle results; tests construct synthetic codec/orientation inputs independently.",
       "sha256": "b600a860a215438b8fc81022f36d528fe95f13878af06512a94e3c5933046756"
     },
     "tests/fixtures/python-desktop/xmp-avif.avif": {
