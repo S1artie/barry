@@ -1,31 +1,29 @@
-# <img src="assets/barry-logo-full.svg" alt="Barry logo" height="40" align="absmiddle"> Barry Barcode Scanner
+# Barry Barcode Scanner Library
 
-[![Static Badge](https://img.shields.io/badge/github-repo-blue?logo=github)](https://github.com/S1artie/barry) [![Docker full build](https://github.com/S1artie/barry/actions/workflows/docker-build.yml/badge.svg)](https://github.com/S1artie/barry/actions/workflows/docker-build.yml)
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/barry-logo-full-dark.svg">
+    <img src="assets/barry-logo-full.svg" alt="Barry logo" height="50" align="left">
+  </picture>
+  <a href="https://crates.io/crates/barry"><img src="https://img.shields.io/crates/v/barry?logo=rust" alt="Crates.io Version" height="20"></a><br>
+  <a href="https://github.com/S1artie/barry/actions/workflows/docker-build.yml"><img src="https://github.com/S1artie/barry/actions/workflows/docker-build.yml/badge.svg" alt="Docker full build" height="20"></a><br clear="left">
+</p>
 
 [![Launch in your Browser](assets/web-app.svg)](https://s1artie.github.io/barry/)
 [![Download on the App Store](https://raw.githubusercontent.com/S1artie/barry/32f8fd742a890c3eb9f1e8a78c192de045e929d9/assets/app-store.svg)](https://apps.apple.com/us/app/barry-barcode-scanner/id6838954553)
 [![Get it on Google Play](https://raw.githubusercontent.com/S1artie/barry/32f8fd742a890c3eb9f1e8a78c192de045e929d9/assets/google-play.svg)](https://play.google.com/store/apps/details?id=de.firehead.barry.scanner)
 
-A Rust grayscale barcode scanner/decoder library, exposed through...
-
-- Rust
-- C
-- Python
-- Java
-- Flutter
-- Browser WebAssembly
-
-Qt, Swing and Flutter applications are available as integration samples.
+A barcode scanner/decoder library implemented from scratch in **Rust**, exposed through **Rust**, **C**, **Python**,**Java**, **Flutter** and **WebAssembly**.
 
 ## Features
 
-Barry implements production-quality camera image based barcode decoding tech in the open-source space!
+Barry implements *production-quality* camera image based barcode decoding tech in the open-source space!
 
 - Decoding of a large number of supported symbologies (see formats section below) from camera images
 - Multiple barcodes (same or different symbology) per image supported
 - Decoding works with blurry, distorted, rotated, grainy, tilted images (within certain bounds, of course)
-- Fast decoder engine, especially when limiting the symbologies to look out for
-- Detailed results - not just the barcode string, but any metadata imaginable
+- Fast decoder engine (sub-100ms on most hardware), especially when limiting the symbologies to look out for
+- Detailed results - not just the barcode string, but any metadata imaginable is returned
 
 ## Use Barry in an application
 

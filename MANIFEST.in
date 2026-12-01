@@ -5,7 +5,7 @@
 include LICENSE LICENSE-ASSETS.json THIRD-PARTY-NOTICES.md README.md AGENTS.md
 include Cargo.toml Cargo.lock pyproject.toml MANIFEST.in .gitignore .gitattributes
 include Dockerfile .dockerignore
-include assets/barry-logo-full.svg assets/barry-logo-small.svg assets/web-app.svg
+include assets/barry-logo-full.svg assets/barry-logo-full-dark.svg assets/barry-logo-small.svg assets/web-app.svg
 recursive-include docs *.md
 include src/python/README.md
 recursive-include src/python/src/barry *.py py.typed LICENSE-* NOTICE-*
