@@ -10,7 +10,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "barry-scanner"
-version = "1.0.0"
+version = "1.0.1"
 requires-python = ">=3.12"
 description = "Python records and ctypes bridge for the Rust Barry scanner"
 readme = "README.md"

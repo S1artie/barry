@@ -12,6 +12,13 @@ Scope: this standalone public source tree. Start with [README.md](README.md) for
 ## Build and tool custody
 
 - Provision explicitly, then build and verify offline with the smallest applicable target. Keep maintained contents, membership, and executable modes unchanged during ordinary setup, preparation, builds, and tests. Track shared versions, locks, and upstream checksums; keep installations, machine observations, and receipts local.
+- The authoritative library version is `[workspace.package].version` in
+  [`Cargo.toml`](Cargo.toml). For a requested bump, run
+  `python3 tools/release_version.py set X.Y.Z` from this project root to
+  update the authority and its package metadata and lockfile mirrors together.
+  Do not edit the mirrors independently. Verify with
+  `python3 tools/release_version.py check`. A bump does not authorize tagging
+  or publishing. See [Library release version](README.md#library-release-version).
 - Keep `tools/browser_runtime_pins.json` as the portable schema 3 browser recipe
   and the Node floor in `tools/native-provision.json`. Only explicit browser
   provisioning may write the ignored `.tools/browser-runtime/receipt.json`

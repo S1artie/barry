@@ -8,13 +8,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "barry-python-gui"
-version = "1.0.0"
+version = "1.0.1"
 requires-python = ">=3.12"
 description = "Qt desktop application for the native Barry barcode scanner"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = ["barry-scanner==1.0.0", "Pillow>=12", "PySide6>=6.8,<7"]
+dependencies = ["barry-scanner==1.0.1", "Pillow>=12", "PySide6>=6.8,<7"]
 
 [project.scripts]
 barry-python-gui = "barry_gui:main"

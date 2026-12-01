@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "barry"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "jni-sys 0.3.1",
  "rayon",
@@ -15,14 +15,14 @@ dependencies = [
 
 [[package]]
 name = "barry-consumer"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "barry",
 ]
 
 [[package]]
 name = "barry-wasm"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "barry",
  "js-sys",

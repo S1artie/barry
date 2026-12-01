@@ -1,0 +1,1482 @@
+# MIT License - see LICENSE file in the project root for details.
+# Copyright (c) 2026 Barry contributors
+# SPDX-License-Identifier: MIT
+# Exported Java API: de.firehead.barry:barry-all:1.0.1
+
+public final class de.firehead.barry.NativeLibrary {
+  public static synchronized void initialize(java.io.File);
+    descriptor: (Ljava/io/File;)V
+  public static synchronized void load();
+    descriptor: ()V
+  public static synchronized void loadPackaged(java.io.File);
+    descriptor: (Ljava/io/File;)V
+}
+
+public final class de.firehead.barry.Region {
+  public de.firehead.barry.Region(int, int, int, int, double[]);
+    descriptor: (IIII[D)V
+  public double[] getCorners();
+    descriptor: ()[D
+  public int getBottom();
+    descriptor: ()I
+  public int getLeft();
+    descriptor: ()I
+  public int getRight();
+    descriptor: ()I
+  public int getTop();
+    descriptor: ()I
+  public static de.firehead.barry.Region fromCorners(double[], int, int);
+    descriptor: ([DII)Lde/firehead/barry/Region;
+}
+
+public final class de.firehead.barry.RegionDecoder implements java.lang.AutoCloseable {
+  public de.firehead.barry.RegionDecoder();
+    descriptor: ()V
+  public de.firehead.barry.RegionDecoder(de.firehead.barry.input.ExecutionOptions);
+    descriptor: (Lde/firehead/barry/input/ExecutionOptions;)V
+  public de.firehead.barry.output.DecodingResult decodeRegionsGray(byte[], int, int, int, int, java.util.List<de.firehead.barry.Region>);
+    descriptor: ([BIIIILjava/util/List;)Lde/firehead/barry/output/DecodingResult;
+  public de.firehead.barry.output.DecodingResult decodeRegionsGray(byte[], int, int, int, int, java.util.List<de.firehead.barry.Region>, de.firehead.barry.input.DecodeOptions);
+    descriptor: ([BIIIILjava/util/List;Lde/firehead/barry/input/DecodeOptions;)Lde/firehead/barry/output/DecodingResult;
+  public de.firehead.barry.output.DecodingResult decodeRegionsGray(byte[], int, int, int, java.util.List<de.firehead.barry.Region>);
+    descriptor: ([BIIILjava/util/List;)Lde/firehead/barry/output/DecodingResult;
+  public de.firehead.barry.output.DecodingResult decodeRegionsGray(byte[], int, int, int, java.util.List<de.firehead.barry.Region>, de.firehead.barry.input.DecodeOptions);
+    descriptor: ([BIIILjava/util/List;Lde/firehead/barry/input/DecodeOptions;)Lde/firehead/barry/output/DecodingResult;
+  public de.firehead.barry.output.DecodingResult decodeRegionsGray(java.nio.ByteBuffer, int, int, int, java.util.List<de.firehead.barry.Region>);
+    descriptor: (Ljava/nio/ByteBuffer;IIILjava/util/List;)Lde/firehead/barry/output/DecodingResult;
+  public de.firehead.barry.output.DecodingResult decodeRegionsGray(java.nio.ByteBuffer, int, int, int, java.util.List<de.firehead.barry.Region>, de.firehead.barry.input.DecodeOptions);
+    descriptor: (Ljava/nio/ByteBuffer;IIILjava/util/List;Lde/firehead/barry/input/DecodeOptions;)Lde/firehead/barry/output/DecodingResult;
+  public java.util.Set<de.firehead.barry.symbologies.Symbology> getSupportedSymbologies();
+    descriptor: ()Ljava/util/Set;
+  public synchronized de.firehead.barry.output.ExecutionInfo getExecutionInfo();
+    descriptor: ()Lde/firehead/barry/output/ExecutionInfo;
+  public synchronized void close();
+    descriptor: ()V
+}
+
+public final class de.firehead.barry.RegionDecoderAWT implements java.lang.AutoCloseable {
+  public de.firehead.barry.RegionDecoderAWT();
+    descriptor: ()V
+  public de.firehead.barry.RegionDecoderAWT(de.firehead.barry.input.ExecutionOptions);
+    descriptor: (Lde/firehead/barry/input/ExecutionOptions;)V
+  public de.firehead.barry.output.DecodingResult decodeRegions(java.awt.image.BufferedImage, java.util.List<de.firehead.barry.Region>);
+    descriptor: (Ljava/awt/image/BufferedImage;Ljava/util/List;)Lde/firehead/barry/output/DecodingResult;
+  public de.firehead.barry.output.DecodingResult decodeRegions(java.awt.image.BufferedImage, java.util.List<de.firehead.barry.Region>, de.firehead.barry.input.DecodeOptions);
+    descriptor: (Ljava/awt/image/BufferedImage;Ljava/util/List;Lde/firehead/barry/input/DecodeOptions;)Lde/firehead/barry/output/DecodingResult;
+  public java.util.Set<de.firehead.barry.symbologies.Symbology> getSupportedSymbologies();
+    descriptor: ()Ljava/util/Set;
+  public synchronized de.firehead.barry.output.ExecutionInfo getExecutionInfo();
+    descriptor: ()Lde/firehead/barry/output/ExecutionInfo;
+  public synchronized void close();
+    descriptor: ()V
+}
+
+public final class de.firehead.barry.RegionDecoderAndroid implements java.lang.AutoCloseable {
+  public de.firehead.barry.RegionDecoderAndroid();
+    descriptor: ()V
+  public de.firehead.barry.RegionDecoderAndroid(de.firehead.barry.input.ExecutionOptions);
+    descriptor: (Lde/firehead/barry/input/ExecutionOptions;)V
+  public de.firehead.barry.output.DecodingResult decodeRegions(androidx.camera.core.ImageProxy, java.util.List<de.firehead.barry.Region>);
+    descriptor: (Landroidx/camera/core/ImageProxy;Ljava/util/List;)Lde/firehead/barry/output/DecodingResult;
+  public de.firehead.barry.output.DecodingResult decodeRegions(androidx.camera.core.ImageProxy, java.util.List<de.firehead.barry.Region>, de.firehead.barry.input.DecodeOptions);
+    descriptor: (Landroidx/camera/core/ImageProxy;Ljava/util/List;Lde/firehead/barry/input/DecodeOptions;)Lde/firehead/barry/output/DecodingResult;
+  public java.util.Set<de.firehead.barry.symbologies.Symbology> getSupportedSymbologies();
+    descriptor: ()Ljava/util/Set;
+  public synchronized de.firehead.barry.output.ExecutionInfo getExecutionInfo();
+    descriptor: ()Lde/firehead/barry/output/ExecutionInfo;
+  public synchronized void close();
+    descriptor: ()V
+}
+
+public class de.firehead.barry.Scanner implements java.lang.AutoCloseable {
+  public de.firehead.barry.Scanner();
+    descriptor: ()V
+  public de.firehead.barry.Scanner(de.firehead.barry.input.ExecutionOptions);
+    descriptor: (Lde/firehead/barry/input/ExecutionOptions;)V
+  public de.firehead.barry.output.DecodingResult scanGray(byte[], int, int, int);
+    descriptor: ([BIII)Lde/firehead/barry/output/DecodingResult;
+  public de.firehead.barry.output.DecodingResult scanGray(byte[], int, int, int, de.firehead.barry.input.ScanOptions);
+    descriptor: ([BIIILde/firehead/barry/input/ScanOptions;)Lde/firehead/barry/output/DecodingResult;
+  public de.firehead.barry.output.DecodingResult scanGray(byte[], int, int, int, int);
+    descriptor: ([BIIII)Lde/firehead/barry/output/DecodingResult;
+  public de.firehead.barry.output.DecodingResult scanGray(byte[], int, int, int, int, de.firehead.barry.input.ScanOptions);
+    descriptor: ([BIIIILde/firehead/barry/input/ScanOptions;)Lde/firehead/barry/output/DecodingResult;
+  public de.firehead.barry.output.DecodingResult scanGray(java.nio.ByteBuffer, int, int, int);
+    descriptor: (Ljava/nio/ByteBuffer;III)Lde/firehead/barry/output/DecodingResult;
+  public de.firehead.barry.output.DecodingResult scanGray(java.nio.ByteBuffer, int, int, int, de.firehead.barry.input.ScanOptions);
+    descriptor: (Ljava/nio/ByteBuffer;IIILde/firehead/barry/input/ScanOptions;)Lde/firehead/barry/output/DecodingResult;
+  public de.firehead.barry.output.LocalizationResult findRegionsGray(byte[], int, int, int);
+    descriptor: ([BIII)Lde/firehead/barry/output/LocalizationResult;
+  public de.firehead.barry.output.LocalizationResult findRegionsGray(byte[], int, int, int, de.firehead.barry.input.LocalizationOptions);
+    descriptor: ([BIIILde/firehead/barry/input/LocalizationOptions;)Lde/firehead/barry/output/LocalizationResult;
+  public de.firehead.barry.output.LocalizationResult findRegionsGray(byte[], int, int, int, int);
+    descriptor: ([BIIII)Lde/firehead/barry/output/LocalizationResult;
+  public de.firehead.barry.output.LocalizationResult findRegionsGray(byte[], int, int, int, int, de.firehead.barry.input.LocalizationOptions);
+    descriptor: ([BIIIILde/firehead/barry/input/LocalizationOptions;)Lde/firehead/barry/output/LocalizationResult;
+  public de.firehead.barry.output.LocalizationResult findRegionsGray(java.nio.ByteBuffer, int, int, int);
+    descriptor: (Ljava/nio/ByteBuffer;III)Lde/firehead/barry/output/LocalizationResult;
+  public de.firehead.barry.output.LocalizationResult findRegionsGray(java.nio.ByteBuffer, int, int, int, de.firehead.barry.input.LocalizationOptions);
+    descriptor: (Ljava/nio/ByteBuffer;IIILde/firehead/barry/input/LocalizationOptions;)Lde/firehead/barry/output/LocalizationResult;
+  public java.util.Set<de.firehead.barry.symbologies.Symbology> getSupportedSymbologies();
+    descriptor: ()Ljava/util/Set;
+  public synchronized de.firehead.barry.output.ExecutionInfo getExecutionInfo();
+    descriptor: ()Lde/firehead/barry/output/ExecutionInfo;
+  public synchronized void close();
+    descriptor: ()V
+}
+
+public final class de.firehead.barry.ScannerAWT extends de.firehead.barry.Scanner {
+  public de.firehead.barry.ScannerAWT();
+    descriptor: ()V
+  public de.firehead.barry.ScannerAWT(de.firehead.barry.input.ExecutionOptions);
+    descriptor: (Lde/firehead/barry/input/ExecutionOptions;)V
+  public de.firehead.barry.output.DecodingResult scan(java.awt.image.BufferedImage);
+    descriptor: (Ljava/awt/image/BufferedImage;)Lde/firehead/barry/output/DecodingResult;
+  public de.firehead.barry.output.DecodingResult scan(java.awt.image.BufferedImage, de.firehead.barry.input.ScanOptions);
+    descriptor: (Ljava/awt/image/BufferedImage;Lde/firehead/barry/input/ScanOptions;)Lde/firehead/barry/output/DecodingResult;
+  public de.firehead.barry.output.LocalizationResult findRegions(java.awt.image.BufferedImage);
+    descriptor: (Ljava/awt/image/BufferedImage;)Lde/firehead/barry/output/LocalizationResult;
+  public de.firehead.barry.output.LocalizationResult findRegions(java.awt.image.BufferedImage, de.firehead.barry.input.LocalizationOptions);
+    descriptor: (Ljava/awt/image/BufferedImage;Lde/firehead/barry/input/LocalizationOptions;)Lde/firehead/barry/output/LocalizationResult;
+  public synchronized void close();
+    descriptor: ()V
+}
+
+public final class de.firehead.barry.ScannerAndroid extends de.firehead.barry.Scanner {
+  public de.firehead.barry.ScannerAndroid();
+    descriptor: ()V
+  public de.firehead.barry.ScannerAndroid(de.firehead.barry.input.ExecutionOptions);
+    descriptor: (Lde/firehead/barry/input/ExecutionOptions;)V
+  public de.firehead.barry.output.DecodingResult scan(androidx.camera.core.ImageProxy);
+    descriptor: (Landroidx/camera/core/ImageProxy;)Lde/firehead/barry/output/DecodingResult;
+  public de.firehead.barry.output.DecodingResult scan(androidx.camera.core.ImageProxy, de.firehead.barry.input.ScanOptions);
+    descriptor: (Landroidx/camera/core/ImageProxy;Lde/firehead/barry/input/ScanOptions;)Lde/firehead/barry/output/DecodingResult;
+  public de.firehead.barry.output.LocalizationResult findRegions(androidx.camera.core.ImageProxy);
+    descriptor: (Landroidx/camera/core/ImageProxy;)Lde/firehead/barry/output/LocalizationResult;
+  public de.firehead.barry.output.LocalizationResult findRegions(androidx.camera.core.ImageProxy, de.firehead.barry.input.LocalizationOptions);
+    descriptor: (Landroidx/camera/core/ImageProxy;Lde/firehead/barry/input/LocalizationOptions;)Lde/firehead/barry/output/LocalizationResult;
+  public synchronized void close();
+    descriptor: ()V
+}
+
+public final class de.firehead.barry.input.DecodeOptions {
+  public java.util.Optional<de.firehead.barry.input.SymbologySelection> getSymbologies();
+    descriptor: ()Ljava/util/Optional;
+  public java.util.OptionalLong getBudgetMs();
+    descriptor: ()Ljava/util/OptionalLong;
+  public static de.firehead.barry.input.DecodeOptions defaults();
+    descriptor: ()Lde/firehead/barry/input/DecodeOptions;
+  public static de.firehead.barry.input.DecodeOptions$Builder builder();
+    descriptor: ()Lde/firehead/barry/input/DecodeOptions$Builder;
+}
+
+public static final class de.firehead.barry.input.DecodeOptions$Builder {
+  public de.firehead.barry.input.DecodeOptions build();
+    descriptor: ()Lde/firehead/barry/input/DecodeOptions;
+  public de.firehead.barry.input.DecodeOptions$Builder budgetMs(java.util.OptionalLong);
+    descriptor: (Ljava/util/OptionalLong;)Lde/firehead/barry/input/DecodeOptions$Builder;
+  public de.firehead.barry.input.DecodeOptions$Builder budgetMs(long);
+    descriptor: (J)Lde/firehead/barry/input/DecodeOptions$Builder;
+  public de.firehead.barry.input.DecodeOptions$Builder symbologies(de.firehead.barry.input.SymbologySelection);
+    descriptor: (Lde/firehead/barry/input/SymbologySelection;)Lde/firehead/barry/input/DecodeOptions$Builder;
+  public de.firehead.barry.input.DecodeOptions$Builder symbologies(de.firehead.barry.input.symbologies.SymbologyOptions...);
+    descriptor: ([Lde/firehead/barry/input/symbologies/SymbologyOptions;)Lde/firehead/barry/input/DecodeOptions$Builder;
+  public de.firehead.barry.input.DecodeOptions$Builder symbologies(java.util.Optional<de.firehead.barry.input.SymbologySelection>);
+    descriptor: (Ljava/util/Optional;)Lde/firehead/barry/input/DecodeOptions$Builder;
+}
+
+public final class de.firehead.barry.input.ExecutionOptions {
+  public java.util.OptionalInt getMaxParticipants();
+    descriptor: ()Ljava/util/OptionalInt;
+  public static de.firehead.barry.input.ExecutionOptions defaults();
+    descriptor: ()Lde/firehead/barry/input/ExecutionOptions;
+  public static de.firehead.barry.input.ExecutionOptions$Builder builder();
+    descriptor: ()Lde/firehead/barry/input/ExecutionOptions$Builder;
+}
+
+public static final class de.firehead.barry.input.ExecutionOptions$Builder {
+  public de.firehead.barry.input.ExecutionOptions build();
+    descriptor: ()Lde/firehead/barry/input/ExecutionOptions;
+  public de.firehead.barry.input.ExecutionOptions$Builder maxParticipants(int);
+    descriptor: (I)Lde/firehead/barry/input/ExecutionOptions$Builder;
+  public de.firehead.barry.input.ExecutionOptions$Builder maxParticipants(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/input/ExecutionOptions$Builder;
+}
+
+public final class de.firehead.barry.input.LocalizationOptions {
+  public int getMaxRegions();
+    descriptor: ()I
+  public java.util.Optional<de.firehead.barry.input.SymbologySelection> getSymbologies();
+    descriptor: ()Ljava/util/Optional;
+  public java.util.OptionalLong getBudgetMs();
+    descriptor: ()Ljava/util/OptionalLong;
+  public static de.firehead.barry.input.LocalizationOptions defaults();
+    descriptor: ()Lde/firehead/barry/input/LocalizationOptions;
+  public static de.firehead.barry.input.LocalizationOptions$Builder builder();
+    descriptor: ()Lde/firehead/barry/input/LocalizationOptions$Builder;
+}
+
+public static final class de.firehead.barry.input.LocalizationOptions$Builder {
+  public de.firehead.barry.input.LocalizationOptions build();
+    descriptor: ()Lde/firehead/barry/input/LocalizationOptions;
+  public de.firehead.barry.input.LocalizationOptions$Builder budgetMs(java.util.OptionalLong);
+    descriptor: (Ljava/util/OptionalLong;)Lde/firehead/barry/input/LocalizationOptions$Builder;
+  public de.firehead.barry.input.LocalizationOptions$Builder budgetMs(long);
+    descriptor: (J)Lde/firehead/barry/input/LocalizationOptions$Builder;
+  public de.firehead.barry.input.LocalizationOptions$Builder maxRegions(int);
+    descriptor: (I)Lde/firehead/barry/input/LocalizationOptions$Builder;
+  public de.firehead.barry.input.LocalizationOptions$Builder symbologies(de.firehead.barry.input.SymbologySelection);
+    descriptor: (Lde/firehead/barry/input/SymbologySelection;)Lde/firehead/barry/input/LocalizationOptions$Builder;
+  public de.firehead.barry.input.LocalizationOptions$Builder symbologies(de.firehead.barry.input.symbologies.SymbologyOptions...);
+    descriptor: ([Lde/firehead/barry/input/symbologies/SymbologyOptions;)Lde/firehead/barry/input/LocalizationOptions$Builder;
+  public de.firehead.barry.input.LocalizationOptions$Builder symbologies(java.util.Optional<de.firehead.barry.input.SymbologySelection>);
+    descriptor: (Ljava/util/Optional;)Lde/firehead/barry/input/LocalizationOptions$Builder;
+}
+
+public final class de.firehead.barry.input.ScanOptions {
+  public int getMaxRegions();
+    descriptor: ()I
+  public java.util.Optional<de.firehead.barry.input.SymbologySelection> getSymbologies();
+    descriptor: ()Ljava/util/Optional;
+  public java.util.OptionalLong getBudgetMs();
+    descriptor: ()Ljava/util/OptionalLong;
+  public static de.firehead.barry.input.ScanOptions defaults();
+    descriptor: ()Lde/firehead/barry/input/ScanOptions;
+  public static de.firehead.barry.input.ScanOptions$Builder builder();
+    descriptor: ()Lde/firehead/barry/input/ScanOptions$Builder;
+}
+
+public static final class de.firehead.barry.input.ScanOptions$Builder {
+  public de.firehead.barry.input.ScanOptions build();
+    descriptor: ()Lde/firehead/barry/input/ScanOptions;
+  public de.firehead.barry.input.ScanOptions$Builder budgetMs(java.util.OptionalLong);
+    descriptor: (Ljava/util/OptionalLong;)Lde/firehead/barry/input/ScanOptions$Builder;
+  public de.firehead.barry.input.ScanOptions$Builder budgetMs(long);
+    descriptor: (J)Lde/firehead/barry/input/ScanOptions$Builder;
+  public de.firehead.barry.input.ScanOptions$Builder maxRegions(int);
+    descriptor: (I)Lde/firehead/barry/input/ScanOptions$Builder;
+  public de.firehead.barry.input.ScanOptions$Builder symbologies(de.firehead.barry.input.SymbologySelection);
+    descriptor: (Lde/firehead/barry/input/SymbologySelection;)Lde/firehead/barry/input/ScanOptions$Builder;
+  public de.firehead.barry.input.ScanOptions$Builder symbologies(de.firehead.barry.input.symbologies.SymbologyOptions...);
+    descriptor: ([Lde/firehead/barry/input/symbologies/SymbologyOptions;)Lde/firehead/barry/input/ScanOptions$Builder;
+  public de.firehead.barry.input.ScanOptions$Builder symbologies(java.util.Optional<de.firehead.barry.input.SymbologySelection>);
+    descriptor: (Ljava/util/Optional;)Lde/firehead/barry/input/ScanOptions$Builder;
+}
+
+public final class de.firehead.barry.input.SymbologySelection {
+  public java.util.Set<de.firehead.barry.input.symbologies.SymbologyOptions> getSymbologies();
+    descriptor: ()Ljava/util/Set;
+  public static de.firehead.barry.input.SymbologySelection defaults();
+    descriptor: ()Lde/firehead/barry/input/SymbologySelection;
+  public static de.firehead.barry.input.SymbologySelection$Builder builder();
+    descriptor: ()Lde/firehead/barry/input/SymbologySelection$Builder;
+}
+
+public static final class de.firehead.barry.input.SymbologySelection$Builder {
+  public de.firehead.barry.input.SymbologySelection build();
+    descriptor: ()Lde/firehead/barry/input/SymbologySelection;
+  public de.firehead.barry.input.SymbologySelection$Builder symbologies(de.firehead.barry.input.symbologies.SymbologyOptions...);
+    descriptor: ([Lde/firehead/barry/input/symbologies/SymbologyOptions;)Lde/firehead/barry/input/SymbologySelection$Builder;
+  public de.firehead.barry.input.SymbologySelection$Builder symbologies(java.util.Set<de.firehead.barry.input.symbologies.SymbologyOptions>);
+    descriptor: (Ljava/util/Set;)Lde/firehead/barry/input/SymbologySelection$Builder;
+}
+
+public final class de.firehead.barry.input.symbologies.AztecOptions implements de.firehead.barry.input.symbologies.SymbologyOptions {
+  public de.firehead.barry.symbologies.Symbology getSymbology();
+    descriptor: ()Lde/firehead/barry/symbologies/Symbology;
+  public static de.firehead.barry.input.symbologies.AztecOptions defaults();
+    descriptor: ()Lde/firehead/barry/input/symbologies/AztecOptions;
+  public static de.firehead.barry.input.symbologies.AztecOptions$Builder builder();
+    descriptor: ()Lde/firehead/barry/input/symbologies/AztecOptions$Builder;
+}
+
+public static final class de.firehead.barry.input.symbologies.AztecOptions$Builder {
+  public de.firehead.barry.input.symbologies.AztecOptions build();
+    descriptor: ()Lde/firehead/barry/input/symbologies/AztecOptions;
+}
+
+public final class de.firehead.barry.input.symbologies.Code128Options implements de.firehead.barry.input.symbologies.SymbologyOptions {
+  public de.firehead.barry.symbologies.Symbology getSymbology();
+    descriptor: ()Lde/firehead/barry/symbologies/Symbology;
+  public static de.firehead.barry.input.symbologies.Code128Options defaults();
+    descriptor: ()Lde/firehead/barry/input/symbologies/Code128Options;
+  public static de.firehead.barry.input.symbologies.Code128Options$Builder builder();
+    descriptor: ()Lde/firehead/barry/input/symbologies/Code128Options$Builder;
+}
+
+public static final class de.firehead.barry.input.symbologies.Code128Options$Builder {
+  public de.firehead.barry.input.symbologies.Code128Options build();
+    descriptor: ()Lde/firehead/barry/input/symbologies/Code128Options;
+}
+
+public final class de.firehead.barry.input.symbologies.Code39Options implements de.firehead.barry.input.symbologies.SymbologyOptions {
+  public de.firehead.barry.symbologies.Symbology getSymbology();
+    descriptor: ()Lde/firehead/barry/symbologies/Symbology;
+  public static de.firehead.barry.input.symbologies.Code39Options defaults();
+    descriptor: ()Lde/firehead/barry/input/symbologies/Code39Options;
+  public static de.firehead.barry.input.symbologies.Code39Options$Builder builder();
+    descriptor: ()Lde/firehead/barry/input/symbologies/Code39Options$Builder;
+}
+
+public static final class de.firehead.barry.input.symbologies.Code39Options$Builder {
+  public de.firehead.barry.input.symbologies.Code39Options build();
+    descriptor: ()Lde/firehead/barry/input/symbologies/Code39Options;
+}
+
+public final class de.firehead.barry.input.symbologies.Code93Options implements de.firehead.barry.input.symbologies.SymbologyOptions {
+  public de.firehead.barry.symbologies.Symbology getSymbology();
+    descriptor: ()Lde/firehead/barry/symbologies/Symbology;
+  public static de.firehead.barry.input.symbologies.Code93Options defaults();
+    descriptor: ()Lde/firehead/barry/input/symbologies/Code93Options;
+  public static de.firehead.barry.input.symbologies.Code93Options$Builder builder();
+    descriptor: ()Lde/firehead/barry/input/symbologies/Code93Options$Builder;
+}
+
+public static final class de.firehead.barry.input.symbologies.Code93Options$Builder {
+  public de.firehead.barry.input.symbologies.Code93Options build();
+    descriptor: ()Lde/firehead/barry/input/symbologies/Code93Options;
+}
+
+public final class de.firehead.barry.input.symbologies.DataBarOptions implements de.firehead.barry.input.symbologies.SymbologyOptions {
+  public boolean isReadLinkedComponent();
+    descriptor: ()Z
+  public de.firehead.barry.symbologies.Symbology getSymbology();
+    descriptor: ()Lde/firehead/barry/symbologies/Symbology;
+  public java.util.Optional<de.firehead.barry.input.symbologies.SubtypeSelection<de.firehead.barry.symbologies.DataBarSubtype>> getSubtypes();
+    descriptor: ()Ljava/util/Optional;
+  public static de.firehead.barry.input.symbologies.DataBarOptions defaults();
+    descriptor: ()Lde/firehead/barry/input/symbologies/DataBarOptions;
+  public static de.firehead.barry.input.symbologies.DataBarOptions$Builder builder();
+    descriptor: ()Lde/firehead/barry/input/symbologies/DataBarOptions$Builder;
+}
+
+public static final class de.firehead.barry.input.symbologies.DataBarOptions$Builder {
+  public de.firehead.barry.input.symbologies.DataBarOptions build();
+    descriptor: ()Lde/firehead/barry/input/symbologies/DataBarOptions;
+  public de.firehead.barry.input.symbologies.DataBarOptions$Builder readLinkedComponent(boolean);
+    descriptor: (Z)Lde/firehead/barry/input/symbologies/DataBarOptions$Builder;
+  public de.firehead.barry.input.symbologies.DataBarOptions$Builder subtypes(de.firehead.barry.input.symbologies.SubtypeSelection<de.firehead.barry.symbologies.DataBarSubtype>);
+    descriptor: (Lde/firehead/barry/input/symbologies/SubtypeSelection;)Lde/firehead/barry/input/symbologies/DataBarOptions$Builder;
+  public de.firehead.barry.input.symbologies.DataBarOptions$Builder subtypes(de.firehead.barry.symbologies.DataBarSubtype...);
+    descriptor: ([Lde/firehead/barry/symbologies/DataBarSubtype;)Lde/firehead/barry/input/symbologies/DataBarOptions$Builder;
+  public de.firehead.barry.input.symbologies.DataBarOptions$Builder subtypes(java.util.Optional<de.firehead.barry.input.symbologies.SubtypeSelection<de.firehead.barry.symbologies.DataBarSubtype>>);
+    descriptor: (Ljava/util/Optional;)Lde/firehead/barry/input/symbologies/DataBarOptions$Builder;
+}
+
+public final class de.firehead.barry.input.symbologies.DataMatrixOptions implements de.firehead.barry.input.symbologies.SymbologyOptions {
+  public de.firehead.barry.symbologies.Symbology getSymbology();
+    descriptor: ()Lde/firehead/barry/symbologies/Symbology;
+  public static de.firehead.barry.input.symbologies.DataMatrixOptions defaults();
+    descriptor: ()Lde/firehead/barry/input/symbologies/DataMatrixOptions;
+  public static de.firehead.barry.input.symbologies.DataMatrixOptions$Builder builder();
+    descriptor: ()Lde/firehead/barry/input/symbologies/DataMatrixOptions$Builder;
+}
+
+public static final class de.firehead.barry.input.symbologies.DataMatrixOptions$Builder {
+  public de.firehead.barry.input.symbologies.DataMatrixOptions build();
+    descriptor: ()Lde/firehead/barry/input/symbologies/DataMatrixOptions;
+}
+
+public final class de.firehead.barry.input.symbologies.DotCodeOptions implements de.firehead.barry.input.symbologies.SymbologyOptions {
+  public de.firehead.barry.symbologies.Symbology getSymbology();
+    descriptor: ()Lde/firehead/barry/symbologies/Symbology;
+  public static de.firehead.barry.input.symbologies.DotCodeOptions defaults();
+    descriptor: ()Lde/firehead/barry/input/symbologies/DotCodeOptions;
+  public static de.firehead.barry.input.symbologies.DotCodeOptions$Builder builder();
+    descriptor: ()Lde/firehead/barry/input/symbologies/DotCodeOptions$Builder;
+}
+
+public static final class de.firehead.barry.input.symbologies.DotCodeOptions$Builder {
+  public de.firehead.barry.input.symbologies.DotCodeOptions build();
+    descriptor: ()Lde/firehead/barry/input/symbologies/DotCodeOptions;
+}
+
+public final class de.firehead.barry.input.symbologies.EanUpcOptions implements de.firehead.barry.input.symbologies.SymbologyOptions {
+  public de.firehead.barry.input.symbologies.EanUpcOptions$SupplementPolicy getSupplement();
+    descriptor: ()Lde/firehead/barry/input/symbologies/EanUpcOptions$SupplementPolicy;
+  public de.firehead.barry.symbologies.Symbology getSymbology();
+    descriptor: ()Lde/firehead/barry/symbologies/Symbology;
+  public java.util.Optional<de.firehead.barry.input.symbologies.SubtypeSelection<de.firehead.barry.symbologies.EanUpcSubtype>> getSubtypes();
+    descriptor: ()Ljava/util/Optional;
+  public static de.firehead.barry.input.symbologies.EanUpcOptions defaults();
+    descriptor: ()Lde/firehead/barry/input/symbologies/EanUpcOptions;
+  public static de.firehead.barry.input.symbologies.EanUpcOptions$Builder builder();
+    descriptor: ()Lde/firehead/barry/input/symbologies/EanUpcOptions$Builder;
+}
+
+public static final class de.firehead.barry.input.symbologies.EanUpcOptions$Builder {
+  public de.firehead.barry.input.symbologies.EanUpcOptions build();
+    descriptor: ()Lde/firehead/barry/input/symbologies/EanUpcOptions;
+  public de.firehead.barry.input.symbologies.EanUpcOptions$Builder subtypes(de.firehead.barry.input.symbologies.SubtypeSelection<de.firehead.barry.symbologies.EanUpcSubtype>);
+    descriptor: (Lde/firehead/barry/input/symbologies/SubtypeSelection;)Lde/firehead/barry/input/symbologies/EanUpcOptions$Builder;
+  public de.firehead.barry.input.symbologies.EanUpcOptions$Builder subtypes(de.firehead.barry.symbologies.EanUpcSubtype...);
+    descriptor: ([Lde/firehead/barry/symbologies/EanUpcSubtype;)Lde/firehead/barry/input/symbologies/EanUpcOptions$Builder;
+  public de.firehead.barry.input.symbologies.EanUpcOptions$Builder subtypes(java.util.Optional<de.firehead.barry.input.symbologies.SubtypeSelection<de.firehead.barry.symbologies.EanUpcSubtype>>);
+    descriptor: (Ljava/util/Optional;)Lde/firehead/barry/input/symbologies/EanUpcOptions$Builder;
+  public de.firehead.barry.input.symbologies.EanUpcOptions$Builder supplement(de.firehead.barry.input.symbologies.EanUpcOptions$SupplementPolicy);
+    descriptor: (Lde/firehead/barry/input/symbologies/EanUpcOptions$SupplementPolicy;)Lde/firehead/barry/input/symbologies/EanUpcOptions$Builder;
+}
+
+public static final enum de.firehead.barry.input.symbologies.EanUpcOptions$SupplementPolicy extends java.lang.Enum<de.firehead.barry.input.symbologies.EanUpcOptions$SupplementPolicy> {
+  public int getId();
+    descriptor: ()I
+  public static de.firehead.barry.input.symbologies.EanUpcOptions$SupplementPolicy valueOf(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/input/symbologies/EanUpcOptions$SupplementPolicy;
+  public static de.firehead.barry.input.symbologies.EanUpcOptions$SupplementPolicy[] values();
+    descriptor: ()[Lde/firehead/barry/input/symbologies/EanUpcOptions$SupplementPolicy;
+  public static final de.firehead.barry.input.symbologies.EanUpcOptions$SupplementPolicy IGNORE;
+    descriptor: Lde/firehead/barry/input/symbologies/EanUpcOptions$SupplementPolicy;
+  public static final de.firehead.barry.input.symbologies.EanUpcOptions$SupplementPolicy READ_IF_FOUND;
+    descriptor: Lde/firehead/barry/input/symbologies/EanUpcOptions$SupplementPolicy;
+  public static final de.firehead.barry.input.symbologies.EanUpcOptions$SupplementPolicy REQUIRE_2;
+    descriptor: Lde/firehead/barry/input/symbologies/EanUpcOptions$SupplementPolicy;
+  public static final de.firehead.barry.input.symbologies.EanUpcOptions$SupplementPolicy REQUIRE_2_OR_5;
+    descriptor: Lde/firehead/barry/input/symbologies/EanUpcOptions$SupplementPolicy;
+  public static final de.firehead.barry.input.symbologies.EanUpcOptions$SupplementPolicy REQUIRE_5;
+    descriptor: Lde/firehead/barry/input/symbologies/EanUpcOptions$SupplementPolicy;
+}
+
+public final class de.firehead.barry.input.symbologies.ItfOptions implements de.firehead.barry.input.symbologies.SymbologyOptions {
+  public de.firehead.barry.symbologies.Symbology getSymbology();
+    descriptor: ()Lde/firehead/barry/symbologies/Symbology;
+  public java.util.Optional<de.firehead.barry.input.symbologies.SubtypeSelection<de.firehead.barry.symbologies.ItfSubtype>> getSubtypes();
+    descriptor: ()Ljava/util/Optional;
+  public java.util.OptionalInt getMaxLength();
+    descriptor: ()Ljava/util/OptionalInt;
+  public java.util.OptionalInt getMinLength();
+    descriptor: ()Ljava/util/OptionalInt;
+  public static de.firehead.barry.input.symbologies.ItfOptions defaults();
+    descriptor: ()Lde/firehead/barry/input/symbologies/ItfOptions;
+  public static de.firehead.barry.input.symbologies.ItfOptions$Builder builder();
+    descriptor: ()Lde/firehead/barry/input/symbologies/ItfOptions$Builder;
+}
+
+public static final class de.firehead.barry.input.symbologies.ItfOptions$Builder {
+  public de.firehead.barry.input.symbologies.ItfOptions build();
+    descriptor: ()Lde/firehead/barry/input/symbologies/ItfOptions;
+  public de.firehead.barry.input.symbologies.ItfOptions$Builder maxLength(int);
+    descriptor: (I)Lde/firehead/barry/input/symbologies/ItfOptions$Builder;
+  public de.firehead.barry.input.symbologies.ItfOptions$Builder maxLength(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/input/symbologies/ItfOptions$Builder;
+  public de.firehead.barry.input.symbologies.ItfOptions$Builder minLength(int);
+    descriptor: (I)Lde/firehead/barry/input/symbologies/ItfOptions$Builder;
+  public de.firehead.barry.input.symbologies.ItfOptions$Builder minLength(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/input/symbologies/ItfOptions$Builder;
+  public de.firehead.barry.input.symbologies.ItfOptions$Builder subtypes(de.firehead.barry.input.symbologies.SubtypeSelection<de.firehead.barry.symbologies.ItfSubtype>);
+    descriptor: (Lde/firehead/barry/input/symbologies/SubtypeSelection;)Lde/firehead/barry/input/symbologies/ItfOptions$Builder;
+  public de.firehead.barry.input.symbologies.ItfOptions$Builder subtypes(de.firehead.barry.symbologies.ItfSubtype...);
+    descriptor: ([Lde/firehead/barry/symbologies/ItfSubtype;)Lde/firehead/barry/input/symbologies/ItfOptions$Builder;
+  public de.firehead.barry.input.symbologies.ItfOptions$Builder subtypes(java.util.Optional<de.firehead.barry.input.symbologies.SubtypeSelection<de.firehead.barry.symbologies.ItfSubtype>>);
+    descriptor: (Ljava/util/Optional;)Lde/firehead/barry/input/symbologies/ItfOptions$Builder;
+}
+
+public final class de.firehead.barry.input.symbologies.MaxiCodeOptions implements de.firehead.barry.input.symbologies.SymbologyOptions {
+  public de.firehead.barry.symbologies.Symbology getSymbology();
+    descriptor: ()Lde/firehead/barry/symbologies/Symbology;
+  public static de.firehead.barry.input.symbologies.MaxiCodeOptions defaults();
+    descriptor: ()Lde/firehead/barry/input/symbologies/MaxiCodeOptions;
+  public static de.firehead.barry.input.symbologies.MaxiCodeOptions$Builder builder();
+    descriptor: ()Lde/firehead/barry/input/symbologies/MaxiCodeOptions$Builder;
+}
+
+public static final class de.firehead.barry.input.symbologies.MaxiCodeOptions$Builder {
+  public de.firehead.barry.input.symbologies.MaxiCodeOptions build();
+    descriptor: ()Lde/firehead/barry/input/symbologies/MaxiCodeOptions;
+}
+
+public final class de.firehead.barry.input.symbologies.Pdf417Options implements de.firehead.barry.input.symbologies.SymbologyOptions {
+  public de.firehead.barry.symbologies.Symbology getSymbology();
+    descriptor: ()Lde/firehead/barry/symbologies/Symbology;
+  public java.util.Optional<de.firehead.barry.input.symbologies.SubtypeSelection<de.firehead.barry.symbologies.Pdf417Subtype>> getSubtypes();
+    descriptor: ()Ljava/util/Optional;
+  public static de.firehead.barry.input.symbologies.Pdf417Options defaults();
+    descriptor: ()Lde/firehead/barry/input/symbologies/Pdf417Options;
+  public static de.firehead.barry.input.symbologies.Pdf417Options$Builder builder();
+    descriptor: ()Lde/firehead/barry/input/symbologies/Pdf417Options$Builder;
+}
+
+public static final class de.firehead.barry.input.symbologies.Pdf417Options$Builder {
+  public de.firehead.barry.input.symbologies.Pdf417Options build();
+    descriptor: ()Lde/firehead/barry/input/symbologies/Pdf417Options;
+  public de.firehead.barry.input.symbologies.Pdf417Options$Builder subtypes(de.firehead.barry.input.symbologies.SubtypeSelection<de.firehead.barry.symbologies.Pdf417Subtype>);
+    descriptor: (Lde/firehead/barry/input/symbologies/SubtypeSelection;)Lde/firehead/barry/input/symbologies/Pdf417Options$Builder;
+  public de.firehead.barry.input.symbologies.Pdf417Options$Builder subtypes(de.firehead.barry.symbologies.Pdf417Subtype...);
+    descriptor: ([Lde/firehead/barry/symbologies/Pdf417Subtype;)Lde/firehead/barry/input/symbologies/Pdf417Options$Builder;
+  public de.firehead.barry.input.symbologies.Pdf417Options$Builder subtypes(java.util.Optional<de.firehead.barry.input.symbologies.SubtypeSelection<de.firehead.barry.symbologies.Pdf417Subtype>>);
+    descriptor: (Ljava/util/Optional;)Lde/firehead/barry/input/symbologies/Pdf417Options$Builder;
+}
+
+public final class de.firehead.barry.input.symbologies.QrOptions implements de.firehead.barry.input.symbologies.SymbologyOptions {
+  public de.firehead.barry.symbologies.Symbology getSymbology();
+    descriptor: ()Lde/firehead/barry/symbologies/Symbology;
+  public java.util.Optional<de.firehead.barry.input.symbologies.SubtypeSelection<de.firehead.barry.symbologies.QrSubtype>> getSubtypes();
+    descriptor: ()Ljava/util/Optional;
+  public static de.firehead.barry.input.symbologies.QrOptions defaults();
+    descriptor: ()Lde/firehead/barry/input/symbologies/QrOptions;
+  public static de.firehead.barry.input.symbologies.QrOptions$Builder builder();
+    descriptor: ()Lde/firehead/barry/input/symbologies/QrOptions$Builder;
+}
+
+public static final class de.firehead.barry.input.symbologies.QrOptions$Builder {
+  public de.firehead.barry.input.symbologies.QrOptions build();
+    descriptor: ()Lde/firehead/barry/input/symbologies/QrOptions;
+  public de.firehead.barry.input.symbologies.QrOptions$Builder subtypes(de.firehead.barry.input.symbologies.SubtypeSelection<de.firehead.barry.symbologies.QrSubtype>);
+    descriptor: (Lde/firehead/barry/input/symbologies/SubtypeSelection;)Lde/firehead/barry/input/symbologies/QrOptions$Builder;
+  public de.firehead.barry.input.symbologies.QrOptions$Builder subtypes(de.firehead.barry.symbologies.QrSubtype...);
+    descriptor: ([Lde/firehead/barry/symbologies/QrSubtype;)Lde/firehead/barry/input/symbologies/QrOptions$Builder;
+  public de.firehead.barry.input.symbologies.QrOptions$Builder subtypes(java.util.Optional<de.firehead.barry.input.symbologies.SubtypeSelection<de.firehead.barry.symbologies.QrSubtype>>);
+    descriptor: (Ljava/util/Optional;)Lde/firehead/barry/input/symbologies/QrOptions$Builder;
+}
+
+public final class de.firehead.barry.input.symbologies.SubtypeSelection<S extends java.lang.Enum<S>> extends java.lang.Object {
+  public java.util.Set<S> getSubtypes();
+    descriptor: ()Ljava/util/Set;
+  public static <S extends java.lang.Enum<S>> de.firehead.barry.input.symbologies.SubtypeSelection$Builder<S> builder();
+    descriptor: ()Lde/firehead/barry/input/symbologies/SubtypeSelection$Builder;
+  public static <S extends java.lang.Enum<S>> de.firehead.barry.input.symbologies.SubtypeSelection<S> defaults();
+    descriptor: ()Lde/firehead/barry/input/symbologies/SubtypeSelection;
+}
+
+public static final class de.firehead.barry.input.symbologies.SubtypeSelection$Builder<S extends java.lang.Enum<S>> extends java.lang.Object {
+  public de.firehead.barry.input.symbologies.SubtypeSelection$Builder<S> subtypes(java.util.Set<S>);
+    descriptor: (Ljava/util/Set;)Lde/firehead/barry/input/symbologies/SubtypeSelection$Builder;
+  public de.firehead.barry.input.symbologies.SubtypeSelection<S> build();
+    descriptor: ()Lde/firehead/barry/input/symbologies/SubtypeSelection;
+}
+
+public interface de.firehead.barry.input.symbologies.SymbologyOptions {
+  public abstract de.firehead.barry.symbologies.Symbology getSymbology();
+    descriptor: ()Lde/firehead/barry/symbologies/Symbology;
+  public static de.firehead.barry.input.symbologies.SymbologyOptions defaultsFor(de.firehead.barry.symbologies.Symbology);
+    descriptor: (Lde/firehead/barry/symbologies/Symbology;)Lde/firehead/barry/input/symbologies/SymbologyOptions;
+}
+
+public final class de.firehead.barry.output.AztecDetails implements de.firehead.barry.output.ExactPayloadDetails {
+  public boolean isCompact();
+    descriptor: ()Z
+  public boolean isGs1();
+    descriptor: ()Z
+  public boolean isReaderInitialization();
+    descriptor: ()Z
+  public boolean isTextAvailable();
+    descriptor: ()Z
+  public byte[] getPayloadBytes();
+    descriptor: ()[B
+  public de.firehead.barry.output.AztecDetails$EciControl[] getEciControls();
+    descriptor: ()[Lde/firehead/barry/output/AztecDetails$EciControl;
+  public int getCorrectedCodewords();
+    descriptor: ()I
+  public int getDataCodewords();
+    descriptor: ()I
+  public int getLayers();
+    descriptor: ()I
+  public int getModeCorrectedCodewords();
+    descriptor: ()I
+  public java.util.Optional<byte[]> getSequenceIdBytes();
+    descriptor: ()Ljava/util/Optional;
+  public java.util.OptionalInt getSequenceCount();
+    descriptor: ()Ljava/util/OptionalInt;
+  public java.util.OptionalInt getSequenceIndex();
+    descriptor: ()Ljava/util/OptionalInt;
+  public static de.firehead.barry.output.AztecDetails$Builder builder(byte[], boolean, int, int);
+    descriptor: ([BZII)Lde/firehead/barry/output/AztecDetails$Builder;
+}
+
+public static final class de.firehead.barry.output.AztecDetails$Builder {
+  public de.firehead.barry.output.AztecDetails build();
+    descriptor: ()Lde/firehead/barry/output/AztecDetails;
+  public de.firehead.barry.output.AztecDetails$Builder correctedCodewords(int);
+    descriptor: (I)Lde/firehead/barry/output/AztecDetails$Builder;
+  public de.firehead.barry.output.AztecDetails$Builder eciControls(de.firehead.barry.output.AztecDetails$EciControl[]);
+    descriptor: ([Lde/firehead/barry/output/AztecDetails$EciControl;)Lde/firehead/barry/output/AztecDetails$Builder;
+  public de.firehead.barry.output.AztecDetails$Builder gs1(boolean);
+    descriptor: (Z)Lde/firehead/barry/output/AztecDetails$Builder;
+  public de.firehead.barry.output.AztecDetails$Builder modeCorrectedCodewords(int);
+    descriptor: (I)Lde/firehead/barry/output/AztecDetails$Builder;
+  public de.firehead.barry.output.AztecDetails$Builder readerInitialization(boolean);
+    descriptor: (Z)Lde/firehead/barry/output/AztecDetails$Builder;
+  public de.firehead.barry.output.AztecDetails$Builder sequenceCount(int);
+    descriptor: (I)Lde/firehead/barry/output/AztecDetails$Builder;
+  public de.firehead.barry.output.AztecDetails$Builder sequenceCount(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/AztecDetails$Builder;
+  public de.firehead.barry.output.AztecDetails$Builder sequenceIdBytes(byte[]);
+    descriptor: ([B)Lde/firehead/barry/output/AztecDetails$Builder;
+  public de.firehead.barry.output.AztecDetails$Builder sequenceIdBytes(java.util.Optional<byte[]>);
+    descriptor: (Ljava/util/Optional;)Lde/firehead/barry/output/AztecDetails$Builder;
+  public de.firehead.barry.output.AztecDetails$Builder sequenceIndex(int);
+    descriptor: (I)Lde/firehead/barry/output/AztecDetails$Builder;
+  public de.firehead.barry.output.AztecDetails$Builder sequenceIndex(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/AztecDetails$Builder;
+  public de.firehead.barry.output.AztecDetails$Builder textAvailable(boolean);
+    descriptor: (Z)Lde/firehead/barry/output/AztecDetails$Builder;
+}
+
+public static final class de.firehead.barry.output.AztecDetails$EciControl {
+  public int getAssignment();
+    descriptor: ()I
+  public int getOffset();
+    descriptor: ()I
+  public static de.firehead.barry.output.AztecDetails$EciControl$Builder builder(int, int);
+    descriptor: (II)Lde/firehead/barry/output/AztecDetails$EciControl$Builder;
+}
+
+public static final class de.firehead.barry.output.AztecDetails$EciControl$Builder {
+  public de.firehead.barry.output.AztecDetails$EciControl build();
+    descriptor: ()Lde/firehead/barry/output/AztecDetails$EciControl;
+  public de.firehead.barry.output.AztecDetails$EciControl$Builder assignment(int);
+    descriptor: (I)Lde/firehead/barry/output/AztecDetails$EciControl$Builder;
+  public de.firehead.barry.output.AztecDetails$EciControl$Builder offset(int);
+    descriptor: (I)Lde/firehead/barry/output/AztecDetails$EciControl$Builder;
+}
+
+public final class de.firehead.barry.output.Barcode {
+  public de.firehead.barry.output.BarcodeDetails getDetails();
+    descriptor: ()Lde/firehead/barry/output/BarcodeDetails;
+  public de.firehead.barry.symbologies.Symbology getSymbology();
+    descriptor: ()Lde/firehead/barry/symbologies/Symbology;
+  public double getFitError();
+    descriptor: ()D
+  public double[] getCorners();
+    descriptor: ()[D
+  public int getBottom();
+    descriptor: ()I
+  public int getLeft();
+    descriptor: ()I
+  public int getRight();
+    descriptor: ()I
+  public int getTop();
+    descriptor: ()I
+  public java.util.Optional<java.lang.String> getText();
+    descriptor: ()Ljava/util/Optional;
+  public static de.firehead.barry.output.Barcode$Builder builder(de.firehead.barry.symbologies.Symbology, de.firehead.barry.output.BarcodeDetails);
+    descriptor: (Lde/firehead/barry/symbologies/Symbology;Lde/firehead/barry/output/BarcodeDetails;)Lde/firehead/barry/output/Barcode$Builder;
+}
+
+public static final class de.firehead.barry.output.Barcode$Builder {
+  public de.firehead.barry.output.Barcode build();
+    descriptor: ()Lde/firehead/barry/output/Barcode;
+  public de.firehead.barry.output.Barcode$Builder bounds(int, int, int, int);
+    descriptor: (IIII)Lde/firehead/barry/output/Barcode$Builder;
+  public de.firehead.barry.output.Barcode$Builder corners(double[]);
+    descriptor: ([D)Lde/firehead/barry/output/Barcode$Builder;
+  public de.firehead.barry.output.Barcode$Builder fitError(double);
+    descriptor: (D)Lde/firehead/barry/output/Barcode$Builder;
+  public de.firehead.barry.output.Barcode$Builder text(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/output/Barcode$Builder;
+  public de.firehead.barry.output.Barcode$Builder text(java.util.Optional<java.lang.String>);
+    descriptor: (Ljava/util/Optional;)Lde/firehead/barry/output/Barcode$Builder;
+}
+
+public interface de.firehead.barry.output.BarcodeDetails {
+  public abstract boolean isTextAvailable();
+    descriptor: ()Z
+}
+
+public final class de.firehead.barry.output.DataBarDetails implements de.firehead.barry.output.BarcodeDetails {
+  public boolean isTextAvailable();
+    descriptor: ()Z
+  public de.firehead.barry.output.DataBarDetails$Layout getLayout();
+    descriptor: ()Lde/firehead/barry/output/DataBarDetails$Layout;
+  public de.firehead.barry.output.DataBarDetails$Linkage getLinkage();
+    descriptor: ()Lde/firehead/barry/output/DataBarDetails$Linkage;
+  public int getDataRows();
+    descriptor: ()I
+  public int getPrimaryLength();
+    descriptor: ()I
+  public int getScanlines();
+    descriptor: ()I
+  public int getVotes();
+    descriptor: ()I
+  public java.util.List<de.firehead.barry.output.DataBarDetails$Packet> getExtraPackets();
+    descriptor: ()Ljava/util/List;
+  public java.util.OptionalInt getSecondaryOffset();
+    descriptor: ()Ljava/util/OptionalInt;
+  public static de.firehead.barry.output.DataBarDetails$Builder builder(de.firehead.barry.output.DataBarDetails$Layout, int, de.firehead.barry.output.DataBarDetails$Linkage, int);
+    descriptor: (Lde/firehead/barry/output/DataBarDetails$Layout;ILde/firehead/barry/output/DataBarDetails$Linkage;I)Lde/firehead/barry/output/DataBarDetails$Builder;
+}
+
+public static final class de.firehead.barry.output.DataBarDetails$Builder {
+  public de.firehead.barry.output.DataBarDetails build();
+    descriptor: ()Lde/firehead/barry/output/DataBarDetails;
+  public de.firehead.barry.output.DataBarDetails$Builder extraPackets(java.util.List<de.firehead.barry.output.DataBarDetails$Packet>);
+    descriptor: (Ljava/util/List;)Lde/firehead/barry/output/DataBarDetails$Builder;
+  public de.firehead.barry.output.DataBarDetails$Builder scanlines(int);
+    descriptor: (I)Lde/firehead/barry/output/DataBarDetails$Builder;
+  public de.firehead.barry.output.DataBarDetails$Builder secondaryOffset(int);
+    descriptor: (I)Lde/firehead/barry/output/DataBarDetails$Builder;
+  public de.firehead.barry.output.DataBarDetails$Builder secondaryOffset(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/DataBarDetails$Builder;
+  public de.firehead.barry.output.DataBarDetails$Builder votes(int);
+    descriptor: (I)Lde/firehead/barry/output/DataBarDetails$Builder;
+}
+
+public static final enum de.firehead.barry.output.DataBarDetails$Layout extends java.lang.Enum<de.firehead.barry.output.DataBarDetails$Layout> {
+  public static de.firehead.barry.output.DataBarDetails$Layout valueOf(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/output/DataBarDetails$Layout;
+  public static de.firehead.barry.output.DataBarDetails$Layout[] values();
+    descriptor: ()[Lde/firehead/barry/output/DataBarDetails$Layout;
+  public static final de.firehead.barry.output.DataBarDetails$Layout EXPANDED;
+    descriptor: Lde/firehead/barry/output/DataBarDetails$Layout;
+  public static final de.firehead.barry.output.DataBarDetails$Layout EXPANDED_STACKED;
+    descriptor: Lde/firehead/barry/output/DataBarDetails$Layout;
+  public static final de.firehead.barry.output.DataBarDetails$Layout LIMITED;
+    descriptor: Lde/firehead/barry/output/DataBarDetails$Layout;
+  public static final de.firehead.barry.output.DataBarDetails$Layout OMNIDIRECTIONAL_OR_TRUNCATED;
+    descriptor: Lde/firehead/barry/output/DataBarDetails$Layout;
+  public static final de.firehead.barry.output.DataBarDetails$Layout STACKED;
+    descriptor: Lde/firehead/barry/output/DataBarDetails$Layout;
+  public static final de.firehead.barry.output.DataBarDetails$Layout STACKED_OMNIDIRECTIONAL;
+    descriptor: Lde/firehead/barry/output/DataBarDetails$Layout;
+  public static final de.firehead.barry.output.DataBarDetails$Layout STACKED_UNSPECIFIED;
+    descriptor: Lde/firehead/barry/output/DataBarDetails$Layout;
+}
+
+public static final enum de.firehead.barry.output.DataBarDetails$Linkage extends java.lang.Enum<de.firehead.barry.output.DataBarDetails$Linkage> {
+  public static de.firehead.barry.output.DataBarDetails$Linkage valueOf(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/output/DataBarDetails$Linkage;
+  public static de.firehead.barry.output.DataBarDetails$Linkage[] values();
+    descriptor: ()[Lde/firehead/barry/output/DataBarDetails$Linkage;
+  public static final de.firehead.barry.output.DataBarDetails$Linkage CC_A;
+    descriptor: Lde/firehead/barry/output/DataBarDetails$Linkage;
+  public static final de.firehead.barry.output.DataBarDetails$Linkage CC_B;
+    descriptor: Lde/firehead/barry/output/DataBarDetails$Linkage;
+  public static final de.firehead.barry.output.DataBarDetails$Linkage LINKED_UNREAD;
+    descriptor: Lde/firehead/barry/output/DataBarDetails$Linkage;
+  public static final de.firehead.barry.output.DataBarDetails$Linkage STANDALONE;
+    descriptor: Lde/firehead/barry/output/DataBarDetails$Linkage;
+}
+
+public static final class de.firehead.barry.output.DataBarDetails$Packet {
+  public byte[] getBytes();
+    descriptor: ()[B
+  public java.lang.String getIdentifier();
+    descriptor: ()Ljava/lang/String;
+  public static de.firehead.barry.output.DataBarDetails$Packet$Builder builder(java.lang.String, byte[]);
+    descriptor: (Ljava/lang/String;[B)Lde/firehead/barry/output/DataBarDetails$Packet$Builder;
+}
+
+public static final class de.firehead.barry.output.DataBarDetails$Packet$Builder {
+  public de.firehead.barry.output.DataBarDetails$Packet build();
+    descriptor: ()Lde/firehead/barry/output/DataBarDetails$Packet;
+  public de.firehead.barry.output.DataBarDetails$Packet$Builder bytes(byte[]);
+    descriptor: ([B)Lde/firehead/barry/output/DataBarDetails$Packet$Builder;
+  public de.firehead.barry.output.DataBarDetails$Packet$Builder identifier(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/output/DataBarDetails$Packet$Builder;
+}
+
+public final class de.firehead.barry.output.DataMatrixDetails implements de.firehead.barry.output.ExactPayloadDetails {
+  public boolean isGs1();
+    descriptor: ()Z
+  public boolean isReaderProgramming();
+    descriptor: ()Z
+  public boolean isTextAvailable();
+    descriptor: ()Z
+  public byte[] getPayloadBytes();
+    descriptor: ()[B
+  public int getColumns();
+    descriptor: ()I
+  public int getCorrectedCodewords();
+    descriptor: ()I
+  public int getRows();
+    descriptor: ()I
+  public java.util.OptionalInt getApplicationIndicator();
+    descriptor: ()Ljava/util/OptionalInt;
+  public java.util.OptionalInt getEci();
+    descriptor: ()Ljava/util/OptionalInt;
+  public java.util.OptionalInt getFnc1Position();
+    descriptor: ()Ljava/util/OptionalInt;
+  public java.util.OptionalInt getMacro();
+    descriptor: ()Ljava/util/OptionalInt;
+  public java.util.OptionalInt getSequenceCount();
+    descriptor: ()Ljava/util/OptionalInt;
+  public java.util.OptionalInt getSequenceFileId();
+    descriptor: ()Ljava/util/OptionalInt;
+  public java.util.OptionalInt getSequenceIndex();
+    descriptor: ()Ljava/util/OptionalInt;
+  public static de.firehead.barry.output.DataMatrixDetails$Builder builder(byte[], int, int);
+    descriptor: ([BII)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+}
+
+public static final class de.firehead.barry.output.DataMatrixDetails$Builder {
+  public de.firehead.barry.output.DataMatrixDetails build();
+    descriptor: ()Lde/firehead/barry/output/DataMatrixDetails;
+  public de.firehead.barry.output.DataMatrixDetails$Builder applicationIndicator(int);
+    descriptor: (I)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder applicationIndicator(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder columns(int);
+    descriptor: (I)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder correctedCodewords(int);
+    descriptor: (I)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder eci(int);
+    descriptor: (I)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder eci(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder fnc1Position(int);
+    descriptor: (I)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder fnc1Position(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder gs1(boolean);
+    descriptor: (Z)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder macro(int);
+    descriptor: (I)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder macro(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder payloadBytes(byte[]);
+    descriptor: ([B)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder readerProgramming(boolean);
+    descriptor: (Z)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder rows(int);
+    descriptor: (I)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder sequenceCount(int);
+    descriptor: (I)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder sequenceCount(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder sequenceFileId(int);
+    descriptor: (I)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder sequenceFileId(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder sequenceIndex(int);
+    descriptor: (I)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder sequenceIndex(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+  public de.firehead.barry.output.DataMatrixDetails$Builder textAvailable(boolean);
+    descriptor: (Z)Lde/firehead/barry/output/DataMatrixDetails$Builder;
+}
+
+public final class de.firehead.barry.output.DecodingResult {
+  public boolean isComplete();
+    descriptor: ()Z
+  public de.firehead.barry.output.ExecutionInfo getExecution();
+    descriptor: ()Lde/firehead/barry/output/ExecutionInfo;
+  public double getElapsedMs();
+    descriptor: ()D
+  public double getLocalizationMs();
+    descriptor: ()D
+  public java.util.List<de.firehead.barry.output.Barcode> getBarcodes();
+    descriptor: ()Ljava/util/List;
+  public java.util.Optional<de.firehead.barry.output.LocalizationStop> getStopReason();
+    descriptor: ()Ljava/util/Optional;
+  public static de.firehead.barry.output.DecodingResult$Builder builder(boolean, de.firehead.barry.output.LocalizationStop, de.firehead.barry.output.ExecutionInfo);
+    descriptor: (ZLde/firehead/barry/output/LocalizationStop;Lde/firehead/barry/output/ExecutionInfo;)Lde/firehead/barry/output/DecodingResult$Builder;
+  public static de.firehead.barry.output.DecodingResult$Builder builder(boolean, java.util.Optional<de.firehead.barry.output.LocalizationStop>, de.firehead.barry.output.ExecutionInfo);
+    descriptor: (ZLjava/util/Optional;Lde/firehead/barry/output/ExecutionInfo;)Lde/firehead/barry/output/DecodingResult$Builder;
+}
+
+public static final class de.firehead.barry.output.DecodingResult$Builder {
+  public de.firehead.barry.output.DecodingResult build();
+    descriptor: ()Lde/firehead/barry/output/DecodingResult;
+  public de.firehead.barry.output.DecodingResult$Builder barcodes(java.util.List<de.firehead.barry.output.Barcode>);
+    descriptor: (Ljava/util/List;)Lde/firehead/barry/output/DecodingResult$Builder;
+  public de.firehead.barry.output.DecodingResult$Builder complete(boolean);
+    descriptor: (Z)Lde/firehead/barry/output/DecodingResult$Builder;
+  public de.firehead.barry.output.DecodingResult$Builder elapsedMs(double);
+    descriptor: (D)Lde/firehead/barry/output/DecodingResult$Builder;
+  public de.firehead.barry.output.DecodingResult$Builder execution(de.firehead.barry.output.ExecutionInfo);
+    descriptor: (Lde/firehead/barry/output/ExecutionInfo;)Lde/firehead/barry/output/DecodingResult$Builder;
+  public de.firehead.barry.output.DecodingResult$Builder localizationMs(double);
+    descriptor: (D)Lde/firehead/barry/output/DecodingResult$Builder;
+  public de.firehead.barry.output.DecodingResult$Builder stopReason(de.firehead.barry.output.LocalizationStop);
+    descriptor: (Lde/firehead/barry/output/LocalizationStop;)Lde/firehead/barry/output/DecodingResult$Builder;
+  public de.firehead.barry.output.DecodingResult$Builder stopReason(java.util.Optional<de.firehead.barry.output.LocalizationStop>);
+    descriptor: (Ljava/util/Optional;)Lde/firehead/barry/output/DecodingResult$Builder;
+}
+
+public final class de.firehead.barry.output.DotCodeDetails implements de.firehead.barry.output.ExactPayloadDetails {
+  public boolean isGs1();
+    descriptor: ()Z
+  public boolean isReaderProgramming();
+    descriptor: ()Z
+  public boolean isTextAvailable();
+    descriptor: ()Z
+  public byte[] getPayloadBytes();
+    descriptor: ()[B
+  public de.firehead.barry.output.AztecDetails$EciControl[] getEciControls();
+    descriptor: ()[Lde/firehead/barry/output/AztecDetails$EciControl;
+  public int getColumns();
+    descriptor: ()I
+  public int getCorrectedCodewords();
+    descriptor: ()I
+  public int getMask();
+    descriptor: ()I
+  public int getRows();
+    descriptor: ()I
+  public java.util.Optional<java.lang.String> getMacroFormat();
+    descriptor: ()Ljava/util/Optional;
+  public java.util.OptionalInt getSequenceCount();
+    descriptor: ()Ljava/util/OptionalInt;
+  public java.util.OptionalInt getSequenceIndex();
+    descriptor: ()Ljava/util/OptionalInt;
+  public static de.firehead.barry.output.DotCodeDetails$Builder builder(byte[], int, int, int);
+    descriptor: ([BIII)Lde/firehead/barry/output/DotCodeDetails$Builder;
+}
+
+public static final class de.firehead.barry.output.DotCodeDetails$Builder {
+  public de.firehead.barry.output.DotCodeDetails build();
+    descriptor: ()Lde/firehead/barry/output/DotCodeDetails;
+  public de.firehead.barry.output.DotCodeDetails$Builder correctedCodewords(int);
+    descriptor: (I)Lde/firehead/barry/output/DotCodeDetails$Builder;
+  public de.firehead.barry.output.DotCodeDetails$Builder eciControls(de.firehead.barry.output.AztecDetails$EciControl[]);
+    descriptor: ([Lde/firehead/barry/output/AztecDetails$EciControl;)Lde/firehead/barry/output/DotCodeDetails$Builder;
+  public de.firehead.barry.output.DotCodeDetails$Builder gs1(boolean);
+    descriptor: (Z)Lde/firehead/barry/output/DotCodeDetails$Builder;
+  public de.firehead.barry.output.DotCodeDetails$Builder macroFormat(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/output/DotCodeDetails$Builder;
+  public de.firehead.barry.output.DotCodeDetails$Builder macroFormat(java.util.Optional<java.lang.String>);
+    descriptor: (Ljava/util/Optional;)Lde/firehead/barry/output/DotCodeDetails$Builder;
+  public de.firehead.barry.output.DotCodeDetails$Builder readerProgramming(boolean);
+    descriptor: (Z)Lde/firehead/barry/output/DotCodeDetails$Builder;
+  public de.firehead.barry.output.DotCodeDetails$Builder sequenceCount(int);
+    descriptor: (I)Lde/firehead/barry/output/DotCodeDetails$Builder;
+  public de.firehead.barry.output.DotCodeDetails$Builder sequenceCount(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/DotCodeDetails$Builder;
+  public de.firehead.barry.output.DotCodeDetails$Builder sequenceIndex(int);
+    descriptor: (I)Lde/firehead/barry/output/DotCodeDetails$Builder;
+  public de.firehead.barry.output.DotCodeDetails$Builder sequenceIndex(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/DotCodeDetails$Builder;
+  public de.firehead.barry.output.DotCodeDetails$Builder textAvailable(boolean);
+    descriptor: (Z)Lde/firehead/barry/output/DotCodeDetails$Builder;
+}
+
+public final class de.firehead.barry.output.EanUpcDetails implements de.firehead.barry.output.BarcodeDetails {
+  public boolean isTextAvailable();
+    descriptor: ()Z
+  public de.firehead.barry.symbologies.EanUpcSubtype getSubtype();
+    descriptor: ()Lde/firehead/barry/symbologies/EanUpcSubtype;
+  public int getScanlines();
+    descriptor: ()I
+  public int getVotes();
+    descriptor: ()I
+  public java.util.Optional<java.lang.String> getSupplement();
+    descriptor: ()Ljava/util/Optional;
+  public static de.firehead.barry.output.EanUpcDetails$Builder builder(de.firehead.barry.symbologies.EanUpcSubtype, int, int);
+    descriptor: (Lde/firehead/barry/symbologies/EanUpcSubtype;II)Lde/firehead/barry/output/EanUpcDetails$Builder;
+}
+
+public static final class de.firehead.barry.output.EanUpcDetails$Builder {
+  public de.firehead.barry.output.EanUpcDetails build();
+    descriptor: ()Lde/firehead/barry/output/EanUpcDetails;
+  public de.firehead.barry.output.EanUpcDetails$Builder scanlines(int);
+    descriptor: (I)Lde/firehead/barry/output/EanUpcDetails$Builder;
+  public de.firehead.barry.output.EanUpcDetails$Builder subtype(de.firehead.barry.symbologies.EanUpcSubtype);
+    descriptor: (Lde/firehead/barry/symbologies/EanUpcSubtype;)Lde/firehead/barry/output/EanUpcDetails$Builder;
+  public de.firehead.barry.output.EanUpcDetails$Builder supplement(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/output/EanUpcDetails$Builder;
+  public de.firehead.barry.output.EanUpcDetails$Builder supplement(java.util.Optional<java.lang.String>);
+    descriptor: (Ljava/util/Optional;)Lde/firehead/barry/output/EanUpcDetails$Builder;
+  public de.firehead.barry.output.EanUpcDetails$Builder votes(int);
+    descriptor: (I)Lde/firehead/barry/output/EanUpcDetails$Builder;
+}
+
+public interface de.firehead.barry.output.ExactPayloadDetails extends de.firehead.barry.output.BarcodeDetails {
+  public abstract byte[] getPayloadBytes();
+    descriptor: ()[B
+}
+
+public final class de.firehead.barry.output.ExecutionInfo {
+  public int getAvailableCpus();
+    descriptor: ()I
+  public int getParticipantLimit();
+    descriptor: ()I
+  public int getParticipantsUsed();
+    descriptor: ()I
+  public int getPeakParticipants();
+    descriptor: ()I
+  public int getPoolHelpers();
+    descriptor: ()I
+  public static de.firehead.barry.output.ExecutionInfo$Builder builder(int, int);
+    descriptor: (II)Lde/firehead/barry/output/ExecutionInfo$Builder;
+}
+
+public static final class de.firehead.barry.output.ExecutionInfo$Builder {
+  public de.firehead.barry.output.ExecutionInfo build();
+    descriptor: ()Lde/firehead/barry/output/ExecutionInfo;
+  public de.firehead.barry.output.ExecutionInfo$Builder availableCpus(int);
+    descriptor: (I)Lde/firehead/barry/output/ExecutionInfo$Builder;
+  public de.firehead.barry.output.ExecutionInfo$Builder participantLimit(int);
+    descriptor: (I)Lde/firehead/barry/output/ExecutionInfo$Builder;
+  public de.firehead.barry.output.ExecutionInfo$Builder participantsUsed(int);
+    descriptor: (I)Lde/firehead/barry/output/ExecutionInfo$Builder;
+  public de.firehead.barry.output.ExecutionInfo$Builder peakParticipants(int);
+    descriptor: (I)Lde/firehead/barry/output/ExecutionInfo$Builder;
+  public de.firehead.barry.output.ExecutionInfo$Builder poolHelpers(int);
+    descriptor: (I)Lde/firehead/barry/output/ExecutionInfo$Builder;
+}
+
+public final class de.firehead.barry.output.ItfDetails implements de.firehead.barry.output.BarcodeDetails {
+  public boolean isTextAvailable();
+    descriptor: ()Z
+  public de.firehead.barry.symbologies.ItfSubtype getSubtype();
+    descriptor: ()Lde/firehead/barry/symbologies/ItfSubtype;
+  public int getScanlines();
+    descriptor: ()I
+  public int getVotes();
+    descriptor: ()I
+  public static de.firehead.barry.output.ItfDetails$Builder builder(de.firehead.barry.symbologies.ItfSubtype, int, int);
+    descriptor: (Lde/firehead/barry/symbologies/ItfSubtype;II)Lde/firehead/barry/output/ItfDetails$Builder;
+}
+
+public static final class de.firehead.barry.output.ItfDetails$Builder {
+  public de.firehead.barry.output.ItfDetails build();
+    descriptor: ()Lde/firehead/barry/output/ItfDetails;
+  public de.firehead.barry.output.ItfDetails$Builder scanlines(int);
+    descriptor: (I)Lde/firehead/barry/output/ItfDetails$Builder;
+  public de.firehead.barry.output.ItfDetails$Builder subtype(de.firehead.barry.symbologies.ItfSubtype);
+    descriptor: (Lde/firehead/barry/symbologies/ItfSubtype;)Lde/firehead/barry/output/ItfDetails$Builder;
+  public de.firehead.barry.output.ItfDetails$Builder votes(int);
+    descriptor: (I)Lde/firehead/barry/output/ItfDetails$Builder;
+}
+
+public final class de.firehead.barry.output.LinearDetails implements de.firehead.barry.output.BarcodeDetails {
+  public boolean isTextAvailable();
+    descriptor: ()Z
+  public int getScanlines();
+    descriptor: ()I
+  public int getVotes();
+    descriptor: ()I
+  public static de.firehead.barry.output.LinearDetails$Builder builder(int, int);
+    descriptor: (II)Lde/firehead/barry/output/LinearDetails$Builder;
+}
+
+public static final class de.firehead.barry.output.LinearDetails$Builder {
+  public de.firehead.barry.output.LinearDetails build();
+    descriptor: ()Lde/firehead/barry/output/LinearDetails;
+  public de.firehead.barry.output.LinearDetails$Builder scanlines(int);
+    descriptor: (I)Lde/firehead/barry/output/LinearDetails$Builder;
+  public de.firehead.barry.output.LinearDetails$Builder votes(int);
+    descriptor: (I)Lde/firehead/barry/output/LinearDetails$Builder;
+}
+
+public final class de.firehead.barry.output.LocalizationResult {
+  public boolean isComplete();
+    descriptor: ()Z
+  public de.firehead.barry.output.ExecutionInfo getExecution();
+    descriptor: ()Lde/firehead/barry/output/ExecutionInfo;
+  public double getElapsedMs();
+    descriptor: ()D
+  public java.util.List<de.firehead.barry.Region> getRegions();
+    descriptor: ()Ljava/util/List;
+  public java.util.Optional<de.firehead.barry.output.LocalizationStop> getStopReason();
+    descriptor: ()Ljava/util/Optional;
+  public static de.firehead.barry.output.LocalizationResult$Builder builder(boolean, de.firehead.barry.output.LocalizationStop, de.firehead.barry.output.ExecutionInfo);
+    descriptor: (ZLde/firehead/barry/output/LocalizationStop;Lde/firehead/barry/output/ExecutionInfo;)Lde/firehead/barry/output/LocalizationResult$Builder;
+  public static de.firehead.barry.output.LocalizationResult$Builder builder(boolean, java.util.Optional<de.firehead.barry.output.LocalizationStop>, de.firehead.barry.output.ExecutionInfo);
+    descriptor: (ZLjava/util/Optional;Lde/firehead/barry/output/ExecutionInfo;)Lde/firehead/barry/output/LocalizationResult$Builder;
+}
+
+public static final class de.firehead.barry.output.LocalizationResult$Builder {
+  public de.firehead.barry.output.LocalizationResult build();
+    descriptor: ()Lde/firehead/barry/output/LocalizationResult;
+  public de.firehead.barry.output.LocalizationResult$Builder complete(boolean);
+    descriptor: (Z)Lde/firehead/barry/output/LocalizationResult$Builder;
+  public de.firehead.barry.output.LocalizationResult$Builder elapsedMs(double);
+    descriptor: (D)Lde/firehead/barry/output/LocalizationResult$Builder;
+  public de.firehead.barry.output.LocalizationResult$Builder execution(de.firehead.barry.output.ExecutionInfo);
+    descriptor: (Lde/firehead/barry/output/ExecutionInfo;)Lde/firehead/barry/output/LocalizationResult$Builder;
+  public de.firehead.barry.output.LocalizationResult$Builder regions(java.util.List<de.firehead.barry.Region>);
+    descriptor: (Ljava/util/List;)Lde/firehead/barry/output/LocalizationResult$Builder;
+  public de.firehead.barry.output.LocalizationResult$Builder stopReason(de.firehead.barry.output.LocalizationStop);
+    descriptor: (Lde/firehead/barry/output/LocalizationStop;)Lde/firehead/barry/output/LocalizationResult$Builder;
+  public de.firehead.barry.output.LocalizationResult$Builder stopReason(java.util.Optional<de.firehead.barry.output.LocalizationStop>);
+    descriptor: (Ljava/util/Optional;)Lde/firehead/barry/output/LocalizationResult$Builder;
+}
+
+public final enum de.firehead.barry.output.LocalizationStop extends java.lang.Enum<de.firehead.barry.output.LocalizationStop> {
+  public int getId();
+    descriptor: ()I
+  public static de.firehead.barry.output.LocalizationStop valueOf(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/output/LocalizationStop;
+  public static de.firehead.barry.output.LocalizationStop[] values();
+    descriptor: ()[Lde/firehead/barry/output/LocalizationStop;
+  public static final de.firehead.barry.output.LocalizationStop COMPLETE;
+    descriptor: Lde/firehead/barry/output/LocalizationStop;
+  public static final de.firehead.barry.output.LocalizationStop DEADLINE;
+    descriptor: Lde/firehead/barry/output/LocalizationStop;
+  public static final de.firehead.barry.output.LocalizationStop REGION_LIMIT;
+    descriptor: Lde/firehead/barry/output/LocalizationStop;
+  public static final de.firehead.barry.output.LocalizationStop WORK_LIMIT;
+    descriptor: Lde/firehead/barry/output/LocalizationStop;
+}
+
+public final class de.firehead.barry.output.MaxiCodeDetails implements de.firehead.barry.output.ExactPayloadDetails {
+  public boolean isTextAvailable();
+    descriptor: ()Z
+  public byte[] getPayloadBytes();
+    descriptor: ()[B
+  public de.firehead.barry.output.MaxiCodeDetails$EciControl[] getEciControls();
+    descriptor: ()[Lde/firehead/barry/output/MaxiCodeDetails$EciControl;
+  public int getMode();
+    descriptor: ()I
+  public int getPrimaryCorrectedCodewords();
+    descriptor: ()I
+  public int getSecondaryCorrectedCodewords();
+    descriptor: ()I
+  public java.util.Optional<java.lang.String> getCountryCode();
+    descriptor: ()Ljava/util/Optional;
+  public java.util.Optional<java.lang.String> getPostalCode();
+    descriptor: ()Ljava/util/Optional;
+  public java.util.Optional<java.lang.String> getServiceClass();
+    descriptor: ()Ljava/util/Optional;
+  public java.util.OptionalInt getSequenceCount();
+    descriptor: ()Ljava/util/OptionalInt;
+  public java.util.OptionalInt getSequenceIndex();
+    descriptor: ()Ljava/util/OptionalInt;
+  public static de.firehead.barry.output.MaxiCodeDetails$Builder builder(byte[], int);
+    descriptor: ([BI)Lde/firehead/barry/output/MaxiCodeDetails$Builder;
+}
+
+public static final class de.firehead.barry.output.MaxiCodeDetails$Builder {
+  public de.firehead.barry.output.MaxiCodeDetails build();
+    descriptor: ()Lde/firehead/barry/output/MaxiCodeDetails;
+  public de.firehead.barry.output.MaxiCodeDetails$Builder countryCode(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/output/MaxiCodeDetails$Builder;
+  public de.firehead.barry.output.MaxiCodeDetails$Builder countryCode(java.util.Optional<java.lang.String>);
+    descriptor: (Ljava/util/Optional;)Lde/firehead/barry/output/MaxiCodeDetails$Builder;
+  public de.firehead.barry.output.MaxiCodeDetails$Builder eciControls(de.firehead.barry.output.MaxiCodeDetails$EciControl[]);
+    descriptor: ([Lde/firehead/barry/output/MaxiCodeDetails$EciControl;)Lde/firehead/barry/output/MaxiCodeDetails$Builder;
+  public de.firehead.barry.output.MaxiCodeDetails$Builder postalCode(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/output/MaxiCodeDetails$Builder;
+  public de.firehead.barry.output.MaxiCodeDetails$Builder postalCode(java.util.Optional<java.lang.String>);
+    descriptor: (Ljava/util/Optional;)Lde/firehead/barry/output/MaxiCodeDetails$Builder;
+  public de.firehead.barry.output.MaxiCodeDetails$Builder primaryCorrectedCodewords(int);
+    descriptor: (I)Lde/firehead/barry/output/MaxiCodeDetails$Builder;
+  public de.firehead.barry.output.MaxiCodeDetails$Builder secondaryCorrectedCodewords(int);
+    descriptor: (I)Lde/firehead/barry/output/MaxiCodeDetails$Builder;
+  public de.firehead.barry.output.MaxiCodeDetails$Builder sequenceCount(int);
+    descriptor: (I)Lde/firehead/barry/output/MaxiCodeDetails$Builder;
+  public de.firehead.barry.output.MaxiCodeDetails$Builder sequenceCount(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/MaxiCodeDetails$Builder;
+  public de.firehead.barry.output.MaxiCodeDetails$Builder sequenceIndex(int);
+    descriptor: (I)Lde/firehead/barry/output/MaxiCodeDetails$Builder;
+  public de.firehead.barry.output.MaxiCodeDetails$Builder sequenceIndex(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/MaxiCodeDetails$Builder;
+  public de.firehead.barry.output.MaxiCodeDetails$Builder serviceClass(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/output/MaxiCodeDetails$Builder;
+  public de.firehead.barry.output.MaxiCodeDetails$Builder serviceClass(java.util.Optional<java.lang.String>);
+    descriptor: (Ljava/util/Optional;)Lde/firehead/barry/output/MaxiCodeDetails$Builder;
+  public de.firehead.barry.output.MaxiCodeDetails$Builder textAvailable(boolean);
+    descriptor: (Z)Lde/firehead/barry/output/MaxiCodeDetails$Builder;
+}
+
+public static final class de.firehead.barry.output.MaxiCodeDetails$EciControl {
+  public int getAssignment();
+    descriptor: ()I
+  public int getOffset();
+    descriptor: ()I
+  public static de.firehead.barry.output.MaxiCodeDetails$EciControl$Builder builder(int, int);
+    descriptor: (II)Lde/firehead/barry/output/MaxiCodeDetails$EciControl$Builder;
+}
+
+public static final class de.firehead.barry.output.MaxiCodeDetails$EciControl$Builder {
+  public de.firehead.barry.output.MaxiCodeDetails$EciControl build();
+    descriptor: ()Lde/firehead/barry/output/MaxiCodeDetails$EciControl;
+  public de.firehead.barry.output.MaxiCodeDetails$EciControl$Builder assignment(int);
+    descriptor: (I)Lde/firehead/barry/output/MaxiCodeDetails$EciControl$Builder;
+  public de.firehead.barry.output.MaxiCodeDetails$EciControl$Builder offset(int);
+    descriptor: (I)Lde/firehead/barry/output/MaxiCodeDetails$EciControl$Builder;
+}
+
+public final class de.firehead.barry.output.Pdf417Details implements de.firehead.barry.output.ExactPayloadDetails {
+  public boolean isReaderInitialization();
+    descriptor: ()Z
+  public boolean isTextAvailable();
+    descriptor: ()Z
+  public byte[] getPayloadBytes();
+    descriptor: ()[B
+  public de.firehead.barry.output.Pdf417Details$EciControl[] getEciControls();
+    descriptor: ()[Lde/firehead/barry/output/Pdf417Details$EciControl;
+  public de.firehead.barry.output.Pdf417Details$Variant getVariant();
+    descriptor: ()Lde/firehead/barry/output/Pdf417Details$Variant;
+  public de.firehead.barry.symbologies.Pdf417Subtype getSubtype();
+    descriptor: ()Lde/firehead/barry/symbologies/Pdf417Subtype;
+  public int getColumns();
+    descriptor: ()I
+  public int getCorrectedCodewords();
+    descriptor: ()I
+  public int getErrorCorrectionCodewords();
+    descriptor: ()I
+  public int getRows();
+    descriptor: ()I
+  public java.util.Optional<de.firehead.barry.output.Pdf417Details$MacroDetails> getMacroDetails();
+    descriptor: ()Ljava/util/Optional;
+  public java.util.OptionalInt getEci();
+    descriptor: ()Ljava/util/OptionalInt;
+  public java.util.OptionalInt getErrorCorrectionLevel();
+    descriptor: ()Ljava/util/OptionalInt;
+  public static de.firehead.barry.output.Pdf417Details$Builder builder(byte[], de.firehead.barry.output.Pdf417Details$Variant, int, int);
+    descriptor: ([BLde/firehead/barry/output/Pdf417Details$Variant;II)Lde/firehead/barry/output/Pdf417Details$Builder;
+}
+
+public static final class de.firehead.barry.output.Pdf417Details$Builder {
+  public de.firehead.barry.output.Pdf417Details build();
+    descriptor: ()Lde/firehead/barry/output/Pdf417Details;
+  public de.firehead.barry.output.Pdf417Details$Builder columns(int);
+    descriptor: (I)Lde/firehead/barry/output/Pdf417Details$Builder;
+  public de.firehead.barry.output.Pdf417Details$Builder correctedCodewords(int);
+    descriptor: (I)Lde/firehead/barry/output/Pdf417Details$Builder;
+  public de.firehead.barry.output.Pdf417Details$Builder eci(int);
+    descriptor: (I)Lde/firehead/barry/output/Pdf417Details$Builder;
+  public de.firehead.barry.output.Pdf417Details$Builder eci(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/Pdf417Details$Builder;
+  public de.firehead.barry.output.Pdf417Details$Builder eciControls(de.firehead.barry.output.Pdf417Details$EciControl[]);
+    descriptor: ([Lde/firehead/barry/output/Pdf417Details$EciControl;)Lde/firehead/barry/output/Pdf417Details$Builder;
+  public de.firehead.barry.output.Pdf417Details$Builder errorCorrectionCodewords(int);
+    descriptor: (I)Lde/firehead/barry/output/Pdf417Details$Builder;
+  public de.firehead.barry.output.Pdf417Details$Builder errorCorrectionLevel(int);
+    descriptor: (I)Lde/firehead/barry/output/Pdf417Details$Builder;
+  public de.firehead.barry.output.Pdf417Details$Builder errorCorrectionLevel(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/Pdf417Details$Builder;
+  public de.firehead.barry.output.Pdf417Details$Builder macroDetails(de.firehead.barry.output.Pdf417Details$MacroDetails);
+    descriptor: (Lde/firehead/barry/output/Pdf417Details$MacroDetails;)Lde/firehead/barry/output/Pdf417Details$Builder;
+  public de.firehead.barry.output.Pdf417Details$Builder macroDetails(java.util.Optional<de.firehead.barry.output.Pdf417Details$MacroDetails>);
+    descriptor: (Ljava/util/Optional;)Lde/firehead/barry/output/Pdf417Details$Builder;
+  public de.firehead.barry.output.Pdf417Details$Builder payloadBytes(byte[]);
+    descriptor: ([B)Lde/firehead/barry/output/Pdf417Details$Builder;
+  public de.firehead.barry.output.Pdf417Details$Builder readerInitialization(boolean);
+    descriptor: (Z)Lde/firehead/barry/output/Pdf417Details$Builder;
+  public de.firehead.barry.output.Pdf417Details$Builder rows(int);
+    descriptor: (I)Lde/firehead/barry/output/Pdf417Details$Builder;
+  public de.firehead.barry.output.Pdf417Details$Builder textAvailable(boolean);
+    descriptor: (Z)Lde/firehead/barry/output/Pdf417Details$Builder;
+  public de.firehead.barry.output.Pdf417Details$Builder variant(de.firehead.barry.output.Pdf417Details$Variant);
+    descriptor: (Lde/firehead/barry/output/Pdf417Details$Variant;)Lde/firehead/barry/output/Pdf417Details$Builder;
+}
+
+public static final class de.firehead.barry.output.Pdf417Details$EciControl {
+  public int getAssignment();
+    descriptor: ()I
+  public int getControl();
+    descriptor: ()I
+  public int getOffset();
+    descriptor: ()I
+  public static de.firehead.barry.output.Pdf417Details$EciControl$Builder builder(int, int, int);
+    descriptor: (III)Lde/firehead/barry/output/Pdf417Details$EciControl$Builder;
+}
+
+public static final class de.firehead.barry.output.Pdf417Details$EciControl$Builder {
+  public de.firehead.barry.output.Pdf417Details$EciControl build();
+    descriptor: ()Lde/firehead/barry/output/Pdf417Details$EciControl;
+  public de.firehead.barry.output.Pdf417Details$EciControl$Builder assignment(int);
+    descriptor: (I)Lde/firehead/barry/output/Pdf417Details$EciControl$Builder;
+  public de.firehead.barry.output.Pdf417Details$EciControl$Builder control(int);
+    descriptor: (I)Lde/firehead/barry/output/Pdf417Details$EciControl$Builder;
+  public de.firehead.barry.output.Pdf417Details$EciControl$Builder offset(int);
+    descriptor: (I)Lde/firehead/barry/output/Pdf417Details$EciControl$Builder;
+}
+
+public static final class de.firehead.barry.output.Pdf417Details$MacroDetails {
+  public boolean isLastSegment();
+    descriptor: ()Z
+  public int getSegmentIndex();
+    descriptor: ()I
+  public int[] getOptionalFields();
+    descriptor: ()[I
+  public java.lang.String getFileId();
+    descriptor: ()Ljava/lang/String;
+  public static de.firehead.barry.output.Pdf417Details$MacroDetails$Builder builder(int, java.lang.String);
+    descriptor: (ILjava/lang/String;)Lde/firehead/barry/output/Pdf417Details$MacroDetails$Builder;
+}
+
+public static final class de.firehead.barry.output.Pdf417Details$MacroDetails$Builder {
+  public de.firehead.barry.output.Pdf417Details$MacroDetails build();
+    descriptor: ()Lde/firehead/barry/output/Pdf417Details$MacroDetails;
+  public de.firehead.barry.output.Pdf417Details$MacroDetails$Builder fileId(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/output/Pdf417Details$MacroDetails$Builder;
+  public de.firehead.barry.output.Pdf417Details$MacroDetails$Builder lastSegment(boolean);
+    descriptor: (Z)Lde/firehead/barry/output/Pdf417Details$MacroDetails$Builder;
+  public de.firehead.barry.output.Pdf417Details$MacroDetails$Builder optionalFields(int[]);
+    descriptor: ([I)Lde/firehead/barry/output/Pdf417Details$MacroDetails$Builder;
+  public de.firehead.barry.output.Pdf417Details$MacroDetails$Builder segmentIndex(int);
+    descriptor: (I)Lde/firehead/barry/output/Pdf417Details$MacroDetails$Builder;
+}
+
+public static final enum de.firehead.barry.output.Pdf417Details$Variant extends java.lang.Enum<de.firehead.barry.output.Pdf417Details$Variant> {
+  public static de.firehead.barry.output.Pdf417Details$Variant valueOf(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/output/Pdf417Details$Variant;
+  public static de.firehead.barry.output.Pdf417Details$Variant[] values();
+    descriptor: ()[Lde/firehead/barry/output/Pdf417Details$Variant;
+  public static final de.firehead.barry.output.Pdf417Details$Variant COMPACT;
+    descriptor: Lde/firehead/barry/output/Pdf417Details$Variant;
+  public static final de.firehead.barry.output.Pdf417Details$Variant FULL;
+    descriptor: Lde/firehead/barry/output/Pdf417Details$Variant;
+  public static final de.firehead.barry.output.Pdf417Details$Variant MICRO;
+    descriptor: Lde/firehead/barry/output/Pdf417Details$Variant;
+}
+
+public final class de.firehead.barry.output.QRDetails implements de.firehead.barry.output.BarcodeDetails {
+  public boolean isTextAvailable();
+    descriptor: ()Z
+  public de.firehead.barry.symbologies.QrSubtype getSubtype();
+    descriptor: ()Lde/firehead/barry/symbologies/QrSubtype;
+  public int getCorrectedCodewords();
+    descriptor: ()I
+  public int getMask();
+    descriptor: ()I
+  public int getVersion();
+    descriptor: ()I
+  public java.lang.String getErrorCorrection();
+    descriptor: ()Ljava/lang/String;
+  public java.util.OptionalInt getApplicationIndicator();
+    descriptor: ()Ljava/util/OptionalInt;
+  public java.util.OptionalInt getFnc1();
+    descriptor: ()Ljava/util/OptionalInt;
+  public java.util.OptionalInt getSequenceCount();
+    descriptor: ()Ljava/util/OptionalInt;
+  public java.util.OptionalInt getSequenceIndex();
+    descriptor: ()Ljava/util/OptionalInt;
+  public java.util.OptionalInt getSequenceParity();
+    descriptor: ()Ljava/util/OptionalInt;
+  public static de.firehead.barry.output.QRDetails$Builder builder(de.firehead.barry.symbologies.QrSubtype, int, java.lang.String, int);
+    descriptor: (Lde/firehead/barry/symbologies/QrSubtype;ILjava/lang/String;I)Lde/firehead/barry/output/QRDetails$Builder;
+}
+
+public static final class de.firehead.barry.output.QRDetails$Builder {
+  public de.firehead.barry.output.QRDetails build();
+    descriptor: ()Lde/firehead/barry/output/QRDetails;
+  public de.firehead.barry.output.QRDetails$Builder applicationIndicator(int);
+    descriptor: (I)Lde/firehead/barry/output/QRDetails$Builder;
+  public de.firehead.barry.output.QRDetails$Builder applicationIndicator(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/QRDetails$Builder;
+  public de.firehead.barry.output.QRDetails$Builder correctedCodewords(int);
+    descriptor: (I)Lde/firehead/barry/output/QRDetails$Builder;
+  public de.firehead.barry.output.QRDetails$Builder errorCorrection(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/output/QRDetails$Builder;
+  public de.firehead.barry.output.QRDetails$Builder fnc1(int);
+    descriptor: (I)Lde/firehead/barry/output/QRDetails$Builder;
+  public de.firehead.barry.output.QRDetails$Builder fnc1(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/QRDetails$Builder;
+  public de.firehead.barry.output.QRDetails$Builder mask(int);
+    descriptor: (I)Lde/firehead/barry/output/QRDetails$Builder;
+  public de.firehead.barry.output.QRDetails$Builder sequenceCount(int);
+    descriptor: (I)Lde/firehead/barry/output/QRDetails$Builder;
+  public de.firehead.barry.output.QRDetails$Builder sequenceCount(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/QRDetails$Builder;
+  public de.firehead.barry.output.QRDetails$Builder sequenceIndex(int);
+    descriptor: (I)Lde/firehead/barry/output/QRDetails$Builder;
+  public de.firehead.barry.output.QRDetails$Builder sequenceIndex(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/QRDetails$Builder;
+  public de.firehead.barry.output.QRDetails$Builder sequenceParity(int);
+    descriptor: (I)Lde/firehead/barry/output/QRDetails$Builder;
+  public de.firehead.barry.output.QRDetails$Builder sequenceParity(java.util.OptionalInt);
+    descriptor: (Ljava/util/OptionalInt;)Lde/firehead/barry/output/QRDetails$Builder;
+  public de.firehead.barry.output.QRDetails$Builder subtype(de.firehead.barry.symbologies.QrSubtype);
+    descriptor: (Lde/firehead/barry/symbologies/QrSubtype;)Lde/firehead/barry/output/QRDetails$Builder;
+  public de.firehead.barry.output.QRDetails$Builder version(int);
+    descriptor: (I)Lde/firehead/barry/output/QRDetails$Builder;
+}
+
+public final enum de.firehead.barry.symbologies.DataBarSubtype extends java.lang.Enum<de.firehead.barry.symbologies.DataBarSubtype> {
+  public int getId();
+    descriptor: ()I
+  public static de.firehead.barry.symbologies.DataBarSubtype valueOf(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/symbologies/DataBarSubtype;
+  public static de.firehead.barry.symbologies.DataBarSubtype[] values();
+    descriptor: ()[Lde/firehead/barry/symbologies/DataBarSubtype;
+  public static final de.firehead.barry.symbologies.DataBarSubtype EXPANDED;
+    descriptor: Lde/firehead/barry/symbologies/DataBarSubtype;
+  public static final de.firehead.barry.symbologies.DataBarSubtype EXPANDED_STACKED;
+    descriptor: Lde/firehead/barry/symbologies/DataBarSubtype;
+  public static final de.firehead.barry.symbologies.DataBarSubtype LIMITED;
+    descriptor: Lde/firehead/barry/symbologies/DataBarSubtype;
+  public static final de.firehead.barry.symbologies.DataBarSubtype OMNIDIRECTIONAL;
+    descriptor: Lde/firehead/barry/symbologies/DataBarSubtype;
+  public static final de.firehead.barry.symbologies.DataBarSubtype STACKED;
+    descriptor: Lde/firehead/barry/symbologies/DataBarSubtype;
+  public static final de.firehead.barry.symbologies.DataBarSubtype STACKED_OMNIDIRECTIONAL;
+    descriptor: Lde/firehead/barry/symbologies/DataBarSubtype;
+  public static final de.firehead.barry.symbologies.DataBarSubtype TRUNCATED;
+    descriptor: Lde/firehead/barry/symbologies/DataBarSubtype;
+}
+
+public final enum de.firehead.barry.symbologies.EanUpcSubtype extends java.lang.Enum<de.firehead.barry.symbologies.EanUpcSubtype> {
+  public int getId();
+    descriptor: ()I
+  public static de.firehead.barry.symbologies.EanUpcSubtype valueOf(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/symbologies/EanUpcSubtype;
+  public static de.firehead.barry.symbologies.EanUpcSubtype[] values();
+    descriptor: ()[Lde/firehead/barry/symbologies/EanUpcSubtype;
+  public static final de.firehead.barry.symbologies.EanUpcSubtype EAN_13;
+    descriptor: Lde/firehead/barry/symbologies/EanUpcSubtype;
+  public static final de.firehead.barry.symbologies.EanUpcSubtype EAN_8;
+    descriptor: Lde/firehead/barry/symbologies/EanUpcSubtype;
+  public static final de.firehead.barry.symbologies.EanUpcSubtype UPC_A;
+    descriptor: Lde/firehead/barry/symbologies/EanUpcSubtype;
+  public static final de.firehead.barry.symbologies.EanUpcSubtype UPC_E;
+    descriptor: Lde/firehead/barry/symbologies/EanUpcSubtype;
+}
+
+public final enum de.firehead.barry.symbologies.ItfSubtype extends java.lang.Enum<de.firehead.barry.symbologies.ItfSubtype> {
+  public int getId();
+    descriptor: ()I
+  public static de.firehead.barry.symbologies.ItfSubtype valueOf(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/symbologies/ItfSubtype;
+  public static de.firehead.barry.symbologies.ItfSubtype[] values();
+    descriptor: ()[Lde/firehead/barry/symbologies/ItfSubtype;
+  public static final de.firehead.barry.symbologies.ItfSubtype IATA_2_OF_5;
+    descriptor: Lde/firehead/barry/symbologies/ItfSubtype;
+  public static final de.firehead.barry.symbologies.ItfSubtype ITF_14;
+    descriptor: Lde/firehead/barry/symbologies/ItfSubtype;
+  public static final de.firehead.barry.symbologies.ItfSubtype STANDARD;
+    descriptor: Lde/firehead/barry/symbologies/ItfSubtype;
+}
+
+public final enum de.firehead.barry.symbologies.Pdf417Subtype extends java.lang.Enum<de.firehead.barry.symbologies.Pdf417Subtype> {
+  public int getId();
+    descriptor: ()I
+  public static de.firehead.barry.symbologies.Pdf417Subtype valueOf(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/symbologies/Pdf417Subtype;
+  public static de.firehead.barry.symbologies.Pdf417Subtype[] values();
+    descriptor: ()[Lde/firehead/barry/symbologies/Pdf417Subtype;
+  public static final de.firehead.barry.symbologies.Pdf417Subtype MICROPDF417;
+    descriptor: Lde/firehead/barry/symbologies/Pdf417Subtype;
+  public static final de.firehead.barry.symbologies.Pdf417Subtype STANDARD;
+    descriptor: Lde/firehead/barry/symbologies/Pdf417Subtype;
+}
+
+public final enum de.firehead.barry.symbologies.QrSubtype extends java.lang.Enum<de.firehead.barry.symbologies.QrSubtype> {
+  public int getId();
+    descriptor: ()I
+  public static de.firehead.barry.symbologies.QrSubtype valueOf(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/symbologies/QrSubtype;
+  public static de.firehead.barry.symbologies.QrSubtype[] values();
+    descriptor: ()[Lde/firehead/barry/symbologies/QrSubtype;
+  public static final de.firehead.barry.symbologies.QrSubtype MICRO_QR;
+    descriptor: Lde/firehead/barry/symbologies/QrSubtype;
+  public static final de.firehead.barry.symbologies.QrSubtype MODEL_1;
+    descriptor: Lde/firehead/barry/symbologies/QrSubtype;
+  public static final de.firehead.barry.symbologies.QrSubtype MODEL_2;
+    descriptor: Lde/firehead/barry/symbologies/QrSubtype;
+}
+
+public final enum de.firehead.barry.symbologies.Symbology extends java.lang.Enum<de.firehead.barry.symbologies.Symbology> {
+  public int getId();
+    descriptor: ()I
+  public static de.firehead.barry.symbologies.Symbology valueOf(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lde/firehead/barry/symbologies/Symbology;
+  public static de.firehead.barry.symbologies.Symbology[] values();
+    descriptor: ()[Lde/firehead/barry/symbologies/Symbology;
+  public static final de.firehead.barry.symbologies.Symbology AZTEC;
+    descriptor: Lde/firehead/barry/symbologies/Symbology;
+  public static final de.firehead.barry.symbologies.Symbology CODE_128;
+    descriptor: Lde/firehead/barry/symbologies/Symbology;
+  public static final de.firehead.barry.symbologies.Symbology CODE_39;
+    descriptor: Lde/firehead/barry/symbologies/Symbology;
+  public static final de.firehead.barry.symbologies.Symbology CODE_93;
+    descriptor: Lde/firehead/barry/symbologies/Symbology;
+  public static final de.firehead.barry.symbologies.Symbology DATA_MATRIX;
+    descriptor: Lde/firehead/barry/symbologies/Symbology;
+  public static final de.firehead.barry.symbologies.Symbology DOTCODE;
+    descriptor: Lde/firehead/barry/symbologies/Symbology;
+  public static final de.firehead.barry.symbologies.Symbology EAN_UPC;
+    descriptor: Lde/firehead/barry/symbologies/Symbology;
+  public static final de.firehead.barry.symbologies.Symbology GS1_DATABAR;
+    descriptor: Lde/firehead/barry/symbologies/Symbology;
+  public static final de.firehead.barry.symbologies.Symbology ITF;
+    descriptor: Lde/firehead/barry/symbologies/Symbology;
+  public static final de.firehead.barry.symbologies.Symbology MAXICODE;
+    descriptor: Lde/firehead/barry/symbologies/Symbology;
+  public static final de.firehead.barry.symbologies.Symbology PDF417;
+    descriptor: Lde/firehead/barry/symbologies/Symbology;
+  public static final de.firehead.barry.symbologies.Symbology QR_CODE;
+    descriptor: Lde/firehead/barry/symbologies/Symbology;
+}
