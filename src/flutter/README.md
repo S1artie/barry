@@ -52,6 +52,12 @@ Future<void> readFrame(Uint8List pixels, int width, int height, int stride) asyn
 
 Reuse a scanner across frames. Accepted calls snapshot only the required pixel window before returning. The final row needs no trailing padding. One running and one pending call are allowed; handle `BarryException` to drop or defer further submissions. Zero budget means Unlimited. Partial results may contain successful reads; results outlive scanner reuse and close. `findRegionsGray` performs geometry-only localization; `decodeRegionsGray` takes perimeter quadrilaterals in submitted pixel coordinates.
 
+The [package example](https://pub.dev/packages/barry/example) scans a built-in
+Code 39 frame and displays `Code 39: BARRY`. To try it without a camera or image
+file, create a Flutter app (`flutter create --platforms=web barry_scan_example`),
+add Barry as above, copy the example to the app's `lib/main.dart`, and run
+`flutter run -d chrome`.
+
 GS1 DataBar reads its linked component by default. Set `dataBarReadLinkedComponent: false`
 on the `SymbologySelection` for a decode call to read only a valid primary. A linked symbol
 then reports `DataBarLinkage.linkedUnread`, with no secondary offset or extra packets. This

@@ -4,6 +4,8 @@
 name: barry
 version: 1.0.1
 description: Scan, localize, and decode barcodes from grayscale frames with the Barry engine on native Flutter platforms and the web.
+homepage: https://s1artie.github.io/barry/
+repository: https://github.com/S1artie/barry
 
 environment:
   sdk: '>=3.14.0 <4.0.0'

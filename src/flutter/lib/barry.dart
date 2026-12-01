@@ -2,20 +2,64 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Barry contributors
 
+/// Scan, localize, and decode barcodes from grayscale frames on native Flutter
+/// and the web. Open a [BarryScanner], submit [GrayFrame]s, and close the
+/// scanner when no further frames will be submitted.
+library;
+
 import 'dart:async';
 
 import 'src/backend.dart';
 import 'src/model.dart';
-import 'src/native_backend.dart' if (dart.library.js_interop) 'src/web_backend.dart' as platform;
+import 'src/native_backend.dart'
+    if (dart.library.js_interop) 'src/web_backend.dart'
+    as platform;
 
-export 'src/model.dart' show
-    AztecInfo, Barcode, BarcodeDetails, BarryErrorCode, BarryException, BinaryDetails,
-    DataBarInfo, DataBarLayout, DataBarLinkage, DataBarPacket, DataBarPacketIdentifier, DataBarSubtype,
-    DataMatrixInfo, DecodeOptions, DecodingResult, DotCodeInfo, EanUpcInfo, EanUpcOptions, EanUpcSubtype,
-    EciTransition, ExecutionInfo, GrayFrame, ItfInfo, ItfOptions, ItfSubtype, LocalizationResult,
-    LocalizationStop, MaxiCodeInfo, Pdf417Eci, Pdf417EciControl, Pdf417Info, Pdf417MacroInfo,
-    Pdf417Subtype, Pdf417Variant, QrErrorCorrection, QrInfo, QrSubtype, Region, RegionInput,
-    ScanOptions, SupplementPolicy, Symbology, SymbologySelection;
+export 'src/model.dart'
+    show
+        AztecInfo,
+        Barcode,
+        BarcodeDetails,
+        BarryErrorCode,
+        BarryException,
+        BinaryDetails,
+        DataBarInfo,
+        DataBarLayout,
+        DataBarLinkage,
+        DataBarPacket,
+        DataBarPacketIdentifier,
+        DataBarSubtype,
+        DataMatrixInfo,
+        DecodeOptions,
+        DecodingResult,
+        DotCodeInfo,
+        EanUpcInfo,
+        EanUpcOptions,
+        EanUpcSubtype,
+        EciTransition,
+        ExecutionInfo,
+        GrayFrame,
+        ItfInfo,
+        ItfOptions,
+        ItfSubtype,
+        LocalizationResult,
+        LocalizationStop,
+        MaxiCodeInfo,
+        Pdf417Eci,
+        Pdf417EciControl,
+        Pdf417Info,
+        Pdf417MacroInfo,
+        Pdf417Subtype,
+        Pdf417Variant,
+        QrErrorCorrection,
+        QrInfo,
+        QrSubtype,
+        Region,
+        RegionInput,
+        ScanOptions,
+        SupplementPolicy,
+        Symbology,
+        SymbologySelection;
 
 /// An asynchronous grayscale scanner. Reuse one owner and close it explicitly.
 final class BarryScanner {
@@ -28,13 +72,25 @@ final class BarryScanner {
   Completer<void>? _closing;
   Completer<void>? _idle;
 
-  /// Open an owner without running recognition. Threaded web is opt-in only.
-  static Future<BarryScanner> open({int maxParticipants = 0, bool threadedWeb = false}) async {
+  /// Opens a scanner without running recognition.
+  ///
+  /// [maxParticipants] includes the owner; zero selects the backend default.
+  /// On web, [threadedWeb] opts into cross-origin-isolated worker execution.
+  /// If that mode cannot start, opening fails rather than falling back.
+  static Future<BarryScanner> open({
+    int maxParticipants = 0,
+    bool threadedWeb = false,
+  }) async {
     if (maxParticipants < 0 || maxParticipants > 0xffffffff) {
       invalidArgument('Invalid caller-inclusive participant limit');
     }
     try {
-      return BarryScanner._(await platform.openBackend(maxParticipants: maxParticipants, threadedWeb: threadedWeb));
+      return BarryScanner._(
+        await platform.openBackend(
+          maxParticipants: maxParticipants,
+          threadedWeb: threadedWeb,
+        ),
+      );
     } on BarryException {
       rethrow;
     } catch (error) {
@@ -42,22 +98,56 @@ final class BarryScanner {
     }
   }
 
-  Future<DecodingResult> scanGray(GrayFrame frame, {ScanOptions options = const ScanOptions()}) =>
-      _run<DecodingResult>(Operation.scanGray, frame, options, null);
+  /// Finds and decodes barcodes in [frame].
+  ///
+  /// Accepted calls snapshot the required pixel bytes at submission. One call
+  /// can run while one waits; further submissions fail with
+  /// [BarryErrorCode.queueFull]. Always inspect [DecodingResult.barcodes],
+  /// including when the result is partial.
+  Future<DecodingResult> scanGray(
+    GrayFrame frame, {
+    ScanOptions options = const ScanOptions(),
+  }) => _run<DecodingResult>(Operation.scanGray, frame, options, null);
 
-  Future<LocalizationResult> findRegionsGray(GrayFrame frame, {ScanOptions options = const ScanOptions()}) =>
+  /// Finds candidate geometry in [frame] without decoding payloads.
+  Future<LocalizationResult> findRegionsGray(
+    GrayFrame frame, {
+    ScanOptions options = const ScanOptions(),
+  }) =>
       _run<LocalizationResult>(Operation.findRegionsGray, frame, options, null);
 
-  Future<DecodingResult> decodeRegionsGray(GrayFrame frame, List<RegionInput> regions,
-      {DecodeOptions options = const DecodeOptions()}) =>
-      _run<DecodingResult>(Operation.decodeRegionsGray, frame, options, regions);
+  /// Tries to decode the supplied [regions] without first finding regions.
+  ///
+  /// Provide at most 128 convex quadrilaterals in [frame]'s pixel coordinates.
+  Future<DecodingResult> decodeRegionsGray(
+    GrayFrame frame,
+    List<RegionInput> regions, {
+    DecodeOptions options = const DecodeOptions(),
+  }) => _run<DecodingResult>(
+    Operation.decodeRegionsGray,
+    frame,
+    options,
+    regions,
+  );
 
-  Future<T> _run<T extends ScanResult>(Operation operation, GrayFrame frame,
-      ScanControls options, List<RegionInput>? regions) async {
-    if (_closing != null) throw const BarryException(BarryErrorCode.closed, 'Scanner is closing or closed');
+  Future<T> _run<T extends ScanResult>(
+    Operation operation,
+    GrayFrame frame,
+    ScanControls options,
+    List<RegionInput>? regions,
+  ) async {
+    if (_closing != null) {
+      throw const BarryException(
+        BarryErrorCode.closed,
+        'Scanner is closing or closed',
+      );
+    }
     final entry = _backend.now();
     if (_outstanding >= 2 || _submitting) {
-      throw const BarryException(BarryErrorCode.queueFull, 'Scanner allows one running and one pending request');
+      throw const BarryException(
+        BarryErrorCode.queueFull,
+        'Scanner allows one running and one pending request',
+      );
     }
     _outstanding++;
     try {
@@ -66,7 +156,9 @@ final class BarryScanner {
       try {
         _validateOptions(options);
         if (regions != null) {
-          if (regions.length > 128) invalidArgument('At most 128 supplied regions are supported');
+          if (regions.length > 128) {
+            invalidArgument('At most 128 supplied regions are supported');
+          }
           for (final region in regions) {
             validateCorners(region.corners);
           }
@@ -88,7 +180,10 @@ final class BarryScanner {
     }
   }
 
-  /// Reject new submissions immediately and drain previously accepted calls.
+  /// Rejects new submissions immediately and drains previously accepted calls.
+  ///
+  /// Repeated calls return the same future, which completes after resources
+  /// have been released.
   Future<void> close() {
     final done = _closing ??= Completer<void>();
     _startClose();
@@ -114,15 +209,19 @@ final class BarryScanner {
 
 void _validateOptions(ScanControls options) {
   if (options.budgetMs < 0 || options.budgetMs > 9007199254740991) {
-    invalidArgument('Budget must be a safe nonnegative integer in milliseconds');
+    invalidArgument(
+      'Budget must be a safe nonnegative integer in milliseconds',
+    );
   }
-  if (options is ScanOptions && (options.maxRegions < 1 || options.maxRegions > 128)) {
+  if (options is ScanOptions &&
+      (options.maxRegions < 1 || options.maxRegions > 128)) {
     invalidArgument('Region cap must be between 1 and 128');
   }
   final itf = options.symbologies?.itf;
   if (itf != null) {
     final max = itf.maxLength;
-    if (itf.minLength < 0 || itf.minLength > 0x7fffffff ||
+    if (itf.minLength < 0 ||
+        itf.minLength > 0x7fffffff ||
         (max != null && (max < itf.minLength || max > 0x7fffffff))) {
       invalidArgument('Invalid inclusive ITF digit bounds');
     }

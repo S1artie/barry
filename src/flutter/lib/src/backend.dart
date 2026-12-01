@@ -12,8 +12,13 @@ abstract interface class ScannerBackend {
 
   /// Validate/serialize and snapshot exactly the accepted input before returning.
   /// Complete only after copying the result and checking the final Dart deadline.
-  Future<ScanResult> submit(Operation operation, GrayFrame frame,
-      ScanControls options, List<RegionInput>? regions, double entry);
+  Future<ScanResult> submit(
+    Operation operation,
+    GrayFrame frame,
+    ScanControls options,
+    List<RegionInput>? regions,
+    double entry,
+  );
 
   /// Stop admission, drain queued work and release the backend exactly once.
   Future<void> close();

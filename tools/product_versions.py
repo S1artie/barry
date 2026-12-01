@@ -231,7 +231,7 @@ def verify_flutter(package: Path, expected_version: str) -> None:
             if not re.fullmatch(rf"(?:{token}|'{token}'|\"{token}\")(?:[ \t]+#.*)?[ \t]*", fields.get(key, "")):
                 raise ValueError(f"{pubspec} {key}: expected {value!r}, got {fields.get(key)!r}")
         entry = package / "lib/src/web_asset.g.dart"
-        paths = re.findall(r"(?m)^const barryWebEntry = '(assets/barry/[0-9a-f]{64})/index\.mjs';$",
+        paths = re.findall(r"(?m)^const barryWebEntry\s*=\s*'(assets/barry/[0-9a-f]{64})/index\.mjs';$",
                            entry.read_text(encoding="utf-8"))
         if len(paths) != 1:
             raise ValueError(f"{entry}: expected one generated browser asset entry")

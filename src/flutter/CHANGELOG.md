@@ -1,3 +1,8 @@
+## 1.0.1
+
+- Link to the Barry homepage and source repository from package metadata.
+- Document the scanner API and include a runnable grayscale scan example.
+
 ## 1.0.0
 
 - Use the shared Barry library release version for the Flutter and embedded browser packages.

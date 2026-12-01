@@ -44,19 +44,29 @@ Barcode readBarcode(Pointer<BarryBarcode> pointer) {
     _ => _bad('barcode symbology $id'),
   };
   final corners = _corners(
-    record.corners, record.left, record.top, record.right, record.bottom,
+    record.corners,
+    record.left,
+    record.top,
+    record.right,
+    record.bottom,
   );
   final votes = record.votes;
   final scanlines = record.scanlines;
   final fitError = record.fit_error;
   final linear = switch (symbology) {
-    Symbology.code128 || Symbology.code39 || Symbology.code93 ||
-    Symbology.gs1DataBar || Symbology.eanUpc || Symbology.itf => true,
+    Symbology.code128 ||
+    Symbology.code39 ||
+    Symbology.code93 ||
+    Symbology.gs1DataBar ||
+    Symbology.eanUpc ||
+    Symbology.itf => true,
     _ => false,
   };
-  if (!fitError.isFinite || fitError < 0 ||
-      (linear ? votes < 2 || votes > scanlines || scanlines > 21
-              : votes != 1 || scanlines != 0)) {
+  if (!fitError.isFinite ||
+      fitError < 0 ||
+      (linear
+          ? votes < 2 || votes > scanlines || scanlines > 21
+          : votes != 1 || scanlines != 0)) {
     _bad('barcode recognition evidence');
   }
   final textLength = _count(record.text_length, 8192, 'barcode text length');
@@ -95,7 +105,11 @@ Barcode readBarcode(Pointer<BarryBarcode> pointer) {
 
 Region readRegion(BarryRegion record) => Region(
   corners: _corners(
-    record.corners, record.left, record.top, record.right, record.bottom,
+    record.corners,
+    record.left,
+    record.top,
+    record.right,
+    record.bottom,
   ),
   left: record.left,
   top: record.top,
@@ -109,8 +123,12 @@ ExecutionInfo readExecution(BarryExecutionInfo info) {
   final helpers = info.pool_helpers;
   final used = info.participants_used;
   final peak = info.peak_participants;
-  if (limit < 1 || limit > available || limit > helpers + 1 ||
-      helpers >= available || peak > used || used > limit ||
+  if (limit < 1 ||
+      limit > available ||
+      limit > helpers + 1 ||
+      helpers >= available ||
+      peak > used ||
+      used > limit ||
       (peak == 0) != (used == 0)) {
     _bad('execution counters');
   }
@@ -123,7 +141,13 @@ ExecutionInfo readExecution(BarryExecutionInfo info) {
   );
 }
 
-Float64List _corners(Array<Double> source, int left, int top, int right, int bottom) {
+Float64List _corners(
+  Array<Double> source,
+  int left,
+  int top,
+  int right,
+  int bottom,
+) {
   if (left >= right || top >= bottom || right > 65535 || bottom > 65535) {
     _bad('clipped bounds');
   }
@@ -172,13 +196,14 @@ QrInfo _qr(BarryQRInfo info) {
   if (!_inRange(info.version, 1, maxVersion) ||
       !_inRange(info.mask, 0, micro ? 3 : 7) ||
       !_inRange(info.corrected_codewords, 0, 3706) ||
-      (level == QrErrorCorrection.detectionOnly) != (micro && info.version == 1) ||
+      (level == QrErrorCorrection.detectionOnly) !=
+          (micro && info.version == 1) ||
       !_inRange(info.fnc1, 0, 2) ||
       (subtype != QrSubtype.model2 && info.fnc1 != 0) ||
       (info.fnc1 == 2
           ? !(_inRange(info.application_indicator, 0, 99) ||
-              _inRange(info.application_indicator, 165, 190) ||
-              _inRange(info.application_indicator, 197, 222))
+                _inRange(info.application_indicator, 165, 190) ||
+                _inRange(info.application_indicator, 197, 222))
           : info.application_indicator != -1) ||
       !_zeroBasedSequence(info.sequence_index, count, 1, micro ? 0 : 16) ||
       (count == 0 ? parity != -1 : !_inRange(parity, 0, 255))) {
@@ -200,22 +225,29 @@ QrInfo _qr(BarryQRInfo info) {
 
 DataMatrixInfo _dataMatrix(BarryBarcode record) {
   final info = record.dm_info;
-  final length = _count(record.dm_payload_length, 4096, 'Data Matrix payload length');
+  final length = _count(
+    record.dm_payload_length,
+    4096,
+    'Data Matrix payload length',
+  );
   final count = info.sequence_count;
   final gs1 = _flag(info.gs1, 'Data Matrix GS1');
-  if (!_inRange(info.rows, 8, 144) || !_inRange(info.columns, 8, 144) ||
+  if (!_inRange(info.rows, 8, 144) ||
+      !_inRange(info.columns, 8, 144) ||
       !_inRange(info.eci, -1, 999999) ||
       !_inRange(info.corrected_codewords, 0, 2178) ||
       (info.macro != 0 && info.macro != 5 && info.macro != 6) ||
-      !_inRange(info.fnc1_position, 0, 2) || gs1 != (info.fnc1_position == 1) ||
+      !_inRange(info.fnc1_position, 0, 2) ||
+      gs1 != (info.fnc1_position == 1) ||
       (info.fnc1_position == 2
           ? !(_inRange(info.application_indicator, 66, 91) ||
-              _inRange(info.application_indicator, 98, 123) ||
-              _inRange(info.application_indicator, 130, 229))
+                _inRange(info.application_indicator, 98, 123) ||
+                _inRange(info.application_indicator, 130, 229))
           : info.application_indicator != -1) ||
       !_zeroBasedSequence(info.sequence_index, count, 2, 16) ||
-      (count == 0 ? info.sequence_file_id != -1
-                  : !_inRange(info.sequence_file_id, 1, 64516))) {
+      (count == 0
+          ? info.sequence_file_id != -1
+          : !_inRange(info.sequence_file_id, 1, 64516))) {
     _bad('Data Matrix evidence');
   }
   return DataMatrixInfo(
@@ -230,7 +262,10 @@ DataMatrixInfo _dataMatrix(BarryBarcode record) {
     sequenceIndex: info.sequence_index,
     sequenceCount: count,
     sequenceFileId: info.sequence_file_id,
-    readerProgramming: _flag(info.reader_programming, 'Data Matrix reader programming'),
+    readerProgramming: _flag(
+      info.reader_programming,
+      'Data Matrix reader programming',
+    ),
     fnc1Position: info.fnc1_position,
     applicationIndicator: info.application_indicator,
   );
@@ -249,11 +284,17 @@ Pdf417Info _pdf(BarryPdf417Info info) {
   final level = info.error_correction_level;
   final parity = info.error_correction_codewords;
   final hasText = _flag(info.has_text, 'PDF417 text');
-  if (!_inRange(info.corrected_codewords, 0, parity) || parity <= 0 ||
-      (micro ? level != -1 || !_inRange(info.rows, 4, 44) || !_inRange(info.columns, 1, 4)
-             : !_inRange(level, 0, 8) || parity != 2 << level ||
-               !_inRange(info.rows, 3, 90) || !_inRange(info.columns, 1, 30) ||
-               !_inRange(info.rows * info.columns, parity + 2, 928))) {
+  if (!_inRange(info.corrected_codewords, 0, parity) ||
+      parity <= 0 ||
+      (micro
+          ? level != -1 ||
+                !_inRange(info.rows, 4, 44) ||
+                !_inRange(info.columns, 1, 4)
+          : !_inRange(level, 0, 8) ||
+                parity != 2 << level ||
+                !_inRange(info.rows, 3, 90) ||
+                !_inRange(info.columns, 1, 30) ||
+                !_inRange(info.rows * info.columns, parity + 2, 928))) {
     _bad('PDF417 layout');
   }
   return Pdf417Info(
@@ -267,14 +308,27 @@ Pdf417Info _pdf(BarryPdf417Info info) {
     errorCorrectionCodewords: parity,
     correctedCodewords: info.corrected_codewords,
     eci: info.eci == -1 ? null : info.eci,
-    eciControls: _pdfControls(info.eci_controls, count, length, info.eci, hasText),
-    readerInitialization: _flag(info.reader_initialization, 'PDF417 reader initialization'),
+    eciControls: _pdfControls(
+      info.eci_controls,
+      count,
+      length,
+      info.eci,
+      hasText,
+    ),
+    readerInitialization: _flag(
+      info.reader_initialization,
+      'PDF417 reader initialization',
+    ),
     macroInfo: _pdfMacro(info),
   );
 }
 
 Iterable<Pdf417Eci> _pdfControls(
-  Array<BarryPdf417ECI> controls, int count, int length, int charset, bool hasText,
+  Array<BarryPdf417ECI> controls,
+  int count,
+  int length,
+  int charset,
+  bool hasText,
 ) sync* {
   var previous = 0;
   var lastCharset = -1;
@@ -284,13 +338,16 @@ Iterable<Pdf417Eci> _pdfControls(
     final assignment = item.assignment;
     final control = switch (item.control) {
       927 when assignment <= 899 => Pdf417EciControl.charset,
-      926 when _inRange(assignment, 900, 810899) => Pdf417EciControl.generalPurpose,
-      925 when _inRange(assignment, 810900, 811799) => Pdf417EciControl.userDefined,
+      926 when _inRange(assignment, 900, 810899) =>
+        Pdf417EciControl.generalPurpose,
+      925 when _inRange(assignment, 810900, 811799) =>
+        Pdf417EciControl.userDefined,
       _ => _bad('PDF417 ECI control'),
     };
     if (!_inRange(offset, previous, length) ||
-        (hasText && (control != Pdf417EciControl.charset ||
-                     (assignment != 3 && assignment != 26)))) {
+        (hasText &&
+            (control != Pdf417EciControl.charset ||
+                (assignment != 3 && assignment != 26)))) {
       _bad('PDF417 ECI transition');
     }
     previous = offset;
@@ -301,8 +358,16 @@ Iterable<Pdf417Eci> _pdfControls(
 }
 
 Pdf417MacroInfo? _pdfMacro(BarryPdf417Info info) {
-  final length = _count(info.macro_file_id_length, 2784, 'PDF417 Macro file ID length');
-  final count = _count(info.macro_optional_count, 928, 'PDF417 Macro optional count');
+  final length = _count(
+    info.macro_file_id_length,
+    2784,
+    'PDF417 Macro file ID length',
+  );
+  final count = _count(
+    info.macro_optional_count,
+    928,
+    'PDF417 Macro optional count',
+  );
   final index = info.macro_segment_index;
   final last = _flag(info.macro_last_segment, 'PDF417 Macro last segment');
   if (index == -1) {
@@ -314,9 +379,15 @@ Pdf417MacroInfo? _pdfMacro(BarryPdf417Info info) {
   }
   final bytes = info.macro_file_id.elements;
   for (var i = 0; i < length; i++) {
-    if (!_inRange(bytes[i], 48, i % 3 == 0 ? 56 : 57)) _bad('PDF417 Macro file ID');
+    if (!_inRange(bytes[i], 48, i % 3 == 0 ? 56 : 57)) {
+      _bad('PDF417 Macro file ID');
+    }
   }
-  final fields = Uint16List.sublistView(info.macro_optional_fields.elements, 0, count);
+  final fields = Uint16List.sublistView(
+    info.macro_optional_fields.elements,
+    0,
+    count,
+  );
   if (fields.any((value) => value > 928)) _bad('PDF417 Macro codeword');
   return Pdf417MacroInfo(
     segmentIndex: index,
@@ -328,7 +399,11 @@ Pdf417MacroInfo? _pdfMacro(BarryPdf417Info info) {
 
 AztecInfo _aztec(BarryAztecInfo info) {
   final length = _count(info.payload_length, 8192, 'Aztec payload length');
-  final idLength = _count(info.sequence_id_length, 8192 - length, 'Aztec append ID length');
+  final idLength = _count(
+    info.sequence_id_length,
+    8192 - length,
+    'Aztec append ID length',
+  );
   final count = _count(info.eci_count, 1664, 'Aztec ECI count');
   final compact = _flag(info.compact, 'Aztec compactness');
   final sequenceCount = info.sequence_count;
@@ -353,7 +428,10 @@ AztecInfo _aztec(BarryAztecInfo info) {
       return (item.offset, item.assignment);
     }),
     gs1: _flag(info.gs1, 'Aztec GS1'),
-    readerInitialization: _flag(info.reader_initialization, 'Aztec reader initialization'),
+    readerInitialization: _flag(
+      info.reader_initialization,
+      'Aztec reader initialization',
+    ),
     sequenceIndex: info.sequence_index,
     sequenceCount: sequenceCount,
     sequenceIdBytes: Uint8List.sublistView(bytes, length, length + idLength),
@@ -367,11 +445,14 @@ MaxiCodeInfo _maxiCode(BarryMaxiCodeInfo info, int textLength) {
   final postalLength = info.postal_code_length;
   final sequenceCount = info.sequence_count;
   final hasText = _flag(info.has_text, 'MaxiCode text');
-  if (!_inRange(mode, 2, 6) || textLength > 288 ||
+  if (!_inRange(mode, 2, 6) ||
+      textLength > 288 ||
       info.primary_corrected_codewords > 10 ||
       info.secondary_corrected_codewords > (mode == 5 ? 56 : 40) ||
       !_zeroBasedSequence(info.sequence_index, sequenceCount, 2, 8) ||
-      (mode == 2 ? !_inRange(postalLength, 1, 9) : postalLength != (mode == 3 ? 6 : 0))) {
+      (mode == 2
+          ? !_inRange(postalLength, 1, 9)
+          : postalLength != (mode == 3 ? 6 : 0))) {
     _bad('MaxiCode evidence');
   }
   String? postalCode, countryCode, serviceClass;
@@ -380,7 +461,8 @@ MaxiCodeInfo _maxiCode(BarryMaxiCodeInfo info, int textLength) {
     final country = info.country_code.elements;
     final service = info.service_class.elements;
     if (!(mode == 2 ? postal.every(_isDigit) : postal.every(_isMaxiPostcode)) ||
-        !country.every(_isDigit) || !service.every(_isDigit)) {
+        !country.every(_isDigit) ||
+        !service.every(_isDigit)) {
       _bad('MaxiCode carrier fields');
     }
     postalCode = String.fromCharCodes(postal);
@@ -400,7 +482,9 @@ MaxiCodeInfo _maxiCode(BarryMaxiCodeInfo info, int textLength) {
     eciControls: _charsetControls(count, length, 999999, (i) {
       final item = controls[i];
       final assignment = item.assignment;
-      if (hasText && assignment != 3 && assignment != 26) _bad('MaxiCode text ECI');
+      if (hasText && assignment != 3 && assignment != 26) {
+        _bad('MaxiCode text ECI');
+      }
       return (item.offset, assignment);
     }),
     sequenceIndex: info.sequence_index,
@@ -413,9 +497,11 @@ DataBarInfo _dataBar(Pointer<BarryBarcode> record) {
   if (checked == nullptr) _bad('DataBar evidence');
   final info = checked.ref;
   final layout = switch (info.layout) {
-    BARRY_DATABAR_OMNIDIRECTIONAL_OR_TRUNCATED => DataBarLayout.omnidirectionalOrTruncated,
+    BARRY_DATABAR_OMNIDIRECTIONAL_OR_TRUNCATED =>
+      DataBarLayout.omnidirectionalOrTruncated,
     BARRY_DATABAR_STACKED => DataBarLayout.stacked,
-    BARRY_DATABAR_STACKED_OMNIDIRECTIONAL => DataBarLayout.stackedOmnidirectional,
+    BARRY_DATABAR_STACKED_OMNIDIRECTIONAL =>
+      DataBarLayout.stackedOmnidirectional,
     BARRY_DATABAR_LIMITED => DataBarLayout.limited,
     BARRY_DATABAR_EXPANDED => DataBarLayout.expanded,
     BARRY_DATABAR_EXPANDED_STACKED => DataBarLayout.expandedStacked,
@@ -509,16 +595,21 @@ EanUpcInfo _eanUpc(Pointer<BarryBarcode> record, String text) {
 ItfInfo _itf(Pointer<BarryBarcode> record) {
   final checked = barry_barcode_itf(record);
   if (checked == nullptr) _bad('ITF evidence');
-  return ItfInfo(subtype: switch (checked.ref.subtype) {
-    BARRY_ITF_STANDARD => ItfSubtype.standard,
-    BARRY_ITF_IATA_2_OF_5 => ItfSubtype.iata2Of5,
-    BARRY_ITF_ITF_14 => ItfSubtype.itf14,
-    _ => _bad('ITF subtype'),
-  });
+  return ItfInfo(
+    subtype: switch (checked.ref.subtype) {
+      BARRY_ITF_STANDARD => ItfSubtype.standard,
+      BARRY_ITF_IATA_2_OF_5 => ItfSubtype.iata2Of5,
+      BARRY_ITF_ITF_14 => ItfSubtype.itf14,
+      _ => _bad('ITF subtype'),
+    },
+  );
 }
 
 Iterable<EciTransition> _charsetControls(
-  int count, int length, int maxAssignment, (int, int) Function(int) read,
+  int count,
+  int length,
+  int maxAssignment,
+  (int, int) Function(int) read,
 ) sync* {
   var previous = 0;
   for (var i = 0; i < count; i++) {
@@ -541,8 +632,12 @@ String _text(Array<Uint8> source, int count) {
   try {
     final text = const Utf8Decoder().convert(bytes, 0, count);
     // The count includes NULs and a leading BOM, which Dart's decoder strips.
-    return count >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf
-        ? '\ufeff$text' : text;
+    return count >= 3 &&
+            bytes[0] == 0xef &&
+            bytes[1] == 0xbb &&
+            bytes[2] == 0xbf
+        ? '\ufeff$text'
+        : text;
   } on FormatException {
     _bad('barcode UTF-8');
   }
@@ -553,8 +648,9 @@ bool _isDigit(int value) => _inRange(value, 48, 57);
 bool _isMaxiPostcode(int value) =>
     value == 32 || _inRange(value, 34, 58) || _inRange(value, 65, 90);
 
-bool _zeroBasedSequence(int index, int count, int min, int max) =>
-    count == 0 ? index == -1 : _inRange(count, min, max) && _inRange(index, 0, count - 1);
+bool _zeroBasedSequence(int index, int count, int min, int max) => count == 0
+    ? index == -1
+    : _inRange(count, min, max) && _inRange(index, 0, count - 1);
 
 int _count(int value, int max, String field) {
   if (!_inRange(value, 0, max)) _bad(field);

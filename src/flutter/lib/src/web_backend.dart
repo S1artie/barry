@@ -28,13 +28,24 @@ extension type _Worker(JSObject _) implements JSObject {
 
 extension type _WorkerClient(JSObject _) implements JSObject {
   external double flutterInvocationNow();
-  external JSPromise<WebResult> submitFlutterRequest(_Worker owner, double entry,
-      String operation, JSUint8Array bytes, int width, int height, int stride, JSObject optionsOrRegions,
-      [_Options? decodeOptions]);
+  external JSPromise<WebResult> submitFlutterRequest(
+    _Worker owner,
+    double entry,
+    String operation,
+    JSUint8Array bytes,
+    int width,
+    int height,
+    int stride,
+    JSObject optionsOrRegions, [
+    _Options? decodeOptions,
+  ]);
 }
 
 extension type _ExecutionOptions._(JSObject _) implements JSObject {
-  external factory _ExecutionOptions({required String execution, required int maxParticipants});
+  external factory _ExecutionOptions({
+    required String execution,
+    required int maxParticipants,
+  });
 }
 
 extension type _Options._(JSObject _) implements JSObject {
@@ -76,15 +87,40 @@ extension type _Quad._(JSObject _) implements JSObject {
   external factory _Quad({required JSArray<JSNumber> corners});
 }
 
-const _familyNames = ['CODE_128', 'CODE_39', 'CODE_93', 'QR_CODE', 'DATA_MATRIX', 'PDF417',
-  'AZTEC', 'MAXICODE', 'GS1_DATABAR', 'DOTCODE', 'EAN_UPC', 'ITF'];
+const _familyNames = [
+  'CODE_128',
+  'CODE_39',
+  'CODE_93',
+  'QR_CODE',
+  'DATA_MATRIX',
+  'PDF417',
+  'AZTEC',
+  'MAXICODE',
+  'GS1_DATABAR',
+  'DOTCODE',
+  'EAN_UPC',
+  'ITF',
+];
 const _retailNames = ['EAN_13', 'EAN_8', 'UPC_A', 'UPC_E'];
-const _supplements = ['IGNORE', 'READ_IF_FOUND', 'REQUIRE_2', 'REQUIRE_5', 'REQUIRE_2_OR_5'];
+const _supplements = [
+  'IGNORE',
+  'READ_IF_FOUND',
+  'REQUIRE_2',
+  'REQUIRE_5',
+  'REQUIRE_2_OR_5',
+];
 const _itfNames = ['STANDARD', 'IATA_2_OF_5', 'ITF_14'];
 const _qrNames = ['MODEL_1', 'MODEL_2', 'MICRO_QR'];
 const _pdfNames = ['STANDARD', 'MICROPDF417'];
-const _dataBarNames = ['OMNIDIRECTIONAL', 'TRUNCATED', 'STACKED', 'STACKED_OMNIDIRECTIONAL',
-  'LIMITED', 'EXPANDED', 'EXPANDED_STACKED'];
+const _dataBarNames = [
+  'OMNIDIRECTIONAL',
+  'TRUNCATED',
+  'STACKED',
+  'STACKED_OMNIDIRECTIONAL',
+  'LIMITED',
+  'EXPANDED',
+  'EXPANDED_STACKED',
+];
 
 JSArray<JSString> _names(Set<Enum> values, List<String> names) =>
     [for (final value in values) names[value.index].toJS].toJS;
@@ -100,7 +136,9 @@ _Selection? _selection(SymbologySelection? value) {
   final result = _Selection(enabled: _names(value.enabled, _familyNames));
   if (ean != null) {
     final nested = _EanUpc(supplement: _supplements[ean.supplement.index]);
-    if (ean.subtypes case final set?) nested.subtypes = _names(set, _retailNames);
+    if (ean.subtypes case final set?) {
+      nested.subtypes = _names(set, _retailNames);
+    }
     result.eanUpc = nested;
   }
   if (itf != null) {
@@ -109,10 +147,18 @@ _Selection? _selection(SymbologySelection? value) {
     if (itf.subtypes case final set?) nested.subtypes = _names(set, _itfNames);
     result.itf = nested;
   }
-  if (subtypes(value.qrSubtypes, _qrNames) case final nested?) result.qr = nested;
-  if (subtypes(value.pdf417Subtypes, _pdfNames) case final nested?) result.pdf417 = nested;
-  final dataBar = _DataBar(readLinkedComponent: value.dataBarReadLinkedComponent);
-  if (value.dataBarSubtypes case final set?) dataBar.subtypes = _names(set, _dataBarNames);
+  if (subtypes(value.qrSubtypes, _qrNames) case final nested?) {
+    result.qr = nested;
+  }
+  if (subtypes(value.pdf417Subtypes, _pdfNames) case final nested?) {
+    result.pdf417 = nested;
+  }
+  final dataBar = _DataBar(
+    readLinkedComponent: value.dataBarReadLinkedComponent,
+  );
+  if (value.dataBarSubtypes case final set?) {
+    dataBar.subtypes = _names(set, _dataBarNames);
+  }
   result.dataBar = dataBar;
   return result;
 }
@@ -129,14 +175,27 @@ Future<(_Entry, _WorkerClient)> _load() async {
   return (_Entry(entry), _WorkerClient(client));
 }
 
-Future<ScannerBackend> openBackend({required int maxParticipants, required bool threadedWeb}) async {
+Future<ScannerBackend> openBackend({
+  required int maxParticipants,
+  required bool threadedWeb,
+}) async {
   final (entry, client) = await (_modules ??= _load());
   if (entry.optionsContractVersion != 6 || entry.workerProtocolVersion != 12) {
-    throw const BarryException(BarryErrorCode.initializationFailed, 'Incompatible Barry browser options or worker version');
+    throw const BarryException(
+      BarryErrorCode.initializationFailed,
+      'Incompatible Barry browser options or worker version',
+    );
   }
-  final owner = await _awaitJs(entry.createWorkerScanner(_ExecutionOptions(
-    execution: threadedWeb ? 'threads' : 'serial', maxParticipants: maxParticipants,
-  )), entry, BarryErrorCode.initializationFailed);
+  final owner = await _awaitJs(
+    entry.createWorkerScanner(
+      _ExecutionOptions(
+        execution: threadedWeb ? 'threads' : 'serial',
+        maxParticipants: maxParticipants,
+      ),
+    ),
+    entry,
+    BarryErrorCode.initializationFailed,
+  );
   return _WebBackend(owner, entry, client);
 }
 
@@ -144,20 +203,28 @@ extension type _Promise(JSObject _) implements JSObject {
   external void then(JSFunction success, JSFunction failure);
 }
 
-Future<T> _awaitJs<T extends JSAny?>(JSPromise<T> promise, _Entry entry, BarryErrorCode otherwise) {
+Future<T> _awaitJs<T extends JSAny?>(
+  JSPromise<T> promise,
+  _Entry entry,
+  BarryErrorCode otherwise,
+) {
   final done = Completer<T>();
   _Promise(promise).then(
-    ((JSAny? value) { done.complete(value as T); }).toJS,
+    ((JSAny? value) {
+      done.complete(value as T);
+    }).toJS,
     ((JSAny? error) {
       final code = entry.classifyBarryError(error);
-      done.completeError(BarryException(switch (code) {
-        'INVALID_ARGUMENT' => BarryErrorCode.invalidArgument,
-        'QUEUE_FULL' => BarryErrorCode.queueFull,
-        'CLOSED' => BarryErrorCode.closed,
-        'INITIALIZATION_FAILED' => BarryErrorCode.initializationFailed,
-        'OWNER_FAILED' => BarryErrorCode.ownerFailed,
-        _ => otherwise,
-      }, '${error as Object?}'));
+      done.completeError(
+        BarryException(switch (code) {
+          'INVALID_ARGUMENT' => BarryErrorCode.invalidArgument,
+          'QUEUE_FULL' => BarryErrorCode.queueFull,
+          'CLOSED' => BarryErrorCode.closed,
+          'INITIALIZATION_FAILED' => BarryErrorCode.initializationFailed,
+          'OWNER_FAILED' => BarryErrorCode.ownerFailed,
+          _ => otherwise,
+        }, '${error as Object?}'),
+      );
     }).toJS,
   );
   return done.future;
@@ -173,20 +240,55 @@ final class _WebBackend implements ScannerBackend {
   double now() => _client.flutterInvocationNow();
 
   @override
-  Future<ScanResult> submit(Operation operation, GrayFrame frame, ScanControls controls,
-      List<RegionInput>? regions, double entry) async {
+  Future<ScanResult> submit(
+    Operation operation,
+    GrayFrame frame,
+    ScanControls controls,
+    List<RegionInput>? regions,
+    double entry,
+  ) async {
     final opts = _Options(budgetMs: controls.budgetMs);
     if (controls is ScanOptions) opts.maxRegions = controls.maxRegions;
-    if (_selection(controls.symbologies) case final selection?) opts.symbologies = selection;
+    if (_selection(controls.symbologies) case final selection?) {
+      opts.symbologies = selection;
+    }
     // JS worker admission snapshots synchronously. For Dart2Wasm convert
     // only the view, not the surrounding backing buffer or final-row padding.
-    final bytes = Uint8List.sublistView(frame.bytes, 0, frame.requiredBytes).toJS;
-    final args = regions == null ? opts : [
-      for (final region in regions) _Quad(corners: [for (final value in region.corners) value.toJS].toJS),
-    ].toJS;
+    final bytes = Uint8List.sublistView(
+      frame.bytes,
+      0,
+      frame.requiredBytes,
+    ).toJS;
+    final args = regions == null
+        ? opts
+        : [
+            for (final region in regions)
+              _Quad(
+                corners: [for (final value in region.corners) value.toJS].toJS,
+              ),
+          ].toJS;
     final request = regions == null
-        ? _client.submitFlutterRequest(_owner, entry, operation.name, bytes, frame.width, frame.height, frame.stride, args)
-        : _client.submitFlutterRequest(_owner, entry, operation.name, bytes, frame.width, frame.height, frame.stride, args, opts);
+        ? _client.submitFlutterRequest(
+            _owner,
+            entry,
+            operation.name,
+            bytes,
+            frame.width,
+            frame.height,
+            frame.stride,
+            args,
+          )
+        : _client.submitFlutterRequest(
+            _owner,
+            entry,
+            operation.name,
+            bytes,
+            frame.width,
+            frame.height,
+            frame.stride,
+            args,
+            opts,
+          );
     final result = await _awaitJs(request, _entry, BarryErrorCode.ownerFailed);
     double elapsed() => now() - entry;
     return operation == Operation.findRegionsGray

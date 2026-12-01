@@ -57,7 +57,11 @@ final class _NativeBackend implements ScannerBackend {
     try {
       _notify = NativeCallable<_OwnerNotify>.listener(_onEvent);
       try {
-        _owner = barry_owner_open_abi15(core, maxParticipants, _notify.nativeFunction);
+        _owner = barry_owner_open_abi15(
+          core,
+          maxParticipants,
+          _notify.nativeFunction,
+        );
         if (_owner == nullptr) {
           throw const BarryException(
             BarryErrorCode.initializationFailed,
@@ -86,10 +90,15 @@ final class _NativeBackend implements ScannerBackend {
     double entry,
   ) {
     if (_closing) {
-      throw const BarryException(BarryErrorCode.closed, 'Scanner is closing or closed');
+      throw const BarryException(
+        BarryErrorCode.closed,
+        'Scanner is closing or closed',
+      );
     }
     final regionCount = regions?.length ?? 0;
-    if (regionCount > 128) invalidArgument('At most 128 supplied regions are supported');
+    if (regionCount > 128) {
+      invalidArgument('At most 128 supplied regions are supported');
+    }
     final pixelBytes = frame.requiredBytes;
     final admission = barry_owner_acquire(_owner, pixelBytes);
     if (admission.status != BARRY_OK) throw _statusError(admission.status);
@@ -114,7 +123,9 @@ final class _NativeBackend implements ScannerBackend {
         final nativeRegions = request.regions;
         for (var i = 0; i < regionCount; ++i) {
           final corners = regions[i].corners;
-          if (corners.length != 8) invalidArgument('A region requires four finite perimeter pairs');
+          if (corners.length != 8) {
+            invalidArgument('A region requires four finite perimeter pairs');
+          }
           final nativeCorners = nativeRegions[i].corners;
           for (var j = 0; j < 8; ++j) {
             nativeCorners[j] = corners[j];
@@ -123,7 +134,9 @@ final class _NativeBackend implements ScannerBackend {
       }
       // setRange reads from the borrowed view, including its offset, and copies
       // exactly the pitched window without creating an intermediate snapshot.
-      request.pixels.asTypedList(pixelBytes).setRange(0, pixelBytes, frame.bytes);
+      request.pixels
+          .asTypedList(pixelBytes)
+          .setRange(0, pixelBytes, frame.bytes);
       final completion = Completer<ScanResult>();
       _pending[pointer.address] = completion;
       final status = barry_owner_submit(_owner, pointer);
@@ -143,8 +156,12 @@ final class _NativeBackend implements ScannerBackend {
       BarryErrorCode.queueFull,
       'Scanner allows one running and one pending request',
     ),
-    BARRY_OWNER_CLOSED => const BarryException(BarryErrorCode.closed, 'Scanner is closing or closed'),
-    BARRY_INVALID_ARGUMENT || BARRY_UNSUPPORTED_SYMBOLOGY => const BarryException(
+    BARRY_OWNER_CLOSED => const BarryException(
+      BarryErrorCode.closed,
+      'Scanner is closing or closed',
+    ),
+    BARRY_INVALID_ARGUMENT ||
+    BARRY_UNSUPPORTED_SYMBOLOGY => const BarryException(
       BarryErrorCode.invalidArgument,
       'Barry rejected the supplied native request',
     ),
@@ -154,7 +171,10 @@ final class _NativeBackend implements ScannerBackend {
   BarryException _fail(String message) {
     final existing = _failure;
     if (existing != null) return existing;
-    final error = _failure = BarryException(BarryErrorCode.ownerFailed, message);
+    final error = _failure = BarryException(
+      BarryErrorCode.ownerFailed,
+      message,
+    );
     _closing = true;
     barry_owner_stop(_owner, 1);
     return error;
@@ -165,7 +185,8 @@ final class _NativeBackend implements ScannerBackend {
       _completeRequest(request, status);
     } else if (status == BARRY_OWNER_READY) {
       _ready.complete();
-    } else if (status == BARRY_OWNER_STOPPED || status == BARRY_OWNER_START_FAILED) {
+    } else if (status == BARRY_OWNER_STOPPED ||
+        status == BARRY_OWNER_START_FAILED) {
       _finishOwner();
     } else {
       _fail('Unexpected native Barry lifecycle status $status');
@@ -205,9 +226,13 @@ final class _NativeBackend implements ScannerBackend {
       _ => throw FormatException('Unknown stop reason ${request.stop_reason}'),
     };
     final kind = request.kind;
-    final capacity = kind == BARRY_OWNER_DECODE ? request.region_count : request.max_regions;
+    final capacity = kind == BARRY_OWNER_DECODE
+        ? request.region_count
+        : request.max_regions;
     final count = request.count;
-    if (count < 0 || count > capacity || request.complete != (stop == LocalizationStop.complete ? 1 : 0)) {
+    if (count < 0 ||
+        count > capacity ||
+        request.complete != (stop == LocalizationStop.complete ? 1 : 0)) {
       throw const FormatException('Inconsistent native Barry result header');
     }
     final execution = readExecution(request.execution);
@@ -246,10 +271,12 @@ final class _NativeBackend implements ScannerBackend {
       _notify.close();
     }
     if (!_ready.isCompleted) {
-      _ready.completeError(const BarryException(
-        BarryErrorCode.initializationFailed,
-        'Could not construct the native Barry scanner for the requested participant limit',
-      ));
+      _ready.completeError(
+        const BarryException(
+          BarryErrorCode.initializationFailed,
+          'Could not construct the native Barry scanner for the requested participant limit',
+        ),
+      );
     }
     if (_pending.isNotEmpty) {
       final error = _failure ??= const BarryException(
@@ -264,7 +291,10 @@ final class _NativeBackend implements ScannerBackend {
     if (joined) {
       _finished.complete();
     } else {
-      const error = BarryException(BarryErrorCode.ownerFailed, 'Could not join the native Barry owner thread');
+      const error = BarryException(
+        BarryErrorCode.ownerFailed,
+        'Could not join the native Barry owner thread',
+      );
       _finished.completeError(error);
     }
   }
@@ -288,7 +318,10 @@ int _subtypeMask(Set<Enum>? subtypes, int defaultMask) {
   return mask;
 }
 
-void _writeSelection(BarrySymbologySelection out, SymbologySelection? selection) {
+void _writeSelection(
+  BarrySymbologySelection out,
+  SymbologySelection? selection,
+) {
   var enabled = _supportedFamilies;
   if (selection != null) {
     enabled = 0;
@@ -307,5 +340,6 @@ void _writeSelection(BarrySymbologySelection out, SymbologySelection? selection)
   out.qr_subtypes = _subtypeMask(selection?.qrSubtypes, 0x7);
   out.pdf417_subtypes = _subtypeMask(selection?.pdf417Subtypes, 0x3);
   out.databar_subtypes = _subtypeMask(selection?.dataBarSubtypes, 0x7f);
-  out.databar_read_linked_component = (selection?.dataBarReadLinkedComponent ?? true) ? 1 : 0;
+  out.databar_read_linked_component =
+      (selection?.dataBarReadLinkedComponent ?? true) ? 1 : 0;
 }
