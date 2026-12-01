@@ -13,7 +13,7 @@ name = "barry-scanner"
 version = "1.0.1"
 requires-python = ">=3.12"
 description = "Python records and ctypes bridge for the Rust Barry scanner"
-readme = "README.md"
+readme = "src/python/README.md"
 license = "MIT"
 license-files = [
   "LICENSE", "THIRD-PARTY-NOTICES.md", "LICENSE-ASSETS.json",

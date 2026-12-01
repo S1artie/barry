@@ -1147,6 +1147,12 @@
       "provenance": "Approved immutable Barry generated Java grayscale control/provenance resource; original independent writer/source identities retained in native/java/src/test/resources/fixtures/provenance.json. Historical build/testdata references are provenance, not a public runtime dependency.",
       "sha256": "94668feee369f994126fabb5f2ffb34a8a68a1a594836b72993a1f2cb631ddc9"
     },
+    "src/python/README.md": {
+      "license": "MIT",
+      "kind": "documentation",
+      "notice": ["LICENSE"],
+      "provenance": "Barry-authored Python package description and application quickstart for PyPI."
+    },
     "src/python/src/barry/LICENSE-Code128": {
       "license": "Apache-2.0",
       "kind": "upstream-license",

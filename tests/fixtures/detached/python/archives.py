@@ -26,6 +26,15 @@ def main(wheel, sdist):
     with tarfile.open(sdist, 'r:gz') as source:
         member, = (m for m in source if m.name.split('/')[1:] == ['src', 'python', 'src', 'barry', 'py.typed'])
         assert member.isfile() and member.name.split('/')[0].endswith('-' + metadata['Version'])
+        root = member.name.split('/')[0]
+        with source.extractfile(f'{root}/src/python/README.md') as readme:
+            description = readme.read().rstrip(b'\r\n')
+        with source.extractfile(f'{root}/PKG-INFO') as package_info:
+            source_metadata = BytesParser().parse(package_info)
+        assert description
+        for info in (metadata, source_metadata):
+            assert info['Description-Content-Type'].split(';', 1)[0] == 'text/markdown'
+            assert info.get_payload(decode=True).rstrip(b'\r\n') == description
     for path in (wheel, sdist):
         print(path.resolve(), hashlib.sha256(path.read_bytes()).hexdigest(), 'py.typed')
 

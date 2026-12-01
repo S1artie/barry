@@ -398,6 +398,9 @@ A missing runtime is an unexecuted gate, not a pass.
     --python-version 3.12 consumer_types.py)
   ```
 
+  The archive check verifies that the wheel and source archive both use the
+  Python package README as their Markdown description.
+
   The wheelhouse must contain compatible Pillow, `mypy==1.19.1` and its
   transitive dependencies. No editable mapping, Qt, ML or codec is needed
   for the headless test. Exercise a **shown** Qt workflow separately from

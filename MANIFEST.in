@@ -7,6 +7,7 @@ include Cargo.toml Cargo.lock pyproject.toml MANIFEST.in .gitignore .gitattribut
 include Dockerfile .dockerignore
 include assets/barry-logo-full.svg assets/barry-logo-small.svg assets/web-app.svg
 recursive-include docs *.md
+include src/python/README.md
 recursive-include src/python/src/barry *.py py.typed LICENSE-* NOTICE-*
 recursive-include src/rust *.rs Cargo.toml LICENSE-* NOTICE-* *.md
 recursive-include src/wasm *.rs *.mjs *.js *.ts *.json Cargo.toml
