@@ -31,6 +31,15 @@ used according to terms described in the Creative Commons 3.0 Attribution Licens
 https://commons.wikimedia.org/wiki/File:Android_robot.svg
 https://creativecommons.org/licenses/by/3.0/
 
+app-store.svg — App Store badge adapted from Apple App Store marketing artwork
+https://developer.apple.com/app-store/marketing/guidelines/
+
+google-play.svg — Google Play badge adapted from Google Play marketing artwork
+https://play.google.com/intl/en_us/badges/
+
+These store badges are the same marketing artwork used in the Barry README.
+They are not covered by Barry's MIT license.
+
 rust.svg — Rust logo, Rust Foundation, CC BY 4.0; added a viewBox
 https://commons.wikimedia.org/wiki/File:Rust_programming_language_black_logo.svg
 https://creativecommons.org/licenses/by/4.0/

@@ -9,6 +9,15 @@
   <title>Barry — Open-source barcode scanning</title>
   <link rel="stylesheet" href="./site.css">
   <style>
+    .wordmark img {
+      flex: none;
+      width: 3.4375rem;
+      height: auto;
+      padding: 0;
+      border-radius: 0;
+      background: none;
+    }
+
     .hero {
       display: grid;
       grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
@@ -145,7 +154,7 @@
       text-align: center;
     }
 
-    .platform-card img {
+    .platform-card > img {
       width: 3.25rem;
       height: 2.75rem;
       margin-bottom: .45rem;
@@ -158,11 +167,14 @@
     }
 
     .platform-card a {
-      padding: .25rem .45rem;
-      color: var(--rust);
-      font-size: .85rem;
-      font-weight: 650;
-      text-underline-offset: .15em;
+      max-width: 100%;
+      margin-top: .25rem;
+    }
+
+    .platform-card a img {
+      display: block;
+      max-width: 100%;
+      height: auto;
     }
 
     .interfaces {
@@ -219,8 +231,8 @@
 <body>
   <header class="site-header shell">
     <span class="wordmark">
-      <img src="./barry-mark.svg" width="36" height="36" alt="">
-      Barry
+      <img src="./barry-logo-small.svg" width="55" height="46" alt="">
+      Barry Barcode Scanner
     </span>
     <a class="source-link" href="https://github.com/S1artie/barry">
       View on GitHub
@@ -276,14 +288,18 @@
           <strong>Linux</strong>
         </li>
         <li class="platform-card">
-          <img src="./platform-icons/ios.svg" width="52" height="44" alt="">
+          <img src="./platform-icons/macos.svg" width="52" height="44" alt="">
           <strong>iOS</strong>
-          <a href="https://apps.apple.com/us/app/barry-barcode-scanner/id6838954553" aria-label="Sample App for iOS">Sample App</a>
+          <a href="https://apps.apple.com/us/app/barry-barcode-scanner/id6838954553">
+            <img src="./platform-icons/app-store.svg" width="135" height="40" alt="Download on the App Store">
+          </a>
         </li>
         <li class="platform-card">
           <img src="./platform-icons/android.svg" width="52" height="44" alt="">
           <strong>Android</strong>
-          <a href="https://play.google.com/store/apps/details?id=de.firehead.barry.scanner" aria-label="Sample App for Android">Sample App</a>
+          <a href="https://play.google.com/store/apps/details?id=de.firehead.barry.scanner">
+            <img src="./platform-icons/google-play.svg" width="135" height="40" alt="Get it on Google Play">
+          </a>
         </li>
       </ul>
       <div class="interfaces">
@@ -295,7 +311,7 @@
           <li><a href="https://central.sonatype.com/artifact/de.firehead.barry/barry-all"><img src="./platform-icons/java.svg" width="20" height="20" alt="">Java</a></li>
           <li><a href="https://pub.dev/packages/barry"><img src="./platform-icons/flutter.svg" width="20" height="20" alt="">Flutter</a></li>
           <li><a href="https://central.sonatype.com/artifact/de.firehead.barry/barry-android"><img src="./platform-icons/android.svg" width="20" height="20" alt="">Android</a></li>
-          <li><span><img src="./platform-icons/ios.svg" width="20" height="20" alt="">iOS</span></li>
+          <li><span><img src="./platform-icons/macos.svg" width="20" height="20" alt="">iOS</span></li>
         </ul>
       </div>
     </section>
