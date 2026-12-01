@@ -181,7 +181,7 @@
       gap: .45rem;
     }
 
-    .interface-list li {
+    .interface-list a, .interface-list span {
       display: flex;
       align-items: center;
       gap: .4rem;
@@ -190,6 +190,14 @@
       border-radius: .45rem;
       font-size: .875rem;
     }
+
+    .interface-list a {
+      color: var(--rust);
+      text-decoration: none;
+      text-underline-offset: .15em;
+    }
+
+    .interface-list a:hover { text-decoration: underline; }
 
     .interface-list img { width: 1.25rem; height: 1.25rem; object-fit: contain; }
 
@@ -270,24 +278,24 @@
         <li class="platform-card">
           <img src="./platform-icons/ios.svg" width="52" height="44" alt="">
           <strong>iOS</strong>
-          <span class="platform-note">App coming soon</span>
-          <a href="./ios-support.html">iOS support</a>
+          <a href="https://apps.apple.com/us/app/barry-barcode-scanner/id6838954553" aria-label="Sample App for iOS">Sample App</a>
         </li>
         <li class="platform-card">
           <img src="./platform-icons/android.svg" width="52" height="44" alt="">
           <strong>Android</strong>
-          <span class="platform-note">App coming soon</span>
-          <a href="./android-support.html">Android support</a>
+          <a href="https://play.google.com/store/apps/details?id=de.firehead.barry.scanner" aria-label="Sample App for Android">Sample App</a>
         </li>
       </ul>
       <div class="interfaces">
         <h3 id="interfaces-title">Developer interfaces</h3>
         <ul class="interface-list" role="list" aria-labelledby="interfaces-title">
-          <li><img src="./platform-icons/rust.svg" width="20" height="20" alt="">Rust</li>
-          <li><img src="./platform-icons/c.svg" width="20" height="20" alt="">C</li>
-          <li><img src="./platform-icons/python.svg" width="20" height="20" alt="">Python</li>
-          <li><img src="./platform-icons/java.svg" width="20" height="20" alt="">Java</li>
-          <li><img src="./platform-icons/flutter.svg" width="20" height="20" alt="">Flutter</li>
+          <li><a href="https://crates.io/crates/barry"><img src="./platform-icons/rust.svg" width="20" height="20" alt="">Rust</a></li>
+          <li><span><img src="./platform-icons/c.svg" width="20" height="20" alt="">C</span></li>
+          <li><a href="https://pypi.org/project/barry-scanner/"><img src="./platform-icons/python.svg" width="20" height="20" alt="">Python</a></li>
+          <li><a href="https://central.sonatype.com/artifact/de.firehead.barry/barry-all"><img src="./platform-icons/java.svg" width="20" height="20" alt="">Java</a></li>
+          <li><a href="https://pub.dev/packages/barry"><img src="./platform-icons/flutter.svg" width="20" height="20" alt="">Flutter</a></li>
+          <li><a href="https://central.sonatype.com/artifact/de.firehead.barry/barry-android"><img src="./platform-icons/android.svg" width="20" height="20" alt="">Android</a></li>
+          <li><span><img src="./platform-icons/ios.svg" width="20" height="20" alt="">iOS</span></li>
         </ul>
       </div>
     </section>
