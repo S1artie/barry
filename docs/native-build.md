@@ -336,8 +336,9 @@ not the full loadable source-acquisition pack and does not claim source archives
 were shipped or acquired merely from retrieval instructions.
 
 The `Docker full build` workflow uses one native x86_64 `ubuntu-26.04` runner
-for PRs, pushes to main and manual dispatch. It runs `tools/build.py --docker`
-(including its transactional installer) and then the Rust library tests.
+for PRs, pushes to any branch except `gh-pages`, and manual dispatch. It runs
+`tools/build.py --docker` (including its transactional installer) and then the
+Rust library tests.
 After both pass, it uploads only the consumer archive to the run's artifacts.
 The existing manual authorized-input direct-host and Linux-to-Apple consumers
 remain unchanged. Distro ownership

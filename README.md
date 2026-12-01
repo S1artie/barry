@@ -268,9 +268,10 @@ Keep producer downloads separate because their host products differ. See
 and [container functional tests](docs/testing.md#docker-functional-builds).
 
 `Docker full build` CI runs `tools/build.py --docker` and the Rust library
-tests on a native x86_64 Ubuntu 26.04 runner for PRs, pushes to main and manual
-dispatch. After both pass, download `barry-distribution-<version>.tar.zst`
-from the workflow run's **Artifacts** section. No other optional suites run.
+tests on a native x86_64 Ubuntu 26.04 runner for PRs, pushes to any branch
+except `gh-pages`, and manual dispatch. After both pass, download
+`barry-distribution-<version>.tar.zst` from the workflow run's **Artifacts**
+section. No other optional suites run.
 The authorized-input direct-host/Apple-consumption workflow stays separate.
 Configuration is not runtime acceptance or release qualification; existing
 [legal holds](docs/native-build.md#licensing-and-authorization-boundaries) remain.

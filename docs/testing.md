@@ -195,9 +195,9 @@ and Unix IPC remain available. The source state is checked again after tests.
 The `Docker full build` workflow on native x86_64 `ubuntu-26.04` runs
 `tools/build.py --docker` without `--suite`, then runs only the Rust library
 tests on the host (`cargo test --locked -p barry --lib -- --test-threads=1`).
-PRs, pushes to main and manual dispatch use the same commands and upload the
-consumer archive on success. Manual direct-host and Apple-consumption checks
-and their authorized inputs are separate.
+PRs, pushes to any branch except `gh-pages`, and manual dispatch use the same
+commands and upload the consumer archive on success. Manual direct-host and
+Apple-consumption checks and their authorized inputs are separate.
 
 The checkout build commands stream the runner's output to stdout, followed by
 the suite verdict and report location. The installer preserves each attempt
