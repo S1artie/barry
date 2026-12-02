@@ -29,6 +29,9 @@ a digit string when present. Counted `text` contains the primary immediately
 followed by the supplement, preserving leading zeroes.
 For ITF, `itf_info` names the exact physical subtype and `text` preserves all
 digits, including leading zeroes.
+Han Xin Code (`HAN_XIN`) exposes exact bytes, strict text availability, physical
+version/level/mask, correction count, GS1 framing and ordered ECI evidence in
+`han_xin_info`. Byte-only results have a hex presentation; results are inert.
 Metadata integer sentinels are preserved: `-1` means absent for ECI, append index/ID,
 application indicator, QR level/mask, PDF correction level and Macro segment index;
 QR version/append count and DM macro/append count `0` mean absent. QR reports the
@@ -37,7 +40,7 @@ Micro sizes are M1–M4; M1 has detection only. PDF variant is 1=full, 2=Compact
 3=Micro; full and Compact share the Standard subtype. The C header documents all fields.
 
 There is one ordinary Unlimited/default32/automatic-participant full scan per
-button press. The scrollable format controls default to all twelve families and all
+button press. The scrollable format controls default to all thirteen families and all
 subtypes. Turning a family off disables its nested controls without losing their
 choices. Standard PDF417 admits both Full and Compact; MicroPDF417 is a subtype,
 not a separate family. DataBar reports observed layout, which can remain ambiguous
@@ -58,7 +61,7 @@ is required. Security-scoped file access is confined to frame-zero decoding.
 
 - macOS with full Xcode selected (`xcode-select` or `DEVELOPER_DIR`), the matching iOS
   SDK and an already installed simulator/device runtime; Python 3.12+.
-- An explicitly built current ABI15/options6 native iOS release with its original
+- An explicitly built current ABI16/options6 native iOS release with its original
   `native-manifest.json`, `ios/build.json`, slices, notices and
   `ios/Barry.xcframework/link-settings.json`. The smallest product target is `ios`,
   not `all`; see [native provisioning/build instructions](../../docs/native-build.md).

@@ -21,21 +21,21 @@ const base = () => ({result: {complete: true, stopReason: 0, elapsedMs: 499.5,
   localizationMs: 10, barcodes: [], execution: {availableCpus: 4, participantLimit: 2,
     poolHelpers: 1, participantsUsed: 2, peakParticipants: 2}}, outerElapsedMs: 500,
   transport: {queueMs: 0, requestMs: 1, responseMs: 2, totalMs: 3}, pixelSha256: 'a'.repeat(64),
-  requestOptions: {protocol_version: 10, options_contract: 6, enabled_mask: 0x7ee70, budget_ms: 0, max_regions: 32,
+  requestOptions: {protocol_version: 11, options_contract: 6, enabled_mask: 0xfee70, budget_ms: 0, max_regions: 32,
     ean_upc_subtypes: 15, supplement_policy: 1, itf_subtypes: 7, itf_min_length: 0, itf_max_length: -1,
     qr_subtypes: 7, pdf417_subtypes: 3, databar_subtypes: 127, databar_read_linked_component: 1}});
 const linear = () => ({...structuredClone(geometry), text: '\u00000012\n é  ', symbology: 'CODE_128',
   votes: 2, scanlines: 3, fitError: 0.01, qrInfo: null, dataMatrixInfo: null, pdf417Info: null, aztecInfo: null,
-  maxicodeInfo: null, dataBarInfo: null, dotcodeInfo: null, eanUpcInfo: null, itfInfo: null});
+  maxicodeInfo: null, dataBarInfo: null, dotcodeInfo: null, eanUpcInfo: null, itfInfo: null, hanXinInfo: null});
 const dm = () => ({...structuredClone(geometry), text: '', symbology: 'DATA_MATRIX', votes: 1,
   scanlines: 0, fitError: 0, qrInfo: null, pdf417Info: null, aztecInfo: null, maxicodeInfo: null, dataBarInfo: null,
-  dotcodeInfo: null, eanUpcInfo: null, itfInfo: null, dataMatrixInfo: {payloadBytes: [0, 255, 0, 13, 10],
+  dotcodeInfo: null, eanUpcInfo: null, itfInfo: null, hanXinInfo: null, dataMatrixInfo: {payloadBytes: [0, 255, 0, 13, 10],
     hasText: false, rows: 10, columns: 10, eci: -1, gs1: false, correctedCodewords: 0,
     macroKind: 0, sequenceIndex: -1, sequenceCount: 0, sequenceFileId: -1,
     readerProgramming: false, fnc1Position: 0, applicationIndicator: -1}});
 const qr = () => ({...structuredClone(geometry), text: '\u0000 QR\r\n é  ', symbology: 'QR_CODE',
   votes: 1, scanlines: 0, fitError: 0, dataMatrixInfo: null, pdf417Info: null, aztecInfo: null, maxicodeInfo: null,
-  dataBarInfo: null, dotcodeInfo: null, eanUpcInfo: null, itfInfo: null, qrInfo: {subtype: 'MODEL_2', version: 2,
+  dataBarInfo: null, dotcodeInfo: null, eanUpcInfo: null, itfInfo: null, hanXinInfo: null, qrInfo: {subtype: 'MODEL_2', version: 2,
     errorCorrection: 'M', mask: 7, correctedCodewords: 1, fnc1: 0, applicationIndicator: -1,
     sequenceIndex: -1, sequenceCount: 0, sequenceParity: -1}});
 const pdf = (variant = 'micro') => ({...linear(), symbology: 'PDF417', text: '', votes: 1, scanlines: 0, pdf417Info: {
@@ -45,7 +45,7 @@ const pdf = (variant = 'micro') => ({...linear(), symbology: 'PDF417', text: '',
 }});
 const aztec = () => ({...structuredClone(geometry), text: '', symbology: 'AZTEC', votes: 1,
   scanlines: 0, fitError: 0, qrInfo: null, dataMatrixInfo: null, pdf417Info: null, maxicodeInfo: null,
-  dataBarInfo: null, dotcodeInfo: null, eanUpcInfo: null, itfInfo: null,
+  dataBarInfo: null, dotcodeInfo: null, eanUpcInfo: null, itfInfo: null, hanXinInfo: null,
   aztecInfo: {payloadBytes: [0, 255, 65, 0], hasText: false, compact: true, layers: 4,
     dataCodewords: 31, correctedCodewords: 1, modeCorrectedCodewords: 2,
     eciControls: [{offset: 2, assignment: 999999}, {offset: 2, assignment: 3}, {offset: 4, assignment: 26}],
@@ -53,7 +53,7 @@ const aztec = () => ({...structuredClone(geometry), text: '', symbology: 'AZTEC'
     sequenceIdBytes: [0, 128, 255]}});
 const maxi = () => ({...structuredClone(geometry), text: '', symbology: 'MAXICODE', votes: 1,
   scanlines: 0, fitError: 0, qrInfo: null, dataMatrixInfo: null, pdf417Info: null, aztecInfo: null,
-  dataBarInfo: null, dotcodeInfo: null, eanUpcInfo: null, itfInfo: null,
+  dataBarInfo: null, dotcodeInfo: null, eanUpcInfo: null, itfInfo: null, hanXinInfo: null,
   maxicodeInfo: {payloadBytes: [65, 29, 0, 255], hasText: false, mode: 5,
     postalCode: null, countryCode: null, serviceClass: null,
     primaryCorrectedCodewords: 2, secondaryCorrectedCodewords: 56,
@@ -66,6 +66,10 @@ const dotcode = () => ({...linear(), symbology: 'DOTCODE', text: '', votes: 1, s
   dotcodeInfo: {payloadBytes: [0, 255, 65, 0], hasText: false, rows: 20, columns: 17, mask: 3,
     correctedCodewords: 2, gs1: false, readerProgramming: false, macroFormat: null,
     eciControls: [{offset: 0, assignment: 899}, {offset: 4, assignment: 26}], sequenceIndex: 17, sequenceCount: 35}});
+const hanxin = () => ({...linear(), symbology: 'HAN_XIN', text: '', votes: 1, scanlines: 0,
+  hanXinInfo: {payloadBytes: [0, 255, 29], hasText: false, version: 3, level: 3, mask: 2,
+    correctedCodewords: 0, gs1: false,
+    eciControls: [{offset: 0, assignment: 999999}, {offset: 0, assignment: 899}, {offset: 3, assignment: 26}]}});
 
 test('stable Node20 and newer releases are admitted without changing the recorded custody identity', () => {
   for (const version of ['v20.0.0', 'v22.11.0', 'v26.12.0', 'v30.1.2']) {
@@ -316,7 +320,7 @@ async function fixture(action) {
   } finally { await fs.rm(directory, {recursive: true, force: true}); }
 }
 
-test('source and delivered guide examples submit the same Micro-only profile through the selector and raw10 parser', async () => {
+test('source and delivered guide examples submit the same Micro-only profile through the selector and raw11 parser', async () => {
   const metadata = JSON.parse(await fs.readFile(new URL('../src/wasm/package.json', import.meta.url), 'utf8'));
   const guides = [await fs.readFile(new URL('../docs/browser-library.md', import.meta.url), 'utf8'),
     productGuide(metadata, metadata.files).toString('utf8')];
@@ -333,7 +337,7 @@ test('source and delivered guide examples submit the same Micro-only profile thr
       assert.deepEqual(Buffer.from(request.pixels, 'base64'), pixels);
       assert.deepEqual([request.width, request.height, request.stride, request.budgetMs, request.maxRegions], [2, 2, 4, 500, 32]);
       assert.deepEqual(scanOptions({symbologies: request.symbologies}, false), selection);
-      assert.equal(request.requestOptions.protocol_version, 10);
+      assert.equal(request.requestOptions.protocol_version, 11);
       assert.equal(request.requestOptions.options_contract, metadata.barry.optionsContractVersion);
       fields[14] = '1'; // supplied field 15 is the proposal count, not a search cap
       const supplied = await parseRequest([...fields, raw, quads].join('\t'), 'decode_regions');
@@ -351,7 +355,7 @@ test('scan/localize transmit only raw minimal final-row bytes and options, not p
       assert.equal(JSON.stringify(request).includes(raw), false);
       assert.equal(request.regions, undefined);
       assert.deepEqual(request.requestOptions, {
-        protocol_version: 10, options_contract: 6, budget_ms: 500, enabled_mask: 131072,
+        protocol_version: 11, options_contract: 6, budget_ms: 500, enabled_mask: 131072,
         ean_upc_subtypes: 7, supplement_policy: 1, itf_subtypes: 2, itf_min_length: 5,
         itf_max_length: -1, qr_subtypes: 6, pdf417_subtypes: 2, databar_subtypes: 25, max_regions: 32,
         databar_read_linked_component: 0,
@@ -360,17 +364,19 @@ test('scan/localize transmit only raw minimal final-row bytes and options, not p
   });
 });
 
-test('protocol10 preserves sparse family IDs and ten independent selection words', async () => {
+test('protocol11 preserves sparse family IDs and ten independent selection words', async () => {
   await fixture(async ({raw}) => {
     const parse = (mask, subtypes = 15, policy = 0, itf = 7, lower = 0, upper = -1, q = 7, p = 3, d = 127, linked = 1) =>
       parseRequest([2, 2, 4, 0, mask, subtypes, policy, itf, lower, upper, q, p, d, linked, 32, raw].join('\t'), 'scan');
     const expected = new Map([[2048, ['PDF417']], [8192, ['AZTEC']],
       [16384, ['MAXICODE']], [32768, ['GS1_DATABAR']], [65536, ['DOTCODE']], [131072, ['EAN_UPC']],
-      [196608, ['DOTCODE', 'EAN_UPC']], [262144, ['ITF']]]);
+      [196608, ['DOTCODE', 'EAN_UPC']], [262144, ['ITF']], [524288, ['HAN_XIN']]]);
     for (const [mask, names] of expected) assert.deepEqual((await parse(mask)).symbologies.enabled, names);
     assert.deepEqual((await parse(0x7ee70)).symbologies.enabled, ['CODE_128', 'CODE_39', 'CODE_93',
       'QR_CODE', 'DATA_MATRIX', 'PDF417', 'AZTEC', 'MAXICODE', 'GS1_DATABAR',
       'DOTCODE', 'EAN_UPC', 'ITF']);
+    assert.deepEqual((await parse(0xfee70)).symbologies.enabled,
+      [...(await parse(0x7ee70)).symbologies.enabled, 'HAN_XIN']);
     const dormant = await parse(196608, 10, 3, 3, 5, 9, 6, 2, 18, 0);
     assert.equal(dormant.requestOptions.databar_read_linked_component, 0);
     assert.equal(scanOptions({symbologies: dormant.symbologies}).dataBarReadLinkedComponent, 0);
@@ -385,7 +391,7 @@ test('protocol10 preserves sparse family IDs and ten independent selection words
       qr: {subtypes: []}, pdf417: {subtypes: []}, dataBar: {subtypes: [], readLinkedComponent: true}});
     assert.deepEqual((await parse(262144, 15, 0, 4, 2147483647)).symbologies.itf,
       {subtypes: ['ITF_14'], minLength: 2147483647});
-    for (const mask of [1, 15, 128, 256, 2047, 4096, 65535, 131071, 131089, 0x3fff0, 0x7fe70, 0x80000]) {
+    for (const mask of [1, 15, 128, 256, 2047, 4096, 65535, 131071, 131089, 0x3fff0, 0x7fe70, 0x100000]) {
       await assert.rejects(parse(mask), /invalid symbology selection/u);
     }
     await assert.rejects(parse(0, 16, 0), /invalid symbology selection/u);
@@ -434,8 +440,8 @@ test('raw protocol rejects malformed numeric/options/path/buffer fields before i
       fields.splice(7, 0, 7, 0, -1, 7, 3, 127, 1);
       await assert.rejects(parseRequest(fields.join('\t'), 'scan'));
     }
-    await assert.rejects(parseRequest(`2\t2\t4\t0\t131072\t15\t0\t7\t0\t-1\t32\t${raw}`, 'scan'), /raw protocol10 field count/u);
-    await assert.rejects(parseRequest(`2\t2\t4\t0\t16\t15\t0\t7\t0\t-1\t7\t3\t127\t32\t${raw}`, 'scan'), /raw protocol10 field count/u);
+    await assert.rejects(parseRequest(`2\t2\t4\t0\t131072\t15\t0\t7\t0\t-1\t32\t${raw}`, 'scan'), /raw protocol11 field count/u);
+    await assert.rejects(parseRequest(`2\t2\t4\t0\t16\t15\t0\t7\t0\t-1\t7\t3\t127\t32\t${raw}`, 'scan'), /raw protocol11 field count/u);
     await assert.rejects(parseRequest(`2\t2\t4\t0\t16\t15\t0\t7\t0\t-1\t7\t3\t127\t1\t32\t${raw}\textra`, 'scan'), /field count/u);
     await fs.writeFile(raw, new Uint8Array(5));
     await assert.rejects(parseRequest(`2\t2\t4\t0\t16\t15\t0\t7\t0\t-1\t7\t3\t127\t1\t32\t${raw}`, 'scan'), /buffer too small/u);
@@ -474,7 +480,7 @@ test('raw DTO owns ITF metadata and rejects noncanonical or out-of-request recor
   assert.deepEqual(output.request_options, record.requestOptions);
   for (const changes of [{enabled_mask: 0}, {itf_subtypes: 1}, {itf_min_length: 6, itf_max_length: -1},
     {itf_min_length: 0, itf_max_length: 0}, {protocol_version: 8}, {options_contract: 4},
-    {protocol_version: 9, options_contract: 5}, {itf_max_length: false}]) {
+    {protocol_version: 9, options_contract: 5}, {protocol_version: 10}, {itf_max_length: false}]) {
     const bad = {...record, requestOptions: {...record.requestOptions, ...changes}};
     assert.throws(() => protocolDTO(bad, 'scan'), /ITF|original selection|raw options echo/u);
   }
@@ -533,7 +539,7 @@ test('DTO preserves exact text, control characters and all independent browser c
     pool_helpers: 1, participants_used: 2, peak_participants: 2});
 });
 
-test('raw10 admits exact QR, PDF417 and ambiguous DataBar evidence only under the submitted selection', () => {
+test('raw11 admits exact QR, PDF417 and ambiguous DataBar evidence only under the submitted selection', () => {
   const record = base();
   const emit = (barcode, requestOptions = {}) => protocolDTO({...record,
     requestOptions: {...record.requestOptions, ...requestOptions},
@@ -593,7 +599,7 @@ test('raw10 admits exact QR, PDF417 and ambiguous DataBar evidence only under th
   }
 });
 
-test('raw10 rejects composite results when the request selects DataBar primary only', () => {
+test('raw11 rejects composite results when the request selects DataBar primary only', () => {
   const record = base();
   const decode = () => protocolDTO(record, 'scan');
   for (const linkage of ['CC_A', 'CC_B']) {
@@ -888,6 +894,51 @@ test('DotCode DTO preserves exact binary bytes, ECI order and one-based append i
   assert.deepEqual(barcodes[0].dotcode_info, {payload_bytes: [0, 255, 65, 0], has_text: false,
     rows: 20, columns: 17, mask: 3, corrected_codewords: 2, gs1: false, reader_programming: false,
     macro_format: null, eci_controls: [[0, 899], [4, 26]], sequence_index: 17, sequence_count: 35});
+});
+
+test('Han Xin raw11 preserves binary multiplicity and ordered ECI pairs', () => {
+  const record = base(), part = hanxin();
+  record.result.barcodes = [linear(), part, hanxin()];
+  const {barcodes} = protocolDTO(record, 'scan');
+  part.hanXinInfo.payloadBytes[1] = 42;
+  part.hanXinInfo.eciControls[0].assignment = 3;
+  assert.equal(barcodes[0].han_xin_info, null);
+  assert.deepEqual(barcodes[1], barcodes[2]);
+  assert.deepEqual(barcodes[1].han_xin_info, {payload_bytes: [0, 255, 29], has_text: false,
+    version: 3, level: 3, mask: 2, corrected_codewords: 0, gs1: false,
+    eci_controls: [[0, 999999], [0, 899], [3, 26]]});
+  record.requestOptions.enabled_mask = 0x7ee70;
+  assert.throws(() => protocolDTO(record, 'scan'), /outside the original selection/u);
+});
+
+test('Han Xin raw11 validates counted UTF-8 bytes, GS1 framing and active arm', () => {
+  const record = base();
+  const emit = part => {
+    record.result.barcodes = [part];
+    return protocolDTO(record, 'decode_regions').barcodes[0];
+  };
+  const framed = hanxin();
+  Object.assign(framed.hanXinInfo, {gs1: true, payloadBytes: [], hasText: true, eciControls: []});
+  assert.equal(emit(framed).han_xin_info.has_text, true);
+  const extended = {...framed, text: '\u{1f600}'.repeat(3264), hanXinInfo: {...framed.hanXinInfo,
+    version: 84, level: 1, gs1: false, payloadBytes: [0x94, 0x39, 0xfc, 0x36]}};
+  assert.equal(emit(extended).text, extended.text);
+  assert.throws(() => emit({...extended, text: extended.text + '\0'}), /invalid Han Xin/u);
+  assert.throws(() => emit({...extended, text: '\ud800'}), /invalid Han Xin/u);
+  for (const change of [
+    b => { delete b.hanXinInfo; },
+    b => { b.hanXinInfo = null; },
+    b => { b.symbology = 'CODE_128'; },
+    b => { b.hanXinInfo.gs1 = true; },
+    b => { b.hanXinInfo.payloadBytes[1] = -1; },
+    b => { b.hanXinInfo.eciControls[1].offset = 2; b.hanXinInfo.eciControls[2].offset = 1; },
+    b => { b.hanXinInfo.eciControls[0].assignment = 1000000; },
+    b => { b.hanXinInfo.correctedCodewords = 25; }, // Version 3 level 3 has 24 parity words.
+  ]) {
+    const invalid = hanxin();
+    change(invalid);
+    assert.throws(() => emit(invalid), /invalid Han Xin/u);
+  }
 });
 
 test('DotCode text is strict ASCII, Latin-1 or UTF-8 by counted segment, without BOM loss', () => {

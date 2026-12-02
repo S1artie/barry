@@ -20,7 +20,7 @@ impl Barcode {
     }
 
     /// Exact message bytes, possibly empty, borrowed from the matching Data Matrix,
-    /// PDF417, Aztec, MaxiCode or DotCode metadata. Returns `None` for missing
+    /// PDF417, Aztec, MaxiCode, DotCode or Han Xin metadata. Returns `None` for missing
     /// metadata or other families; QR text and separate DataBar transmissions are
     /// never repackaged as an original byte stream.
     pub fn exact_payload(&self) -> Option<&[u8]> {
@@ -35,6 +35,7 @@ impl Barcode {
             Some(Aztec) => self.aztec_info.as_ref().map(|i| (i.has_text, &i.payload_bytes)),
             Some(MaxiCode) => self.maxicode_info.as_ref().map(|i| (i.has_text, &i.payload_bytes)),
             Some(DotCode) => self.dotcode_info.as_ref().map(|i| (i.has_text, &i.payload_bytes)),
+            Some(HanXin) => self.han_xin_info.as_ref().map(|i| (i.has_text, &i.payload_bytes)),
             Some(Code128 | Code39 | Code93 | Itf | EanUpc | QrCode | Gs1DataBar) => {
                 return (Some(&self.text), None);
             }
@@ -61,6 +62,7 @@ mod tests {
             left: 0, top: 0, right: 1, bottom: 1, corners: [0., 0., 1., 0., 1., 1., 0., 1.],
             votes: 1, scanlines: 0, fit_error: 0.,
             qr_info: None, ean_upc_info: None, itf_info: None,
+            han_xin_info: None,
             data_matrix_info: Some(DataMatrixInfo {
                 payload_bytes: vec![0, 0xff], has_text: false, rows: 10, columns: 10, eci: -1,
                 gs1: false, corrected_codewords: 0, macro_kind: 0, sequence_index: -1,

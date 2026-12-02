@@ -1,7 +1,7 @@
 # MIT License - see LICENSE file in the project root for details.
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Barry contributors
-"""Normalize an image and call the Rust scanner through the explicit ABI15 bridge.
+"""Normalize an image and call the Rust scanner through the explicit ABI16 bridge.
 
 Use ``python -m barry IMAGE`` for decoding or add ``--find-regions`` for geometry
 only. The native library must already be built; this command never builds,
@@ -57,7 +57,7 @@ def main(argv=None) -> int:
                         help="read linked GS1 DataBar Composite payloads (default: on)")
     parser.add_argument("--participants", type=int, default=0,
                         help="caller-inclusive computation limit; 0 (default) uses min(2, available CPUs); explicit 1..available CPUs overrides it")
-    parser.add_argument("--library", type=Path, help="explicit ABI15 shared library path")
+    parser.add_argument("--library", type=Path, help="explicit ABI16 shared library path")
     args = parser.parse_args(argv)
     try:
         if type(args.budget_ms) is not int or not 0 <= args.budget_ms <= _U64_MAX:
@@ -123,7 +123,7 @@ def main(argv=None) -> int:
                         "STANDALONE": "Standalone", "LINKED_UNREAD": "Linked component unread — primary only",
                         "CC_A": "CC-A", "CC_B": "CC-B",
                     }[info["linkage"]]
-                if record.dotcode_info is not None:
+                if record.dotcode_info is not None or record.han_xin_info is not None:
                     barcode["display_text"] = barcode_payload_display(record)
         print(json.dumps(document, allow_nan=False, ensure_ascii=False))
     except ImportError as error:

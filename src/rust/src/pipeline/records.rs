@@ -132,6 +132,8 @@ pub struct PortableBarcode {
     pub(crate) databar: Option<Box<crate::databar::metadata::Record>>,
     /// Counted DotCode data and controls, allocated once for a decoding slot.
     pub(crate) dotcode: Option<Box<crate::dotcode::Record>>,
+    /// Counted Han Xin data and controls, allocated outside measured decoding.
+    pub(crate) han_xin: Option<Box<crate::hanxin::Record>>,
     /// Compact physical retail type and suffix length; text retains all digits.
     pub(crate) ean_upc_info: Option<crate::EanUpcInfo>,
     /// Compact physical ITF subtype; text owns every decoded digit.
@@ -198,6 +200,17 @@ impl PortableBarcode {
 
     pub(crate) fn clear_dotcode(&mut self) {
         if let Some(metadata) = self.dotcode.as_deref_mut() { metadata.clear(); }
+    }
+
+    pub(crate) fn enable_han_xin(&mut self) {
+        assert!(self.han_xin.is_none(), "Han Xin storage initialized twice");
+        self.han_xin = Some(Box::new(crate::hanxin::Record::new()));
+        self.text.reserve(crate::hanxin::MAX_TEXT_BYTES);
+        self.symbology.reserve(16);
+    }
+
+    pub(crate) fn clear_han_xin(&mut self) {
+        if let Some(metadata) = self.han_xin.as_deref_mut() { metadata.clear(); }
     }
 
     /// Construct an empty record with eight corners, a 98-double QR warp, and
@@ -318,6 +331,7 @@ impl PortableBarcode {
             maxicode: None,
             databar: None,
             dotcode: None,
+            han_xin: None,
             ean_upc_info: None,
             itf_info: None,
         }
@@ -443,6 +457,12 @@ pub fn barry_core__pd_copy(target: &RefCell<PortableBarcode>, source: &RefCell<P
         (Some(target), Some(source)) => target.copy_from(source),
         (Some(target), None) => target.clear(),
         (None, Some(source)) => assert!(source.rows == 0, "DotCode result crossed disabled owner"),
+        (None, None) => {}
+    }
+    match (target.han_xin.as_deref_mut(), source.han_xin.as_deref()) {
+        (Some(target), Some(source)) => target.copy_from(source),
+        (Some(target), None) => target.clear(),
+        (None, Some(source)) => assert!(source.symbol.is_none(), "Han Xin result crossed disabled owner"),
         (None, None) => {}
     }
 }

@@ -36,7 +36,7 @@ def main():
     manifest = tomllib.loads((unpacked / 'Cargo.toml').read_text())['package']
     assert manifest['name'] == 'barry' and unpacked.name == f"barry-{manifest['version']}"
     for name in (manifest['readme'], 'LICENSE', 'LICENSE-Code128', 'NOTICE-Code128', 'NOTICE-DotCode',
-                 'NOTICE-LinearFormats', 'NOTICE-MaxiCode', 'NOTICE-PDF417'):
+                 'NOTICE-LinearFormats', 'NOTICE-MaxiCode', 'NOTICE-PDF417', 'NOTICE-HanXin'):
         assert (unpacked / name).is_file() and (unpacked / name).stat().st_size > 0, name
     print('crate:', args.archive.resolve(), hashlib.sha256(args.archive.read_bytes()).hexdigest())
     print('rust-version:', manifest['rust-version'], 'members:', *sorted(names), sep='\n')

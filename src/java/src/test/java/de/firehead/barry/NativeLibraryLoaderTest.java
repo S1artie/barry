@@ -38,7 +38,7 @@ public class NativeLibraryLoaderTest {
     /** Fresh per-test directories isolate runtime mutations and extraction side effects. */
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
 
-    /** Multiple callers negotiate exactly one real ABI15/JNI11/options6 load in this classloader. */
+    /** Multiple callers negotiate exactly one real ABI16/JNI12/options6 load in this classloader. */
     @Test public void actualLoadIsConcurrentAndIdempotent() throws Exception {
         final ExecutorService pool = Executors.newFixedThreadPool(8);
         try {
@@ -46,10 +46,10 @@ public class NativeLibraryLoaderTest {
             for (int i = 0; i < 16; i++) futures.add(pool.submit(new Callable<Boolean>() {
                 public Boolean call() {
                     NativeLibrary.load();
-                    return de.firehead.barry.internal.NativeBridge.abiVersion() == 15
-                            && de.firehead.barry.internal.NativeBridge.bridgeVersion() == 11
+                    return de.firehead.barry.internal.NativeBridge.abiVersion() == 16
+                            && de.firehead.barry.internal.NativeBridge.bridgeVersion() == 12
                             && de.firehead.barry.internal.NativeBridge.optionsContractVersion() == 6
-                            && de.firehead.barry.internal.NativeBridge.supportedSymbologyMask() == 0x7ee70;
+                            && de.firehead.barry.internal.NativeBridge.supportedSymbologyMask() == 0xfee70;
                 }
             }));
             for (final Future<Boolean> future : futures) assertTrue(future.get(60, TimeUnit.SECONDS));
@@ -242,15 +242,15 @@ public class NativeLibraryLoaderTest {
 
     /** Runtime ABI, bridge and options versions must match before results are accepted. */
     @Test public void abiAndBridgeMismatchCannotBecomeAResult() {
-        NativeLibrary.checkVersions(15, 11);
+        NativeLibrary.checkVersions(16, 12);
         NativeLibrary.checkOptionsVersion(6);
-        for (final int[] versions : new int[][]{{14, 10}, {15, 10}, {14, 11}, {16, 12}}) {
+        for (final int[] versions : new int[][]{{15, 11}, {16, 11}, {15, 12}, {17, 13}}) {
             assertThrows(UnsatisfiedLinkError.class, () -> NativeLibrary.checkVersions(versions[0], versions[1]));
         }
         assertThrows(UnsatisfiedLinkError.class, () -> NativeLibrary.checkOptionsVersion(5));
         assertThrows(UnsatisfiedLinkError.class, () -> NativeLibrary.checkOptionsVersion(7));
-        assertEquals(java.util.EnumSet.allOf(Symbology.class), FacadeSupport.supported(0x7ee70));
-        assertThrows(UnsatisfiedLinkError.class, () -> FacadeSupport.supported(0x7fe70));
+        assertEquals(java.util.EnumSet.allOf(Symbology.class), FacadeSupport.supported(0xfee70));
+        assertThrows(UnsatisfiedLinkError.class, () -> FacadeSupport.supported(0x7ee70));
         assertThrows(UnsatisfiedLinkError.class, () -> FacadeSupport.supported(0x3fff0));
         assertThrows(UnsatisfiedLinkError.class, () -> FacadeSupport.supported(0x7ffff));
     }

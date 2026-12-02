@@ -13,7 +13,8 @@ from .frames import GrayFrame, validate_dimensions
 from .geometry import canonical_corners
 
 __all__ = ["QRInfo", "DataMatrixInfo", "Pdf417ECI", "Pdf417MacroInfo", "Pdf417Info", "AztecInfo",
-           "MaxiCodeInfo", "DataBarInfo", "DataBarPacket", "DotCodeInfo", "DecodedBarcode", "DecodingResult",
+           "MaxiCodeInfo", "DataBarInfo", "DataBarPacket", "DotCodeInfo", "HanXinInfo",
+           "DecodedBarcode", "DecodingResult",
            "Region", "LocalizationResult", "GrayFrame",
            "SymbologyName", "EanUpcSubtype", "ItfSubtype", "QRSubtype", "Pdf417Subtype",
            "DataBarSubtype", "StopReason", "SupplementPolicy",
@@ -23,7 +24,7 @@ __all__ = ["QRInfo", "DataMatrixInfo", "Pdf417ECI", "Pdf417MacroInfo", "Pdf417In
 
 
 SymbologyName = Literal["CODE_128", "CODE_39", "CODE_93", "QR_CODE", "DATA_MATRIX", "PDF417",
-                        "AZTEC", "MAXICODE", "GS1_DATABAR", "DOTCODE", "EAN_UPC", "ITF"]
+                        "AZTEC", "MAXICODE", "GS1_DATABAR", "DOTCODE", "EAN_UPC", "ITF", "HAN_XIN"]
 EanUpcSubtype = Literal["EAN_13", "EAN_8", "UPC_A", "UPC_E"]
 ItfSubtype = Literal["STANDARD", "IATA_2_OF_5", "ITF_14"]
 QRSubtype = Literal["MODEL_1", "MODEL_2", "MICRO_QR"]
@@ -449,6 +450,44 @@ def _dotcode_text(info: DotCodeInfo) -> str | None:
     return "".join(parts)
 
 
+_HAN_XIN_MAX_BYTES = 7827
+_HAN_XIN_MAX_ECI = 2176
+_HAN_XIN_MAX_TEXT = 13056
+
+
+@dataclass(frozen=True, slots=True)
+class HanXinInfo:
+    """Verified octets and control evidence for the Han Xin interoperability profile."""
+
+    payload_bytes: bytes
+    has_text: bool
+    version: int
+    level: int
+    mask: int
+    corrected_codewords: int
+    gs1: bool
+    eci_controls: tuple[tuple[int, int], ...] = ()
+
+    def __post_init__(self):
+        size = len(self.payload_bytes) if type(self.payload_bytes) is bytes else -1
+        if (not 0 <= size <= _HAN_XIN_MAX_BYTES
+                or type(self.has_text) is not bool or type(self.gs1) is not bool
+                or not all(type(value) is int and low <= value <= high for value, low, high in (
+                    (self.version, 1, 84), (self.level, 1, 4), (self.mask, 0, 3),
+                    (self.corrected_codewords, 0, 65535)))
+                or type(self.eci_controls) is not tuple
+                or len(self.eci_controls) > _HAN_XIN_MAX_ECI
+                or (self.gs1 and self.eci_controls)):
+            raise ValueError("invalid Han Xin metadata")
+        previous = 0
+        for control in self.eci_controls:
+            if (type(control) is not tuple or len(control) != 2 or type(control[0]) is not int
+                    or type(control[1]) is not int or not previous <= control[0] <= size
+                    or not 0 <= control[1] <= 999999):
+                raise ValueError("invalid Han Xin ECI control")
+            previous = control[0]
+
+
 EAN_UPC_SUBTYPES: tuple[EanUpcSubtype, ...] = ("EAN_13", "EAN_8", "UPC_A", "UPC_E")
 _EAN_UPC_PRIMARY_LENGTHS = dict(zip(EAN_UPC_SUBTYPES, (13, 8, 12, 8), strict=True))
 
@@ -530,6 +569,7 @@ class DecodedBarcode:
         dotcode_info: DotCode bytes/headers, or None for other formats.
         ean_upc_info: Retail subtype and optional exact suffix, or None for other formats.
         itf_info: Physical ITF subtype, or None for other formats.
+        han_xin_info: Han Xin profile bytes and controls, or None for other formats.
     """
     text: str
     symbology: SymbologyName
@@ -550,6 +590,7 @@ class DecodedBarcode:
     dotcode_info: DotCodeInfo | None = None
     ean_upc_info: EanUpcInfo | None = None
     itf_info: ItfInfo | None = None
+    han_xin_info: HanXinInfo | None = None
 
     def __post_init__(self):
         if type(self.symbology) is not str or self.symbology not in _SYMBOLOGY_IDS:
@@ -558,6 +599,20 @@ class DecodedBarcode:
             raise ValueError("invalid QR barcode evidence")
         if (type(self.pdf417_info) is not Pdf417Info if self.symbology == "PDF417" else self.pdf417_info is not None):
             raise ValueError("invalid PDF417 barcode evidence")
+        han = self.han_xin_info
+        if self.symbology == "HAN_XIN":
+            if (type(han) is not HanXinInfo or type(self.text) is not str
+                    or len(self.text.encode("utf-8")) > _HAN_XIN_MAX_TEXT
+                    or (not han.has_text and self.text != "")
+                    or type(self.votes) is not int or self.votes != 1
+                    or type(self.scanlines) is not int or self.scanlines != 0
+                    or any(value is not None for value in (self.data_matrix_info, self.aztec_info,
+                           self.maxicode_info, self.data_bar_info, self.dotcode_info,
+                           self.ean_upc_info, self.itf_info))):
+                raise ValueError("invalid Han Xin barcode evidence")
+            return
+        if han is not None:
+            raise ValueError("unexpected Han Xin metadata")
         itf = self.itf_info
         if self.symbology == "ITF":
             if (type(itf) is not ItfInfo or type(self.votes) is not int
@@ -628,19 +683,20 @@ class DecodedBarcode:
                 or (offset == len(text) and (offset != size or not info.extra_packets))):
             raise ValueError("invalid DataBar secondary text range")
 
-    def _payload_info(self) -> DataMatrixInfo | Pdf417Info | AztecInfo | MaxiCodeInfo | DotCodeInfo | None:
+    def _payload_info(self) -> DataMatrixInfo | Pdf417Info | AztecInfo | MaxiCodeInfo | DotCodeInfo | HanXinInfo | None:
         match self.symbology:
             case "DATA_MATRIX": return self.data_matrix_info
             case "PDF417": return self.pdf417_info
             case "AZTEC": return self.aztec_info
             case "MAXICODE": return self.maxicode_info
             case "DOTCODE": return self.dotcode_info
+            case "HAN_XIN": return self.han_xin_info
         return None
 
     @property
     def text_or_none(self) -> str | None:
         """Return available text verbatim (including empty text and literal GS)."""
-        if self.symbology in ("DATA_MATRIX", "PDF417", "AZTEC", "MAXICODE", "DOTCODE"):
+        if self.symbology in ("DATA_MATRIX", "PDF417", "AZTEC", "MAXICODE", "DOTCODE", "HAN_XIN"):
             info = self._payload_info()
             return self.text if info is not None and info.has_text else None
         return self.text if self.symbology in _SYMBOLOGY_IDS else None
@@ -772,7 +828,7 @@ _SYMBOLOGY_IDS: dict[SymbologyName, int] = {
     "CODE_128": 5, "CODE_39": 6, "CODE_93": 7,
     "QR_CODE": 10, "DATA_MATRIX": 11, "PDF417": 12,
     "AZTEC": 14, "MAXICODE": 15, "GS1_DATABAR": 16, "DOTCODE": 17, "EAN_UPC": 18,
-    "ITF": 19,
+    "ITF": 19, "HAN_XIN": 20,
 }
 SUPPORTED_SYMBOLOGIES = tuple(_SYMBOLOGY_IDS)
 QR_SUBTYPES: tuple[QRSubtype, ...] = ("MODEL_1", "MODEL_2", "MICRO_QR")

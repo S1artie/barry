@@ -13,6 +13,7 @@ import de.firehead.barry.input.symbologies.DataMatrixOptions;
 import de.firehead.barry.input.symbologies.DotCodeOptions;
 import de.firehead.barry.input.symbologies.EanUpcOptions;
 import de.firehead.barry.input.symbologies.EanUpcOptions.SupplementPolicy;
+import de.firehead.barry.input.symbologies.HanXinOptions;
 import de.firehead.barry.input.symbologies.ItfOptions;
 import de.firehead.barry.input.symbologies.MaxiCodeOptions;
 import de.firehead.barry.input.symbologies.Pdf417Options;
@@ -77,6 +78,7 @@ public final class SymbologySelection {
                     || value instanceof MaxiCodeOptions
                     || value instanceof DataBarOptions
                     || value instanceof DotCodeOptions
+                    || value instanceof HanXinOptions
                     || value instanceof EanUpcOptions
                     || value instanceof ItfOptions))
                 throw new IllegalArgumentException("invalid or unsupported family options");
@@ -170,6 +172,7 @@ public final class SymbologySelection {
                             .readLinkedComponent(words.dataBarReadLinkedComponent != 0).build());
                     break;
                 case DOTCODE: selected.add(DotCodeOptions.defaults()); break;
+                case HAN_XIN: selected.add(HanXinOptions.defaults()); break;
                 case EAN_UPC:
                     selected.add(EanUpcOptions.builder().subtypes(fromMask(EanUpcSubtype.class,
                             EanUpcSubtype::getId, words.eanUpcSubtypes))

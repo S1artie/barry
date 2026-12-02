@@ -3,7 +3,7 @@
 // Copyright (c) 2026 Barry contributors
 /**
  * @file
- * C++ consumes the same ABI15 C functions and native algorithm as C. RAII only
+ * C++ consumes the same ABI16 C functions and native algorithm as C. RAII only
  * manages scanner destruction; it adds no decoder or alternate recognition path.
  * Raw grayscale pixels stay alive across synchronous calls. Separate output
  * vectors intentionally retain independent snapshots across scratch reuse and close.
@@ -42,7 +42,7 @@ using ArgView=std::basic_string_view<ArgChar>;
 // primary. Other fixtures: ISO/IEC 24723 Limited CC-A, DotCode BARRY42 and DotCode
 // opaque 00ff4100, and IATA 2 of 5 with leading-zero digits 00123.
 enum class Fixture { ean, ean_supplement, data_bar, dotcode, dotcode_binary, itf_iata,
-                    qr_micro, pdf_compact, data_bar_omni };
+                    qr_micro, pdf_compact, data_bar_omni, han_xin_utf8 };
 
 static_assert(sizeof(BarrySymbologySelection)==40 && alignof(BarrySymbologySelection)==4
     && offsetof(BarrySymbologySelection,enabled)==0 && offsetof(BarrySymbologySelection,ean_upc_subtypes)==4
@@ -55,8 +55,9 @@ static_assert(sizeof(BarryItfInfo)==1 && offsetof(BarryItfInfo,subtype)==0);
 static_assert(sizeof(BarryQRInfo)==40 && offsetof(BarryQRInfo,subtype)==36);
 static_assert(BARRY_QR_CODE==10 && BARRY_PDF417==12 && BARRY_GS1_DATABAR==16);
 #if UINTPTR_MAX == UINT64_MAX
-static_assert(sizeof(BarryBarcode)==34056 && alignof(BarryBarcode)==8
-    && offsetof(BarryBarcode,qr_info)==8304 && offsetof(BarryBarcode,itf_info)==12496);
+static_assert(sizeof(BarryBarcode)==42632 && alignof(BarryBarcode)==8
+    && offsetof(BarryBarcode,qr_info)==13168 && offsetof(BarryBarcode,han_xin_info)==17360);
+static_assert(sizeof(BarryHanXinInfo)==25268 && offsetof(BarryHanXinInfo,eci_controls)==7860);
 #endif
 /** Turn failed smoke invariants into the single diagnostic/exit path in main. */
 static void require(bool condition, const char *message) {
@@ -93,11 +94,13 @@ static void expected(const BarryBarcode &barcode, Fixture fixture) {
     const bool is_dotcode=fixture==Fixture::dotcode || is_binary;
     const bool supplemented=fixture==Fixture::ean_supplement, is_iata=fixture==Fixture::itf_iata;
     const bool is_qr=fixture==Fixture::qr_micro, is_pdf=fixture==Fixture::pdf_compact;
+    const bool is_han=fixture==Fixture::han_xin_utf8;
     const std::string_view text=omni ? "0113112345678906" : is_data_bar ? data_bar : is_binary ? ""
         : is_dotcode ? dotcode : is_iata ? iata : is_qr ? "12345" : is_pdf ? "BARRY-417"
-        : supplemented ? ean_supplement : ean;
+        : is_han ? "\xe6\xb1\x89\xc3\xa9" : supplemented ? ean_supplement : ean;
     require(barcode.symbology==(is_data_bar ? BARRY_GS1_DATABAR : is_dotcode ? BARRY_DOTCODE
-        : is_iata ? BARRY_ITF : is_qr ? BARRY_QR_CODE : is_pdf ? BARRY_PDF417 : BARRY_EAN_UPC)
+        : is_iata ? BARRY_ITF : is_qr ? BARRY_QR_CODE : is_pdf ? BARRY_PDF417
+        : is_han ? BARRY_HAN_XIN : BARRY_EAN_UPC)
             && barcode.text_length==text.size() && std::memcmp(barcode.text,text.data(),text.size())==0,
             "typed payload mismatch");
     const auto &qr=barcode.qr_info;
@@ -137,7 +140,7 @@ static void expected(const BarryBarcode &barcode, Fixture fixture) {
         require(!details, "foreign record exposed DataBar metadata");
     }
     const auto *retail=barry_barcode_ean_upc(&barcode);
-    if(!is_data_bar && !is_dotcode && !is_iata && !is_qr && !is_pdf) {
+    if(barcode.symbology==BARRY_EAN_UPC) {
         require(retail && retail->subtype==BARRY_EAN_UPC_EAN_13
                 && retail->supplement_length==(supplemented ? 2 : 0), "EAN/UPC metadata mismatch");
     } else {
@@ -145,7 +148,13 @@ static void expected(const BarryBarcode &barcode, Fixture fixture) {
     }
     const auto *itf=barry_barcode_itf(&barcode);
     require(is_iata ? itf && itf->subtype==BARRY_ITF_IATA_2_OF_5 : !itf, "ITF metadata mismatch");
-    require((is_dotcode || is_qr || is_pdf) ? barcode.votes==1 && barcode.scanlines==0 :
+    const auto *han=barry_barcode_han_xin(&barcode);
+    require(is_han ? han && han->has_text==1 && han->payload_length==text.size()
+        && !std::memcmp(han->payload,text.data(),text.size()) && han->version==4 && han->level==4
+        && han->mask==3 && !han->gs1 && !han->corrected_codewords && han->eci_count==1
+        && han->eci_controls[0].offset==0 && han->eci_controls[0].assignment==26 : !han,
+        "Han Xin profile metadata mismatch");
+    require((is_dotcode || is_qr || is_pdf || is_han) ? barcode.votes==1 && barcode.scanlines==0 :
             barcode.votes>=2 && barcode.votes<=barcode.scanlines && barcode.scanlines<=21, "invalid physical evidence");
     for (double coordinate:barcode.corners) require(std::isfinite(coordinate), "nonfinite geometry");
     require(std::isfinite(barcode.fit_error) && barcode.fit_error>=0, "invalid fit residual");
@@ -177,6 +186,7 @@ int smoke_main(int argc, ArgChar **argv) {
             else if(flag==ARG("--qr-micro"))fixture=Fixture::qr_micro;
             else if(flag==ARG("--pdf417-compact"))fixture=Fixture::pdf_compact;
             else if(flag==ARG("--databar-omnidirectional"))fixture=Fixture::data_bar_omni;
+            else if(flag==ARG("--han-xin-utf8"))fixture=Fixture::han_xin_utf8;
             if(fixture!=Fixture::ean){--argc;++argv;}
         }
         const bool omni=fixture==Fixture::data_bar_omni;
@@ -184,14 +194,15 @@ int smoke_main(int argc, ArgChar **argv) {
         const bool qr_fixture=fixture==Fixture::qr_micro, pdf_fixture=fixture==Fixture::pdf_compact;
         const bool dotcode_fixture=fixture==Fixture::dotcode || binary;
         const bool supplemented=fixture==Fixture::ean_supplement, iata_fixture=fixture==Fixture::itf_iata;
-        require(argc==5,"usage: barry-cpp-smoke [--participants N] [--ean-upc-supplement|--databar|--dotcode|--dotcode-binary|--itf-iata|--qr-micro|--pdf417-compact|--databar-omnidirectional] WIDTH HEIGHT STRIDE NORMALIZED_RAW_PATH");
+        const bool han_fixture=fixture==Fixture::han_xin_utf8;
+        require(argc==5,"usage: barry-cpp-smoke [--participants N] [--ean-upc-supplement|--databar|--dotcode|--dotcode-binary|--itf-iata|--qr-micro|--pdf417-compact|--databar-omnidirectional|--han-xin-utf8] WIDTH HEIGHT STRIDE NORMALIZED_RAW_PATH");
         const auto w=number(argv[1]), h=number(argv[2]), row=number(argv[3]);
         require(w<=UINT32_MAX && h<=UINT32_MAX && row<=SIZE_MAX,"dimension overflow");
         const auto width=static_cast<std::uint32_t>(w), height=static_cast<std::uint32_t>(h);
         const auto stride=static_cast<std::size_t>(row);
         const auto formats=barry_supported_symbologies();
         const auto abi=barry_abi_version();
-        require(abi==15 && barry_options_contract_version()==6 && formats==0x7ee70,"Barry ABI15/options6/all12 required");
+        require(abi==16 && barry_options_contract_version()==6 && formats==0xfee70,"Barry ABI16/options6/all13 required");
         const auto defaults=barry_symbology_selection_default();
         require(defaults.enabled==formats && defaults.ean_upc_subtypes==0xf
                 && defaults.supplement_policy==BARRY_EAN_UPC_IGNORE && defaults.itf_subtypes==7
@@ -279,7 +290,7 @@ int smoke_main(int argc, ArgChar **argv) {
         require(status==BARRY_OK && count==0 && complete==1,"empty set searched");
         auto excluded_selection=defaults;
         excluded_selection.enabled=dotcode_fixture ? 0xee70 : data_bar_fixture ? 0x6e70
-            : pdf_fixture ? 0x200 : 0x800;
+            : han_fixture ? 0x7ee70 : pdf_fixture ? 0x200 : 0x800;
         status=barry_scan_gray(scanner.get(),pixels.get(),length,width,height,stride,1001,excluded_selection,0,32,
                 work.data(),work.size(),&count,&complete,&stop,&elapsed,&localization,&execution);
         if(data_bar_fixture || dotcode_fixture) {
@@ -291,7 +302,7 @@ int smoke_main(int argc, ArgChar **argv) {
             require(status==BARRY_OK && count==0,"selection decoded an unrequested format");
         }
         auto unknown=defaults;
-        unknown.enabled=0xf8000;
+        unknown.enabled=0x1f8000;
         status=barry_scan_gray(scanner.get(),pixels.get(),length,width,height,stride,1001,unknown,0,32,
                 work.data(),work.size(),&count,&complete,&stop,&elapsed,&localization,&execution);
         require(status==BARRY_INVALID_ARGUMENT && count==0,"unknown mask accepted");
@@ -313,8 +324,8 @@ int smoke_main(int argc, ArgChar **argv) {
                 work.data(),work.size(),&count,&complete,&stop,&elapsed,&localization,&execution);
         require(status==BARRY_INVALID_ARGUMENT && count==0,"ABI13 all mask accepted");
         const std::uint32_t only_mask=dotcode_fixture ? 0x10000 : data_bar_fixture ? 0x8000
-            : iata_fixture ? 0x40000 : qr_fixture ? 0x200 : pdf_fixture ? 0x800 : 0x20000;
-        const bool retail_fixture=!data_bar_fixture && !dotcode_fixture && !iata_fixture && !qr_fixture && !pdf_fixture;
+            : iata_fixture ? 0x40000 : qr_fixture ? 0x200 : pdf_fixture ? 0x800 : han_fixture ? 0x80000 : 0x20000;
+        const bool retail_fixture=!data_bar_fixture && !dotcode_fixture && !iata_fixture && !qr_fixture && !pdf_fixture && !han_fixture;
         if(retail_fixture) {
             auto wrong_subtype=all;
             wrong_subtype.enabled=only_mask;
@@ -386,7 +397,7 @@ int smoke_main(int argc, ArgChar **argv) {
         require(fingerprint(pixels.get(),length)==original,"borrowed pixels changed");
         std::cout << "{\"cpp_abi\":" << abi << ",\"typed_payload\":\""
                   << (dotcode_fixture ? "DOTCODE:" : data_bar_fixture ? "GS1_DATABAR:" : iata_fixture ? "ITF:"
-                      : qr_fixture ? "QR_CODE:" : pdf_fixture ? "PDF417:" : "EAN_UPC:");
+                      : qr_fixture ? "QR_CODE:" : pdf_fixture ? "PDF417:" : han_fixture ? "HAN_XIN:" : "EAN_UPC:");
         if(binary) {
             constexpr char hex[]="0123456789abcdef";
             const auto &details=*barry_barcode_dotcode(&first[0]);

@@ -9,7 +9,7 @@ The AAR retains the separate notices for bundled components.
 
 [Barry on GitHub](https://github.com/S1artie/barry)
 
-This app consumes an **explicit built Barry AAR**, not a Maven download or source-library substitution. Java JNI11 and the independently Prefab-linked C ABI15/options6 probe the twelve-family product (`0x7ee70`) and exercise every staged single-body control. Owned Java QR, ITF, EAN/UPC (including attached digits), PDF417, Aztec, MaxiCode, GS1 DataBar and DotCode snapshots survive reuse and close. Owners use automatic participant allocation and unlimited original native call budgets.
+This app consumes an **explicit built Barry AAR**, not a Maven download or source-library substitution. Java JNI12 and the independently Prefab-linked C ABI16/options6 probe the thirteen-family product (`0xfee70`) and exercise every staged single-body control. Owned Java QR, ITF, EAN/UPC (including attached digits), PDF417, Aztec, MaxiCode, GS1 DataBar, DotCode and Han Xin snapshots survive reuse and close. Owners use automatic participant allocation and unlimited original native call budgets.
 
 This maintained protocol/regression harness lives under `tools/consumers/android`.
 It is separate from the teaching image-picker example in
@@ -52,7 +52,7 @@ Supply a fresh, explicitly selected public generated-control directory, not came
 
 The numbers above illustrate the schema, not a shipped fixture. Supply corresponding real generator output; `file` is relative within that directory. Pixels are unsigned row-major grayscale, exactly `(height-1)*stride+width` bytes, with dimensions 1..65535 and at most 100 million pixels. `payloadHex` is exact bytes for Data Matrix, PDF417, Aztec, MaxiCode and DotCode; for linear/GS1 DataBar it is UTF-8 text. QR `payloadHex` is authored in its declared `encoding`, and C/Java return decoded text only. Both paths require one expected barcode per image. Include the adjacent binary/short Data Matrix pair, Compact/Full and long/short binary Aztec witnesses, and the named MaxiCode controls. Staged GS1 DataBar controls compare layout, linkage, byte boundaries, ordered additional transmissions and valid primary votes independently; the report gives the observed GS1 DataBar count. MaxiCode mode 6 data is never executed.
 
-DotCode uses ID 17 and exact `payloadHex` independently of optional `text`. Both owners compare ordered ECI changes, macro format, GS1 and programming flags, one-based append, rows, columns, mask and controlled corrections. C checks `0x2ee70` exclusion, `0x10000` selection and unknown-bit `0x80000` rejection; Java verifies omitted and DotCode-only selections.
+DotCode uses ID 17 and exact `payloadHex` independently of optional `text`. Both owners compare ordered ECI changes, macro format, GS1 and programming flags, one-based append, rows, columns, mask and controlled corrections. C checks `0x2ee70` exclusion, `0x10000` selection and unknown-bit `0x100000` rejection; Java verifies omitted and DotCode-only selections.
 
 QR uses ID 10 and requires `qr_subtype`, `qr_version`, `qr_error` and `qr_mask` on every control. PDF417 uses ID 12 and requires `variant`, derived `pdf417_subtype`, `rows` and `columns`; ID 13 is retired. Both C and Java verify physical metadata and use matching, nonmatching and empty subtype selections on unchanged Micro QR M1 `12345`, Compact PDF417 `BARRY-417`, and standalone Omnidirectional DataBar witnesses for scan, geometry-only localization and supplied decode. Supplied decode uses the independent manifest quads, not localization output.
 
@@ -64,7 +64,8 @@ The Java retail override starts from the scanner's discovered families using
 `SymbologyOptions.defaultsFor`; exact matrix messages use `ExactPayloadDetails`,
 while the QR comparison is explicitly UTF-8 presentation, not original QR segments.
 
-ITF uses ID 19 and `itfSubtype` for independent fixture truth. C and Java check all three physical subtypes, exact digits and agreeing/tested scanline counts. On the named IATA `00123` fixture they exercise nondefault `[5,5]`, maximum 4 and 0, and restoration to no limit. The C ABI15 checks cover the ten-word selection, inverted bounds with ITF disabled, rejection of old IDs 8, 9 and 13, and geometry-only ITF localization with maximum 0.
+ITF uses ID 19 and `itfSubtype` for independent fixture truth. C and Java check all three physical subtypes, exact digits and agreeing/tested scanline counts. On the named IATA `00123` fixture they exercise nondefault `[5,5]`, maximum 4 and 0, and restoration to no limit. The C ABI16 checks cover the ten-word selection, inverted bounds with ITF disabled, rejection of old IDs 8, 9 and 13, and geometry-only ITF localization with maximum 0.
+Han Xin uses ID 20 and carries exact `payloadHex`, optional strict text, and `han_xin_info` with version, level, mask, GS1 and ordered ECI byte offsets.
 
 Public `barry_testdata` generation and public numerical vectors provide independent input truth. The writer is authenticated zint-bindings 1.2.2 (Apache-2.0) with bundled libzint 2.15.0 (BSD-3-Clause), installed by the [public dev-extra wheel setup](../../../README.md#setup-and-complete-build). The ITF baseline is count 60, seed 0 and indices 0/40/50. This app does not build Barry, install a writer, derive truth from decoded output or read private data.
 

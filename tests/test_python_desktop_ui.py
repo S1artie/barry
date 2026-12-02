@@ -73,7 +73,7 @@ class DesktopUiTests(unittest.TestCase):
                 self.resume()
         calls = self.calls = []
         class Engine:
-            backend_info = BackendInfo(Path("/controlled/libbarry"), "linux-x86_64", 15, 6, 0x7ee70)
+            backend_info = BackendInfo(Path("/controlled/libbarry"), "linux-x86_64", 16, 6, 0xfee70)
             execution_info = barry.ExecutionInfo(1, 1, 0, 0, 0)
             localization_ms = .01
             def scan_gray(self, data, width, height, stride, *, submitted_at, **options):
@@ -808,6 +808,33 @@ class DesktopUiTests(unittest.TestCase):
             self.assertEqual(regions.call_args.kwargs["symbologies"], SymbologySelection(("DOTCODE",)))
             self.assertEqual(self.window.results_table.item(0, 1).text(), "Geometry only")
             self.assertNotIn("dotcode_info", self.window.payload.toPlainText())
+            self.assertEqual(self.window.decoded_text.toPlainText(), "")
+
+    def test_han_xin_selection_replaces_opaque_result_with_exact_analyzed_geometry(self):
+        import barry
+
+        corners = (1., 1., 7., 1., 7., 7., 1., 7.)
+        opaque = barry.DecodedBarcode("", "HAN_XIN", 1, 1, 7, 7, corners, 1, 0, .01,
+            han_xin_info=barry.HanXinInfo(b"\0\xff\x1d", False, 4, 4, 3, 0, False, ((0, 999999),)))
+        detected = barry.DecodingResult((opaque,), True, "complete", .1, .01)
+        localized = barry.LocalizationResult((barry.Region(1, 1, 7, 7, corners),), True, "complete", .1)
+        self.open(self.image())
+        action = self.window.format_actions["HAN_XIN"]
+        self.assertEqual(action.text(), "Han Xin Code")
+        self.assertTrue(action.isChecked())
+        with patch.object(self.engine, "scan_gray", return_value=detected), \
+             patch.object(self.engine, "find_regions_gray", return_value=localized):
+            self.window.analyze("detect")
+            self.pump(lambda: self.window.state.result is detected)
+            self.assertIn("Binary (3 bytes): 00ff1d", self.window.decoded_text.toPlainText())
+            self.window.format_actions["DOTCODE"].setChecked(False)
+            self.assertEqual(self.window.decoded_text.toPlainText(), "")
+            self.window.analyze("regions")
+            self.pump(lambda: self.window.state.result is localized)
+            self.assertIs(self.window.analyzed.frame, self.window.state.source)
+            self.assertEqual(self.window.state.result.regions[0].corners, corners)
+            self.assertEqual(self.window.results_table.item(0, 1).text(), "Geometry only")
+            self.assertNotIn("han_xin_info", self.window.payload.toPlainText())
             self.assertEqual(self.window.decoded_text.toPlainText(), "")
 
     def test_file_error_empty_completion_and_empty_deadline_are_distinct(self):

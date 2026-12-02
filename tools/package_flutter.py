@@ -79,7 +79,7 @@ def browser_inventory(directory):
             raise ValueError(f"invalid Flutter browser notice: {name!r}")
         noticed.add(name)
     if not BROWSER_LEGAL <= noticed or not {"notices/wasm-bindgen-rayon/workerHelpers.no-bundler.js",
-                                           "notices/barry/NOTICE-DotCode"} <= noticed:
+                                           "notices/barry/NOTICE-DotCode", "notices/barry/NOTICE-HanXin"} <= noticed:
         raise ValueError("incomplete Flutter browser notice inventory")
     if set(actual) != noticed | BROWSER_SOURCE | BROWSER_GENERATED | {"README.md", "package.json", "NOTICE-MANIFEST.json"}:
         raise ValueError("incomplete or unexpected Flutter browser package member")
@@ -98,10 +98,10 @@ def browser_inventory(directory):
         # which emits a declaration and a separate named-export block.
         glue = (directory / mode / "barry_wasm.js").read_bytes()
         exports = re.search(rb"(?m)^export \{\n([^{}]+)\n\};$", glue)
-        handshake = b"ownerProfileProtocolVersion12"
+        handshake = b"ownerProfileProtocolVersion13"
         if (b"\nfunction " + handshake + b"(" not in glue or exports is None
                 or handshake not in [name.strip() for name in exports[1].split(b",")]):
-            raise ValueError(f"invalid worker12 {mode} glue")
+            raise ValueError(f"invalid worker13 {mode} glue")
     return actual
 
 

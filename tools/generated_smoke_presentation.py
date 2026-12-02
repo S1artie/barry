@@ -145,8 +145,8 @@ def ordinary_groups(plan):
 
 
 _NAMES = {"AZTEC": "Aztec", "DATA_MATRIX": "Data Matrix", "DOTCODE": "DotCode", "EAN_UPC": "EAN/UPC",
-          "GS1_DATABAR": "GS1 DataBar", "ITF": "ITF", "MAXICODE": "MaxiCode", "PDF417": "PDF417",
-          "QR_CODE": "QR"}
+          "GS1_DATABAR": "GS1 DataBar", "HAN_XIN": "Han Xin", "ITF": "ITF", "MAXICODE": "MaxiCode",
+          "PDF417": "PDF417", "QR_CODE": "QR"}
 _TITLES = {"dm-12x12-missing-fixed-diagonal": "Data Matrix with two missing fixed modules",
            "aztec-compact1-single-data-bit": "Compact Aztec with one changed data bit",
            "maxicode-mode4-single-secondary-error": "Mode 4 MaxiCode with one secondary error"}
@@ -271,6 +271,33 @@ def _named_design(symbology, definition):
         if case_id == "pdf417-micro-controls":
             prints.append("The payload contains controls and embedded NULs.")
         return " ".join(prints)
+    if symbology == "HAN_XIN":
+        if recipe["writer"] == "independent-v1":
+            fault = {
+                "hanxin-invalid-initial-tag": "The message starts with an invalid mode tag.",
+                "hanxin-invalid-tag-after-prefix-near-valid": "An invalid mode tag follows a valid numeric prefix.",
+                "hanxin-gs1-eci-rejected": "The GS1 message contains an unsupported ECI control.",
+            }[case_id]
+            design = ("An independently constructed version 1 matrix has valid error correction but an invalid message. "
+                      + fault)
+            if recipe["neighbor"]:
+                design += " A separate valid numeric print sits beside it."
+            return design
+        info = expected["han_xin_info"]
+        source = "A frozen BWIPP GS1 print" if info["gs1"] else "A pinned Zint print"
+        details = [f"{source}, version {info['version']}, ECC level {info['level']}, mask {info['mask']}."]
+        if info["gs1"] and "\x1d" in expected["value"]:
+            details.append("Keep the counted group separators.")
+        if info["eci_controls"]:
+            controls = ", ".join(f"{assignment} at byte {offset}" for offset, assignment in info["eci_controls"])
+            details.append(f"ECI controls: {controls}.")
+        if (options := recipe.get("options")) and options.get("inverted"):
+            details.append("Light and dark are reversed.")
+        if expected["value"] is None:
+            details.append("The payload is binary, with no text interpretation.")
+        elif expected["encoding"] == "gb18030":
+            details.append("The message uses native GB18030 multibyte mode.")
+        return " ".join(details)
     if recipe["source"] == "unsupported":
         return {"blank": "A white frame with no DotCode print.",
                 "off-lattice": "Dots lie off the eligible DotCode lattice."}[recipe["scene"]]
@@ -326,7 +353,9 @@ def _named_expectation(case, operation):
     else:
         start = "Find and decode" if operation == "scan" else "Decode from the independent supplied regions"
         bodies = "body" if count == 1 else "bodies"
-        text = f"{start} exactly the eligible reference {bodies} ({count} before filtering), with exact text, counted bytes and required metadata."
+        evidence = ("exact counted bytes, text only when available, and matching Han Xin metadata"
+                    if symbology == "HAN_XIN" else "exact text, counted bytes and required metadata")
+        text = f"{start} exactly the eligible reference {bodies} ({count} before filtering), with {evidence}."
     if symbology == "EAN_UPC":
         text += " Apply the requested add-on policy to recognition."
     elif symbology == "ITF":

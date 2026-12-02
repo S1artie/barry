@@ -218,7 +218,7 @@ def stage(release: Path, output: Path, scope: str = "full", *, runtime_notices: 
     lines = ["# MIT License - see LICENSE file in the project root for details.",
              "# Copyright (c) 2026 Barry contributors; SPDX-License-Identifier: MIT",
              "# Generated from authenticated native receipts; do not edit.",
-             "schema=2", "abi=15", "jni=11", "options_contract=6", "supported_symbologies=519792",
+             "schema=2", "abi=16", "jni=12", "options_contract=6", "supported_symbologies=1044080",
              f"source_identity={source_identity}", f"platforms={','.join(keys)}"]
     selected = []
     for platform in keys:
@@ -226,8 +226,8 @@ def stage(release: Path, output: Path, scope: str = "full", *, runtime_notices: 
         name = "barry.dll" if platform.startswith("windows-") else "libbarry.dylib" if platform.startswith("macos-") else "libbarry.so"
         if (artifact.get("path") != f"{platform}/{name}" or artifact.get("receipt") != f"{platform}/build.json"
                 or any(type(artifact.get(field)) is not int or artifact[field] != expected
-                       for field, expected in (("abi", 15), ("jni", 11), ("options_contract", 6),
-                                               ("supported_symbologies", 519792)))
+                       for field, expected in (("abi", 16), ("jni", 12), ("options_contract", 6),
+                                               ("supported_symbologies", 1044080)))
                 or type(artifact.get("size")) is not int or artifact["size"] <= 0
                 or not isinstance(artifact.get("sha256"), str) or not HEX.fullmatch(artifact["sha256"])):
             raise ValueError(f"invalid JNI artifact metadata: {platform}")

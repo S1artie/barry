@@ -247,6 +247,7 @@
     ],
     "generated": [
       "test_current_generated_quality.CurrentCacheTests",
+      "test_hanxin_producer.HanXinProducerTests",
       "test_special_case_corpus.SpecialCaseCorpusTests",
       "test_generated_decoding_quality_contract.SmallOwnedDatasetTests.test_actual_small_dataset_members_truth_and_count_seed_contract",
       "test_generated_decoding_quality_contract.SmallOwnedDatasetTests.test_finder_only_hardlink_view_preserves_original_files_and_paths",

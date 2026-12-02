@@ -29,6 +29,7 @@ from release_version import library_version
 ENUMS = ("Symbology", "EanUpcSubtype", "ItfSubtype", "QrSubtype", "Pdf417Subtype", "DataBarSubtype")
 OPTIONS = ("AztecOptions", "Code128Options", "Code39Options", "Code93Options",
                    "DataBarOptions", "DataMatrixOptions", "DotCodeOptions", "EanUpcOptions",
+                   "HanXinOptions",
                    "ItfOptions", "MaxiCodeOptions", "Pdf417Options", "QrOptions",
                    "SubtypeSelection", "SymbologyOptions")
 SELECTION_CLASSES = (
@@ -71,6 +72,7 @@ class PackageAndroidTest(unittest.TestCase):
         (details.parent / "DotCodeDetails.class").write_bytes(library.read_bytes())
         (details.parent / "EanUpcDetails.class").write_bytes(library.read_bytes())
         (details.parent / "ItfDetails.class").write_bytes(library.read_bytes())
+        (details.parent / "HanXinDetails.class").write_bytes(library.read_bytes())
         for name in ("QR", "Pdf417"):
             (details.parent / f"{name}Details.class").write_bytes(library.read_bytes())
         for name in (*SELECTION_CLASSES, *ANDROID_API):
@@ -128,8 +130,8 @@ class PackageAndroidTest(unittest.TestCase):
                 self.assertFalse(any(name.startswith(notices.PREFIX) for name in jar.namelist()))
                 self.assertEqual(52, int.from_bytes(jar.read("de/firehead/barry/NativeLibrary.class")[6:8], "big"))
                 metadata = jar.read("META-INF/barry/native.properties").decode().splitlines()
-                for stamp in ("platforms=android-arm64,android-x86_64", "abi=15", "jni=11",
-                              "options_contract=6", "supported_symbologies=519792"):
+                for stamp in ("platforms=android-arm64,android-x86_64", "abi=16", "jni=12",
+                              "options_contract=6", "supported_symbologies=1044080"):
                     self.assertIn(stamp, metadata)
                 self.assertIn("de/firehead/barry/output/AztecDetails.class", jar.namelist())
                 self.assertIn("de/firehead/barry/output/MaxiCodeDetails.class", jar.namelist())
@@ -137,6 +139,7 @@ class PackageAndroidTest(unittest.TestCase):
                 self.assertIn("de/firehead/barry/output/DotCodeDetails.class", jar.namelist())
                 self.assertIn("de/firehead/barry/output/EanUpcDetails.class", jar.namelist())
                 self.assertIn("de/firehead/barry/output/ItfDetails.class", jar.namelist())
+                self.assertIn("de/firehead/barry/output/HanXinDetails.class", jar.namelist())
                 for name in (*SELECTION_CLASSES, *ANDROID_API):
                     self.assertIn(f"de/firehead/barry/{name}.class", jar.namelist())
                 for name in RETIRED_CLASSES:
@@ -236,11 +239,11 @@ class PackageAndroidTest(unittest.TestCase):
 
     def test_obsolete_classes_cannot_be_repackaged_with_current_native_resources(self):
         self.prepare()
-        for name in ("output/ItfDetails", *SELECTION_CLASSES, *ANDROID_API):
+        for name in ("output/ItfDetails", "output/HanXinDetails", *SELECTION_CLASSES, *ANDROID_API):
             member = self.classes / f"de/firehead/barry/{name}.class"
             data = member.read_bytes()
             member.unlink()
-            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "current JNI11"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "current JNI12"):
                 self.package()
             self.assertFalse(self.aar.exists())
             member.write_bytes(data)

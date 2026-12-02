@@ -151,6 +151,11 @@ def _render_baselines(output, selections, *, workers):
     return ordered_spawn(_render_baseline, tasks, workers, label="ordinary baseline render")
 
 
+def _han_xin_control(info):
+    return {**info, "eci_controls": [{"offset": offset, "assignment": assignment}
+                                    for offset, assignment in info["eci_controls"]]}
+
+
 def prepare_controls(output, *, workers=1):
     """Create a fresh controls directory and return its schema1 manifest.
 
@@ -219,6 +224,7 @@ def prepare_controls(output, *, workers=1):
             with image:
                 fields = {"AZTEC": aztec_fields, "MAXICODE": MAXICODE_CONTROL_FIELDS,
                           "GS1_DATABAR": ("shape", "data_bar_info"), "DOTCODE": ("dotcode_info",),
+                          "HAN_XIN": ("han_xin_info",),
                           "QR_CODE": ("qr_subtype", "qr_version", "qr_error", "qr_mask"),
                           "PDF417": ("pdf417_subtype", "variant", "rows", "columns", "eci")}.get(name, ())
                 extra = {key: truth[key] for key in fields}
@@ -230,6 +236,8 @@ def prepare_controls(output, *, workers=1):
                     extra = {"itfSubtype": truth["itf_subtype"]}
                 elif name == "QR_CODE":
                     extra["encoding"] = reference["recipe"]["parameters"]["encoding"]["encoding"]
+                elif name == "HAN_XIN":
+                    extra["han_xin_info"] = _han_xin_control(truth["han_xin_info"])
                 save(image, f"{name}-{index:06d}.gray", name, text, payload, truth["corners"],
                      baseline_index=index, image_sha256=row["image_sha256"],
                      reference=str((directory / row["reference"]).relative_to(output)), **extra)
@@ -349,6 +357,17 @@ def prepare_controls(output, *, workers=1):
                      **body("MAXICODE", truth["value"], bytes.fromhex(truth["payload_bytes_hex"]), truth["corners"],
                             **{key: truth[key] for key in MAXICODE_CONTROL_FIELDS},
                             **reference["required_metadata"]["maxicode_info"])})
+    # A separately pinned profile writer supplies the counted UTF-8/ECI witness.
+    contract = special_cases._contract("HAN_XIN")
+    fingerprint = hashlib.sha256(special_cases._json_bytes(contract)).hexdigest()
+    index, case = next((index, definition) for index, definition in enumerate(contract["case_definitions"])
+                       if definition["case_id"] == "hanxin-utf8-eci")
+    _, reference, _, _, pixels = special_cases._artifact(case, index, fingerprint)
+    truth = reference["objects"][0]
+    size = reference["image"]["width"], reference["image"]["height"]
+    controls.append({**frame("hanxin-utf8-eci.gray", pixels, size, "hanxin-utf8-eci"),
+                     **body("HAN_XIN", truth["value"], bytes.fromhex(truth["payload_bytes_hex"]), truth["corners"],
+                            han_xin_info={**_han_xin_control(truth["han_xin_info"]), "corrected_codewords": 0})})
     named_scenes = {}
     for key, witnesses in (("databar_scene_checks", databar_named_controls),
                            ("dotcode_scene_checks", dotcode_named_controls),

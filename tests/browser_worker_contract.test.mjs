@@ -25,21 +25,21 @@ const select = (enabled, eanUpc, itf, families = {}) =>
   ({symbologies: {enabled, ...(eanUpc === undefined ? {} : {eanUpc}), ...(itf === undefined ? {} : {itf}), ...families}});
 const retail = (supplement = '05') => ({symbology: 'EAN_UPC', text: '4006381333931' + (supplement ?? ''),
   votes: 2, scanlines: 3, qrInfo: null, dataMatrixInfo: null, pdf417Info: null, aztecInfo: null,
-  maxicodeInfo: null, dataBarInfo: null, dotcodeInfo: null, eanUpcInfo: {subtype: 'EAN_13', supplement}, itfInfo: null});
+  maxicodeInfo: null, dataBarInfo: null, dotcodeInfo: null, eanUpcInfo: {subtype: 'EAN_13', supplement}, itfInfo: null, hanXinInfo: null});
 const itf = (subtype = 'IATA_2_OF_5', text = '00123') => ({symbology: 'ITF', text, votes: 2, scanlines: 3,
   qrInfo: null, dataMatrixInfo: null, pdf417Info: null, aztecInfo: null, maxicodeInfo: null,
-  dataBarInfo: null, dotcodeInfo: null, eanUpcInfo: null, itfInfo: {subtype}});
+  dataBarInfo: null, dotcodeInfo: null, eanUpcInfo: null, itfInfo: {subtype}, hanXinInfo: null});
 const databar = (linkage = 'CC_B') => ({symbology: 'GS1_DATABAR',
   text: linkage === 'LINKED_UNREAD' ? '10ABC' : '10ABC\x1d21123', votes: 2, scanlines: 3,
   qrInfo: null, dataMatrixInfo: null, pdf417Info: null, aztecInfo: null, maxicodeInfo: null, dotcodeInfo: null,
-  eanUpcInfo: null, itfInfo: null,
+  eanUpcInfo: null, itfInfo: null, hanXinInfo: null,
   dataBarInfo: {layout: 'EXPANDED', dataRows: 1, linkage, primaryLength: 5,
     secondaryOffset: linkage === 'LINKED_UNREAD' ? null : 6,
     extraPackets: linkage === 'CC_B' ? [{identifier: ']e1', bytes: [49, 48, 65]},
       {identifier: ']e2', bytes: [0, 29, 128, 255]}] : []}});
 const dotcode = () => ({symbology: 'DOTCODE', text: '', votes: 1, scanlines: 0,
   qrInfo: null, dataMatrixInfo: null, pdf417Info: null, aztecInfo: null, maxicodeInfo: null, dataBarInfo: null,
-  eanUpcInfo: null, itfInfo: null,
+  eanUpcInfo: null, itfInfo: null, hanXinInfo: null,
   dotcodeInfo: {payloadBytes: new Uint8Array([0, 255, 65, 0]), hasText: false, rows: 20, columns: 17,
     mask: 3, correctedCodewords: 0, gs1: false, readerProgramming: false, macroFormat: null,
     eciControls: [{offset: 0, assignment: 899}, {offset: 4, assignment: 26}], sequenceIndex: null, sequenceCount: null}});
@@ -54,6 +54,10 @@ const pdf = (variant = 'micro') => ({...dotcode(), symbology: 'PDF417', dotcodeI
 }});
 const fixedDataBar = (layout, dataRows) => ({...databar(), text: '0113112345678906',
   dataBarInfo: {layout, dataRows, linkage: 'STANDALONE', primaryLength: 16, secondaryOffset: null, extraPackets: []}});
+const hanxin = () => ({...dotcode(), symbology: 'HAN_XIN', fitError: 0, dotcodeInfo: null,
+  hanXinInfo: {payloadBytes: new Uint8Array([0, 29, 255]), hasText: false, version: 5, level: 2,
+    mask: 3, correctedCodewords: 0, gs1: false,
+    eciControls: [{offset: 0, assignment: 999999}, {offset: 0, assignment: 899}, {offset: 3, assignment: 26}]}});
 
 function peer(t, readiness = {}) {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'Worker');
@@ -71,14 +75,14 @@ function peer(t, readiness = {}) {
       if (message.type === 'init') {
         this.init = message;
         queueMicrotask(() => this.emit({type: 'ready', session: message.session,
-          requestId: 0, operation: 'init', ownerProfile: message.ownerProfile, protocolVersion: 12, optionsContractVersion: 6,
-          supportedSymbologies: 0x7ee70, execution: {...allocation}, resourceFetchMs: 0, ...readiness}));
+          requestId: 0, operation: 'init', ownerProfile: message.ownerProfile, protocolVersion: 13, optionsContractVersion: 6,
+          supportedSymbologies: 0xfee70, execution: {...allocation}, resourceFetchMs: 0, ...readiness}));
       }
     }
     emit(data) { this.dispatchEvent(new MessageEvent('message', {data})); }
     answer(request, result = empty(), error) {
       const at = epoch();
-      this.emit({type: 'result', protocolVersion: 12, optionsContractVersion: 6, ownerProfile: this.init.ownerProfile,
+      this.emit({type: 'result', protocolVersion: 13, optionsContractVersion: 6, ownerProfile: this.init.ownerProfile,
         session: this.init.session, requestId: request.requestId,
         operation: request.operation, result, error,
         timing: {receivedAt: at, startedAt: at, finishedAt: at}});
@@ -111,9 +115,9 @@ test('bounded accepted queue snapshots inputs and rejects overflow before readin
   assert.deepEqual(owner.execution, {availableCpus: 8, participantLimit: 1,
     poolHelpers: 0, participantsUsed: 0, peakParticipants: 0});
   assert.deepEqual(owner.supportedSymbologies, ['CODE_128', 'CODE_39', 'CODE_93', 'QR_CODE', 'DATA_MATRIX',
-    'PDF417', 'AZTEC', 'MAXICODE', 'GS1_DATABAR', 'DOTCODE', 'EAN_UPC', 'ITF']);
+    'PDF417', 'AZTEC', 'MAXICODE', 'GS1_DATABAR', 'DOTCODE', 'EAN_UPC', 'ITF', 'HAN_XIN']);
   const worker = workers[0];
-  assert.equal(worker.init.supportedSymbologies, 0x7ee70);
+  assert.equal(worker.init.supportedSymbologies, 0xfee70);
   const pixels = new Uint8Array([42]);
   const first = owner.scanGray(pixels, 1, 1, 1, {budgetMs: 5000, ...select(['EAN_UPC'])});
   const firstPacket = worker.messages.at(-1);
@@ -149,7 +153,7 @@ test('bounded accepted queue snapshots inputs and rejects overflow before readin
   await close(owner, worker);
 });
 
-test('Flutter preserves its pre-marshalling epoch and original finite budget on worker12', async t => {
+test('Flutter preserves its pre-marshalling epoch and original finite budget on worker13', async t => {
   const workers = peer(t);
   const owner = await createWorkerScanner();
   const worker = workers[0];
@@ -158,7 +162,7 @@ test('Flutter preserves its pre-marshalling epoch and original finite budget on 
   const result = submitFlutterRequest(owner, entry, 'scanGray', new Uint8Array([42]), 1, 1, 1,
     {budgetMs: 1, ...select(['EAN_UPC'], {supplement: 'READ_IF_FOUND'})});
   const request = worker.messages.at(-1);
-  assert.equal(request.protocolVersion, 12);
+  assert.equal(request.protocolVersion, 13);
   assert.equal(request.originalEntry, entry);
   assert.equal(request.args[4].budgetMs, 1);
   worker.answer(request, {...empty(), barcodes: [retail()]});
@@ -174,7 +178,8 @@ test('selection words retain sparse family IDs, defaults, duplicates and explici
       scanOptions(options, false, supplied);
     return [symbologyMask, subtypeMask, supplementPolicy, itfSubtypeMask, itfMinLength, itfMaxLength];
   };
-  assert.deepEqual(words(), [0x7ee70, 0xf, 0, 7, 0, -1]);
+  assert.deepEqual(words(), [0xfee70, 0xf, 0, 7, 0, -1]);
+  assert.deepEqual(words(select(['HAN_XIN'])), [0x80000, 0xf, 0, 7, 0, -1]);
   assert.deepEqual(words(select(['CODE_128', 'GS1_DATABAR', 'DOTCODE', 'EAN_UPC'])), [0x38010, 0xf, 0, 7, 0, -1]);
   assert.deepEqual(words(select([])), [0, 0xf, 0, 7, 0, -1]);
   assert.deepEqual(words(select(['EAN_UPC'], {subtypes: []}), true), [0x20000, 0, 0, 7, 0, -1]);
@@ -479,11 +484,51 @@ test('malformed or disabled QR, PDF and DataBar evidence aborts the entire worke
   }
 });
 
+test('Han Xin retains independent bytes and ordered ECI through supplied decode and close', async t => {
+  const workers = peer(t), owner = await createWorkerScanner();
+  const worker = workers[0], pixels = new Uint8Array([255]);
+  const input = hanxin();
+  const pending = owner.decodeRegionsGray(pixels, 1, 1, 1, [], select(['HAN_XIN']));
+  worker.answer(worker.messages.at(-1), structuredClone({...empty(), barcodes: [input]}));
+  const [retained] = (await pending).barcodes;
+  await close(owner, worker);
+  input.hanXinInfo.payloadBytes[2] = 42;
+  input.hanXinInfo.eciControls[0].assignment = 3;
+  assert.equal(retained.text, '');
+  assert.deepEqual(retained.hanXinInfo.payloadBytes, new Uint8Array([0, 29, 255]));
+  assert.deepEqual(retained.hanXinInfo.eciControls,
+    [{offset: 0, assignment: 999999}, {offset: 0, assignment: 899}, {offset: 3, assignment: 26}]);
+});
+
+test('worker13 rejects malformed Han Xin metadata before dispatching waiting pixels', async t => {
+  const workers = peer(t), pixels = new Uint8Array([255]);
+  for (const change of [
+    b => { delete b.hanXinInfo; },
+    b => { b.hanXinInfo.gs1 = true; },
+    b => { b.hanXinInfo.eciControls[2].offset = 4; },
+    b => { b.hanXinInfo.correctedCodewords = 21; }, // Version 5 level 2 has 20 parity words.
+    b => { b.hanXinInfo.payloadBytes = new Uint8Array(8).subarray(1, 4); },
+    b => { b.text = 'not a projection'; },
+  ]) {
+    const owner = await createWorkerScanner(), worker = workers.at(-1);
+    const active = owner.scanGray(pixels, 1, 1, 1, select(['HAN_XIN']));
+    const waiting = owner.scanGray(pixels, 1, 1, 1);
+    const rejected = Promise.all([active, waiting].map(request => assert.rejects(request,
+      error => /invalid Han Xin/u.test(error.message) && error.fatal)));
+    const record = hanxin();
+    change(record);
+    worker.answer(worker.messages.at(-1), {...empty(), barcodes: [record]});
+    await rejected;
+    assert.equal(worker.messages.length, 2);
+    assert.equal(worker.terminated, true);
+  }
+});
+
 for (const [contract, readiness] of [['options', {optionsContractVersion: 5}],
-  ['old worker', {protocolVersion: 11}], ['future worker', {protocolVersion: 13}],
+  ['old worker', {protocolVersion: 12}], ['future worker', {protocolVersion: 14}],
   ['missing owner profile', {ownerProfile: undefined}], ['wrong owner profile', {ownerProfile: 'regions'}],
   ['wrong init operation', {operation: 'scanGray'}],
-  ['old capability', {supportedSymbologies: 0x7fe70}], ['unknown capability', {supportedSymbologies: 0x7fff0}]])
+  ['old capability', {supportedSymbologies: 0x7ee70}], ['unknown capability', {supportedSymbologies: 0xffe70}]])
 test(`stale ${contract} contract fails closed before accepting pixels`, async t => {
   const workers = peer(t, readiness);
   await assert.rejects(createWorkerScanner(), hasCode('INITIALIZATION_FAILED'));
@@ -500,7 +545,7 @@ test('a mismatched reply generation fails the active request before pumping queu
   const rejected = Promise.all([active, queued].map(request =>
     assert.rejects(request, /incompatible Barry worker response protocol/u)));
   const {session, requestId, operation} = worker.messages.at(-1);
-  worker.emit({type: 'result', protocolVersion: 11, optionsContractVersion: 5, session, requestId, operation});
+  worker.emit({type: 'result', protocolVersion: 12, optionsContractVersion: 6, session, requestId, operation});
   await rejected;
   assert.equal(worker.messages.length, 2);
   assert.equal(worker.terminated, true);
@@ -742,7 +787,7 @@ test('a direct helper fatal port rejects both accepted requests and terminates t
   const channels = [new MessageChannel(), new MessageChannel()];
   t.after(() => { for (const channel of channels) { channel.port1.close(); channel.port2.close(); } });
   for (const [index, channel] of channels.entries()) {
-    worker.init.fatalPort.postMessage({type: 'barry-helper-port', protocolVersion: 12,
+    worker.init.fatalPort.postMessage({type: 'barry-helper-port', protocolVersion: 13,
       index, port: channel.port1}, [channel.port1]);
   }
   await delay(10);
@@ -820,9 +865,9 @@ async function helperManager(t, {badReady = false, staleReady = false, staleCapa
       this.init = message;
       if (workers.indexOf(this) === failPost) throw new Error('helper transport failed');
       queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', {data: {
-        type: 'wasm_bindgen_worker_ready', protocolVersion: staleReady && workers[1] === this ? 11 : 12,
+        type: 'wasm_bindgen_worker_ready', protocolVersion: staleReady && workers[1] === this ? 12 : 13,
         optionsContractVersion: badReady && workers[1] === this ? 5 : 6,
-        supportedSymbologies: staleCapability && workers[1] === this ? 0x7fe70 : 0x7ee70, resourceFetchMs: 1}})));
+        supportedSymbologies: staleCapability && workers[1] === this ? 0x7ee70 : 0xfee70, resourceFetchMs: 1}})));
     }
     terminate() { this.terminated = true; this.init?.fatalPort.close(); }
   }
@@ -850,14 +895,14 @@ async function helperManager(t, {badReady = false, staleReady = false, staleCapa
 
 test('all requested helpers are ready before pool build and close terminates every helper', async t => {
   const state = await helperManager(t);
-  assert.equal(state.pool.workerProtocolVersion, 12);
+  assert.equal(state.pool.workerProtocolVersion, 13);
   await state.start();
   await delay(10);
   assert.equal(state.builds(), 1);
   assert.equal(state.pool.threadPoolHelperCount(), 3);
   assert.equal(state.ports.length, 3);
-  assert.ok(state.workers.every(worker => worker.init.protocolVersion === 12 &&
-    worker.init.optionsContractVersion === 6 && worker.init.supportedSymbologies === 0x7ee70));
+  assert.ok(state.workers.every(worker => worker.init.protocolVersion === 13 &&
+    worker.init.optionsContractVersion === 6 && worker.init.supportedSymbologies === 0xfee70));
   assert.equal(state.pool.threadPoolResourceFetchMs(), 3);
   state.pool.closeThreadPool();
   assert.equal(state.workers.every(worker => worker.terminated), true);
@@ -1032,7 +1077,7 @@ test('idle helper death retains the first cause on future work, not a user close
   const channel = new MessageChannel();
   t.after(() => channel.port2.close());
   const stopped = new Promise(resolve => worker.addEventListener('terminated', resolve, {once: true}));
-  worker.init.fatalPort.postMessage({type: 'barry-helper-port', protocolVersion: 12,
+  worker.init.fatalPort.postMessage({type: 'barry-helper-port', protocolVersion: 13,
     index: 0, port: channel.port1}, [channel.port1]);
   channel.port2.postMessage({type: 'barry-helper-fatal', error: {name: 'RuntimeError', message: 'idle trap',
     cause: {name: 'Error', message: 'helper reported first', stack: 'helper-stack'}}});
@@ -1089,8 +1134,8 @@ async function entryFixture(t, {entry = 'worker-entry.mjs', staleGlue = false} =
   await writeFile(join(dir, 'serial', 'barry_wasm.js'), `
     export default function init() { self.trace.push('init'); }
     export const optionsContractVersion = () => 6;
-    export const ${staleGlue ? 'ownerProfileProtocolVersion' : 'ownerProfileProtocolVersion12'} = () => 12;
-    export const supportedSymbologies = () => 0x7ee70;
+    export const ${staleGlue ? 'ownerProfileProtocolVersion12' : 'ownerProfileProtocolVersion13'} = () => 13;
+    export const supportedSymbologies = () => 0xfee70;
     export const initializeClock = () => self.trace.push('clock');
     export const wasmMemory = () => new WebAssembly.Memory({initial: 1});
     export class WasmScanner {
@@ -1114,8 +1159,8 @@ async function entryFixture(t, {entry = 'worker-entry.mjs', staleGlue = false} =
     });
   }
   await import(pathToFileURL(join(dir, entry)).href);
-  const envelope = {session: crypto.randomUUID(), optionsContractVersion: 6, protocolVersion: 12,
-    supportedSymbologies: 0x7ee70, ownerProfile: 'regions'};
+  const envelope = {session: crypto.randomUUID(), optionsContractVersion: 6, protocolVersion: 13,
+    supportedSymbologies: 0xfee70, ownerProfile: 'regions'};
   return {scope, send: data => {
     const reply = new Promise(resolve => scope.addEventListener('outbound', event => resolve(event.data), {once: true}));
     scope.dispatchEvent(new MessageEvent('message', {data: {...envelope, ...data}}));
@@ -1141,7 +1186,7 @@ for (const profile of ['regions', 'combined']) {
   });
 }
 
-for (const override of [{protocolVersion: 11}, {optionsContractVersion: 5}, {ownerProfile: undefined}, {ownerProfile: 'auto'}]) {
+for (const override of [{protocolVersion: 12}, {optionsContractVersion: 5}, {ownerProfile: undefined}, {ownerProfile: 'auto'}]) {
   test(`entry rejects incompatible init ${JSON.stringify(override)} before owner construction`, {timeout: 10000}, async t => {
     const {scope, send} = await entryFixture(t);
     const response = await send({...serialInit, ...override});
@@ -1164,13 +1209,13 @@ test('new helper reports fatal to both old pool and supervising parent', {timeou
   const channel = new MessageChannel();
   t.after(() => { channel.port1.close(); channel.port2.close(); });
   const parent = new Promise(resolve => { channel.port1.onmessage = event => resolve(event.data); });
-  const pool = await send({type: 'wasm_bindgen_worker_init', protocolVersion: 11, fatalPort: channel.port2});
+  const pool = await send({type: 'wasm_bindgen_worker_init', protocolVersion: 12, fatalPort: channel.port2});
   assert.equal(pool.type, 'barry-helper-fatal');
   assert.deepEqual(await parent, pool);
   assert.equal(scope.closed, true);
 });
 
-for (const override of [{operation: 'scanGray'}, {operation: 'findRegionsGray'}, {ownerProfile: 'combined'}, {protocolVersion: 11}]) {
+for (const override of [{operation: 'scanGray'}, {operation: 'findRegionsGray'}, {ownerProfile: 'combined'}, {protocolVersion: 12}]) {
   test(`negotiated regions entry contains incompatible request ${JSON.stringify(override)}`, {timeout: 10000}, async t => {
     const {scope, send} = await entryFixture(t);
     assert.equal((await send(serialInit)).type, 'ready');

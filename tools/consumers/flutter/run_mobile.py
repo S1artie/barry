@@ -35,7 +35,8 @@ def process_facts(line, expected):
         assert {path.rsplit("/", 1)[-1] for path in paths} == {"libbarry.so", "libbarry_owner.so"}, paths
     assert observed == {"abi": expected, "dart2wasm": False, "threads": False,
                         "initializationFailure": False, "ean": "4006381333931", "dotcode": "00ff4100",
-                        "dataBarLinkage": ["ccA", "linkedUnread", "ccA"]}, facts
+                        "dataBarLinkage": ["ccA", "linkedUnread", "ccA"],
+                        "hanXinPayloads": ["00ff1d", "e6b189c3a9", "4142431d3132333435363738", ""]}, facts
     return facts
 
 

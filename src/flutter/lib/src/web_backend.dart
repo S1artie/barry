@@ -100,6 +100,7 @@ const _familyNames = [
   'DOTCODE',
   'EAN_UPC',
   'ITF',
+  'HAN_XIN',
 ];
 const _retailNames = ['EAN_13', 'EAN_8', 'UPC_A', 'UPC_E'];
 const _supplements = [
@@ -180,7 +181,7 @@ Future<ScannerBackend> openBackend({
   required bool threadedWeb,
 }) async {
   final (entry, client) = await (_modules ??= _load());
-  if (entry.optionsContractVersion != 6 || entry.workerProtocolVersion != 12) {
+  if (entry.optionsContractVersion != 6 || entry.workerProtocolVersion != 13) {
     throw const BarryException(
       BarryErrorCode.initializationFailed,
       'Incompatible Barry browser options or worker version',

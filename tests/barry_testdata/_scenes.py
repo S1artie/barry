@@ -23,6 +23,7 @@ from barry.geometry import canonical_corners
 from ._encoding import EncodedBarcode
 from ._profiles import PHASE_SEED_VERSION, frame_fractions as _frame_fractions, resolve_profile
 from . import _aztec, _damage, _databar, _datamatrix, _dotcode, _ean_upc, _maxicode, _pdf417, _qr
+from . import _hanxin
 from . import _itf
 
 CATEGORIES = (
@@ -63,9 +64,10 @@ def _label(encoded: EncodedBarcode, *, pixels_per_module: float = 3.0,
         return _databar_label(encoded, pixels_per_module, body_height)
     if isinstance(encoded, _dotcode.DotCodeBarcode):
         return _dot_label(encoded, pixels_per_module, body_height)
-    if isinstance(encoded, (_aztec.AztecBarcode, _qr.MatrixBarcode,
+    if isinstance(encoded, (_aztec.AztecBarcode, _hanxin.HanXinBarcode, _qr.MatrixBarcode,
                             _datamatrix.MatrixBarcode, _pdf417.StackedBarcode)):
-        family = (_aztec if isinstance(encoded, _aztec.AztecBarcode) else
+        family = (_hanxin if isinstance(encoded, _hanxin.HanXinBarcode) else
+                  _aztec if isinstance(encoded, _aztec.AztecBarcode) else
                   _pdf417 if isinstance(encoded, _pdf417.StackedBarcode) else
                   _datamatrix if isinstance(encoded, _datamatrix.MatrixBarcode) else _qr)
         body, metadata = family.label_geometry(encoded, body_height, pixels_per_module)
@@ -73,7 +75,8 @@ def _label(encoded: EncodedBarcode, *, pixels_per_module: float = 3.0,
         row_pitch = metadata.get("pixels_per_row", pitch)
         width, height = metadata["label_size"]
         quiet = metadata["quiet_modules"][0]
-        image = Image.new("RGB", (width * 8, height * 8), "white")
+        paper, ink = ("black", "white") if metadata.get("inverted") else ("white", "black")
+        image = Image.new("RGB", (width * 8, height * 8), paper)
         draw = ImageDraw.Draw(image)
         for y, row in enumerate(encoded.matrix):
             for x, dark in enumerate(row):
@@ -82,7 +85,7 @@ def _label(encoded: EncodedBarcode, *, pixels_per_module: float = 3.0,
                     top = round((quiet * pitch + y * row_pitch) * 8)
                     right = round((x + quiet + 1) * pitch * 8)
                     bottom = round((quiet * pitch + (y + 1) * row_pitch) * 8)
-                    draw.rectangle((left, top, right - 1, bottom - 1), fill="black")
+                    draw.rectangle((left, top, right - 1, bottom - 1), fill=ink)
         return image, body, metadata
     retail = isinstance(encoded, _ean_upc.RetailBarcode)
     if retail:
@@ -730,6 +733,7 @@ def _render_components(encoded: EncodedBarcode, index: int, scene_seed: int,
                   "template_index": template, "encoding": (
                       _maxicode.metadata(encoded) if isinstance(encoded, _maxicode.MaxiCodeBarcode) else
                       _databar.metadata(encoded) if isinstance(encoded, _databar.DataBarBarcode) else
+                      _hanxin.metadata(encoded) if isinstance(encoded, _hanxin.HanXinBarcode) else
                       _dotcode.metadata(encoded) if isinstance(encoded, _dotcode.DotCodeBarcode) else
                       _ean_upc.metadata(encoded) if isinstance(encoded, _ean_upc.RetailBarcode) else
                       _itf.metadata(encoded) if isinstance(encoded, _itf.MixedItfBarcode) else
@@ -761,6 +765,8 @@ def _render_components(encoded: EncodedBarcode, index: int, scene_seed: int,
                                         if subtype_coverage is None else subtype_coverage)
     if isinstance(encoded, _aztec.AztecBarcode):
         parameters["aztec_coverage"] = _aztec.coverage(index)
+    if isinstance(encoded, _hanxin.HanXinBarcode):
+        parameters["han_xin_coverage"] = _hanxin.coverage(index)
     if isinstance(encoded, _maxicode.MaxiCodeBarcode):
         parameters["maxicode_coverage"] = _maxicode.coverage(index)
     if isinstance(encoded, _databar.DataBarBarcode):
@@ -799,7 +805,7 @@ def _projected_diagnostics(encoded, body, forward, size, source_ppm, *,
         axes = [float(horizontal.min()), float(diagonal.min())]
         widths = horizontal.ravel()
     elif isinstance(encoded, (_aztec.AztecBarcode, _qr.MatrixBarcode, _dotcode.DotCodeBarcode,
-                              _datamatrix.MatrixBarcode, _pdf417.StackedBarcode)):
+                              _datamatrix.MatrixBarcode, _pdf417.StackedBarcode, _hanxin.HanXinBarcode)):
         rows, columns = len(encoded.matrix), len(encoded.matrix[0])
         row_pitch = source_ppm * encoded.row_height if isinstance(encoded, _pdf417.StackedBarcode) else source_ppm
         yy, xx = np.mgrid[:rows + 1, :columns + 1]

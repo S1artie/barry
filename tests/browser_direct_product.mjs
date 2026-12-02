@@ -18,9 +18,9 @@ export async function directOwnerContract({execution, maxParticipants}) {
   const glue = await import(`/${execution}/barry_wasm.js`);
   const binary = await glue.default();
   for (const peer of [glue, binary]) {
-    check(typeof peer.workerProtocolVersion === 'undefined' &&
-      peer.ownerProfileProtocolVersion12() === api.workerProtocolVersion,
-    'generation-specific glue and Wasm exports (no v10 alias)');
+    check(typeof peer.ownerProfileProtocolVersion12 === 'undefined' &&
+      peer.ownerProfileProtocolVersion13() === api.workerProtocolVersion,
+    'generation-specific glue and Wasm exports (no v12 alias)');
   }
   const opts = {execution, maxParticipants};
   const scanner = new api.Scanner(opts), decoder = new api.RegionDecoder(opts);

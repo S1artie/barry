@@ -29,7 +29,7 @@ def main(root):
     identity = inspect_backend()
     bundled = Path(barry.__file__).resolve().parent / '_native' / identity.platform_key
     assert identity.path.is_relative_to(bundled)
-    assert (identity.abi_version, identity.options_contract, identity.capability_mask) == (15, 6, 0x7ee70)
+    assert (identity.abi_version, identity.options_contract, identity.capability_mask) == (16, 6, 0xfee70)
     # An invalid explicit path must not fall back to the bundled library.
     for bad, code in ((root / 'no-such-backend', 'not_found'), (root / 'controls.json', 'load_failed')):
         try:

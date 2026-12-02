@@ -12,7 +12,7 @@ from flutter_notice_pack import confined_file, confined_name, facts, file_fact, 
 BARRY_GROUP = {
     'LICENSE': 'barry', 'LICENSE-Code128': 'zxing', 'NOTICE-Code128': 'zxing',
     'NOTICE-LinearFormats': 'zxing', 'NOTICE-MaxiCode': 'zint', 'NOTICE-PDF417': 'zint',
-    'NOTICE-DotCode': 'zint',
+    'NOTICE-DotCode': 'zint', 'NOTICE-HanXin': 'hanxin',
 }
 ICONS = 'fonts/MaterialIcons-Regular.otf'
 ROBOTO = 'fonts/fallback/Roboto-Regular.ttf'

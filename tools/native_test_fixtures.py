@@ -316,7 +316,7 @@ def create_native_release(directory, inputs, source_identity, exports=None, keys
             receipt["provisioning"][key]["host_execution"] = {"mode": "direct", "producer_host": "linux-x86_64"}
         receipt["receipt_identity"] = proof.digest(receipt)
         write_json(product / "build.json", receipt)
-        manifest["artifacts"][key] = {"path": f"{key}/{binary.name}", **proof.facts(binary), "abi": 15, "jni": 11,
-                                       "options_contract": 6, "supported_symbologies": 0x7ee70, "receipt": f"{key}/build.json"}
+        manifest["artifacts"][key] = {"path": f"{key}/{binary.name}", **proof.facts(binary), "abi": 16, "jni": 12,
+                                       "options_contract": 6, "supported_symbologies": 0xfee70, "receipt": f"{key}/build.json"}
     write_json(directory / "native-manifest.json", manifest)
     return manifest

@@ -514,6 +514,12 @@
       "notice": ["LICENSE"],
       "provenance": "Versioned public/protected API contract derived from Barry's exported Java declarations; compared against compiled class descriptors at packaging."
     },
+    "src/java/api/1.0.1-jni12.txt": {
+      "license": "MIT",
+      "kind": "metadata",
+      "notice": ["LICENSE"],
+      "provenance": "Versioned public/protected API contract derived from Barry's exported Java declarations; compared against compiled class descriptors at packaging."
+    },
     "src/java/src/test/resources/fixtures/code_128-000000.gray.gz": {
       "license": "MIT",
       "kind": "generated-fixture",
@@ -1234,6 +1240,14 @@
         "src/rust/NOTICE-DotCode"
       ],
       "provenance": "Retained Zint 2.15.0 backend/dotcode.c symbol map and backend/tests/test_dotcode.c named grids from commit 4896136bdbebb1a0908a5cc419513efa5bf4bf70; full Robin Stuart copyrights and BSD grant included."
+    },
+    "src/rust/NOTICE-HanXin": {
+      "license": "BSD-3-Clause AND MIT",
+      "kind": "attribution",
+      "notice": [
+        "src/rust/NOTICE-HanXin"
+      ],
+      "provenance": "Han Xin layouts from pinned Zint 2.15.0 cross-checked against BWIPP 3f2f6f3; exact GS1 test inputs and matrices from the pinned BWIPP writer."
     },
     "src/rust/NOTICE-LinearFormats": {
       "license": "MIT AND Apache-2.0",

@@ -80,8 +80,8 @@ def row_for(task, status='success'):
 ALLOCATION = {'available_cpus': 2, 'resolved_participants': 2}
 EXECUTION = {'available_cpus': 2, 'participant_limit': 2, 'pool_helpers': 1,
              'participants_used': 0, 'peak_participants': 0}
-READY = {'ready': True, 'operation': 'scan', 'protocol_version': 10, 'options_contract': 6,
-         'supported_symbologies': 0x7ee70, 'execution': EXECUTION}
+READY = {'ready': True, 'operation': 'scan', 'protocol_version': 11, 'options_contract': 6,
+         'supported_symbologies': 0xfee70, 'execution': EXECUTION}
 SELECTION_DEFAULTS = {'itf_subtypes': 7, 'itf_min_length': 0, 'itf_max_length': -1,
                       'qr_subtypes': 7, 'pdf417_subtypes': 3, 'databar_subtypes': 127,
                       'databar_read_linked_component': 1}
@@ -90,6 +90,8 @@ NULLABLE_INFO = dict.fromkeys(('qr_info', 'data_matrix_info', 'pdf417_info', 'az
 
 
 def raw_scan(options, barcodes, **changes):
+    if options['protocol_version'] == 11:
+        barcodes = [{'han_xin_info': None, **record} for record in barcodes]
     return {'request_options': options, 'barcodes': [{**NULLABLE_INFO, **record} for record in barcodes],
             'elapsed_ms': 2., 'outer_elapsed_ms': 3., 'localization_ms': 1.,
             'complete': True, 'stop_reason': 'complete', 'execution': EXECUTION, **changes}
@@ -149,6 +151,7 @@ def retail_record(truth, **changes):
     return {'text': truth['value'], 'symbology': 'EAN_UPC', 'corners': truth['corners'],
             'votes': 2, 'scanlines': 3, 'itf_info': None,
             'ean_upc_info': {'subtype': truth['retail_subtype'], 'supplement': truth['retail_supplement']},
+            'han_xin_info': None,
             **changes}
 
 
@@ -218,7 +221,7 @@ class PolicyAndReportTests(unittest.TestCase):
         from barry_testdata import SUPPORTED_SYMBOLOGIES
 
         selectors = ('code128', 'code39', 'code93', 'qrcode', 'datamatrix', 'pdf417',
-                     'aztec', 'maxicode', 'gs1databar', 'dotcode', 'eanupc', 'itf')
+                     'aztec', 'maxicode', 'gs1databar', 'dotcode', 'eanupc', 'itf', 'hanxin')
         self.assertEqual(set(raw_protocol.SYMBOLOGY_NAMES), set(SUPPORTED_SYMBOLOGIES))
         for suffix in ('', '-allEnabled'):
             cases = [(f'quality-{slug}{suffix}', (kind,))
@@ -236,7 +239,7 @@ class PolicyAndReportTests(unittest.TestCase):
                     self.assertIs(run.call_args.kwargs['persistent_test_data'], False)
 
     def test_quality_aggregate_subsumes_explicit_members(self):
-        self.assertEqual(len(raw_protocol.SYMBOLOGY_NAMES), 12)
+        self.assertIn('HAN_XIN', raw_protocol.SYMBOLOGY_NAMES)
         self.assertNotIn('quality-itf14', test_cli.QUALITY_SUITES)
         for suffix in ('', '-allEnabled'):
             args = ['test.py', '--suite', f'quality-dotcode{suffix}', '--suite', f'quality{suffix}']
@@ -325,7 +328,7 @@ class PolicyAndReportTests(unittest.TestCase):
     def test_retail_quota_and_floors_do_not_pool_halves(self):
         from barry_testdata import default_count
 
-        self.assertEqual(sum(default_count(kind) for kind in raw_protocol.SYMBOLOGY_NAMES), 13_000)
+        self.assertEqual(sum(default_count(kind) for kind in raw_protocol.SYMBOLOGY_NAMES), 14_000)
         cases = planned_tasks('EAN_UPC', default_count('EAN_UPC'))
         self.assertEqual(len(cases), 2000)
         self.assertEqual(Counter((case['retail_strata']['subtype'], case['retail_strata']['supplement_length'])
@@ -387,8 +390,8 @@ class PolicyAndReportTests(unittest.TestCase):
         types = ['QR_CODE', 'PDF417', 'GS1_DATABAR']
         self.assertEqual(quality._named_operations(types), ('scan', 'decode_regions', 'find_regions'))
         for all_enabled, budget, policy in ((False, 500, quality.POLICY), (True, 1000, quality.ALL_ENABLED_POLICY)):
-            masks = dict(zip(types, (0x7ee70,) * 3 if all_enabled else (0x200, 0x800, 0x8000), strict=True))
-            requests = {kind: {'protocol_version': 10, 'options_contract': 6, 'enabled_mask': mask,
+            masks = dict(zip(types, (0xfee70,) * 3 if all_enabled else (0x200, 0x800, 0x8000), strict=True))
+            requests = {kind: {'protocol_version': 11, 'options_contract': 6, 'enabled_mask': mask,
                                'max_regions': 32, 'budget_ms': budget, 'ean_upc_subtypes': 15,
                                'supplement_policy': int(all_enabled), **SELECTION_DEFAULTS}
                         for kind, mask in masks.items()}
@@ -397,22 +400,89 @@ class PolicyAndReportTests(unittest.TestCase):
                       'profile': 'packaged default', 'budget_ms': budget, 'max_regions': 32,
                       'symbology_masks_by_type': masks, 'request_options_by_type': requests, 'counts_by_type': counts}}
             self.assertEqual(quality._report_schedule(report, mode='current'), (masks, requests, counts))
-            word = 'databar_read_linked_component'
-            raw9 = {kind: {key: value for key, value in options.items() if key != word}
-                    for kind, options in requests.items()}
-            for options in raw9.values():
-                options.update(protocol_version=9, options_contract=5)
-            legacy = {'policy': policy, 'settings': {**report['settings'], 'request_options_by_type': raw9}}
-            self.assertEqual(quality._report_schedule(legacy, mode='subtypes-raw9'), (masks, raw9, counts))
-            for wrong_report, mode in ((legacy, 'current'), (report, 'subtypes-raw9')):
-                with self.assertRaisesRegex(ValueError, 'replay scope'):
-                    quality._report_schedule(wrong_report, mode=mode)
+            old_masks = dict.fromkeys(types, 0x7ee70) if all_enabled else masks
+            for epoch, mode, contract in ((9, 'subtypes-raw9', 5), (10, 'linked-component-raw10', 6)):
+                retained = {kind: {**options, 'enabled_mask': old_masks[kind],
+                                  'protocol_version': epoch, 'options_contract': contract}
+                            for kind, options in requests.items()}
+                if epoch == 9:
+                    for options in retained.values():
+                        del options['databar_read_linked_component']
+                legacy = {'policy': policy, 'settings': {**report['settings'],
+                          'symbology_masks_by_type': old_masks, 'request_options_by_type': retained}}
+                self.assertEqual(quality._report_schedule(legacy, mode=mode), (old_masks, retained, counts))
+                for wrong_report, wrong_mode in ((legacy, 'current'), (report, mode)):
+                    with self.assertRaisesRegex(ValueError, 'replay scope'):
+                        quality._report_schedule(wrong_report, mode=wrong_mode)
             for key, value in (('selected_types', list(reversed(types))),
                                ('selected_types', ['QR_CODE', 'PDF417', 'MICROPDF417', 'GS1_DATABAR']),
                                ('request_options_by_type', {**requests, 'QR_CODE': {**requests['QR_CODE'], 'qr_subtypes': 2}})):
                 forged = {'policy': policy, 'settings': {**report['settings'], key: value}}
                 with self.subTest(all_enabled=all_enabled, key=key), self.assertRaisesRegex(ValueError, 'replay scope'):
                     quality._report_schedule(forged, mode='current')
+
+    def test_han_xin_gates_share_frozen_scene_truth_but_reject_substituted_results(self):
+        from barry_testdata._scenes import CATEGORIES
+
+        kind = 'HAN_XIN'
+        inputs = []
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for all_enabled, mask, budget in ((False, 0x80000, 500), (True, 0xfee70, 1000)):
+                request = quality._ordinary_options(kind, mask, budget)
+                contracts, planned = quality._plan_memory({kind: 1000}, {kind: request})
+                contract, fingerprint = contracts[kind]
+                self.assertEqual(contract['generator_version'], 18)
+                self.assertEqual(contract['generation_profile']['input']['profile_version'], 5)
+                self.assertEqual(Counter(task['category'] for task in planned),
+                                 {name: 1000 * CATEGORIES.count(name) // 10 for name in set(CATEGORIES)})
+                self.assertEqual(sum(task['category'] == 'clean' for task in planned), 200)
+                self.assertEqual(quality._required_successes(kind, len(planned)), 900)
+                self.assertEqual((request['enabled_mask'], request['budget_ms'], request['max_regions']),
+                                 (mask, budget, 32))
+                task, _, pixels = quality._materialize(planned[0])
+                inputs.append((fingerprint, task['entry'], pixels))
+                ref = task['grading_reference']
+                obj, = ref['objects']
+                info = {**obj['han_xin_info'], 'payload_bytes': list(bytes.fromhex(obj['payload_bytes_hex'])),
+                        'has_text': obj['value'] is not None, 'corrected_codewords': 0}
+                xs, ys = obj['corners'][::2], obj['corners'][1::2]
+                barcode = {'text': obj['value'] or '', 'symbology': kind, 'corners': obj['corners'],
+                           'left': min(xs), 'right': max(xs), 'top': min(ys), 'bottom': max(ys),
+                           'votes': 1, 'scanlines': 0, 'fit_error': 0., 'han_xin_info': info}
+                good = raw_scan(request, [barcode], elapsed_ms=budget, outer_elapsed_ms=budget)
+                status, error, grade = quality._grade_ordinary(task, ref, good, budget_ms=budget)
+                self.assertEqual((status, error), ('success', None))
+                row = {**row_for(task, status), 'result': good, 'grade': grade}
+                journal = root / 'journal'
+
+                cached = SimpleNamespace(materialized={0: task}, tail_dimensions={})
+
+                def replay(record, *, regenerate=False):
+                    journal.write_bytes(test_support.canonical(record))
+                    return quality._replay_ordinary(
+                        journal, test_support.file_hash(journal), planned[:1],
+                        replayed=quality.Outcomes(planned[:1], None, None, memory=True), dispatched=1,
+                        live=None if regenerate else cached)
+
+                self.assertEqual(replay(row, regenerate=True)[kind]['counts_by_status'], {'success': 1})
+                for changes, expected in (
+                    ({'request_options': {**request, 'enabled_mask': 0x80000 if all_enabled else 0xfee70}},
+                     'changed ordinary replay request'),
+                    ({'elapsed_ms': budget + .01}, 'retained grade differs'),
+                    ({'outer_elapsed_ms': budget + .01}, 'retained grade differs'),
+                    ({'complete': False, 'stop_reason': 'deadline'}, 'retained grade differs'),
+                    ({'barcodes': good['barcodes'] * 2}, 'retained grade differs'),
+                    ({'barcodes': [{**good['barcodes'][0], 'han_xin_info': {
+                        **info, 'mask': (info['mask'] + 1) % 4}}]}, 'retained grade differs'),
+                    ({'barcodes': [{**good['barcodes'][0], 'corners': [v + 100 for v in obj['corners']]}]},
+                     'retained grade differs'),
+                ):
+                    with self.subTest(all_enabled=all_enabled, changes=changes), self.assertRaisesRegex(ValueError, expected):
+                        replay({**row, 'result': {**good, **changes}})
+                with self.assertRaisesRegex(ValueError, 'substituted outcome identity'):
+                    replay({**row, 'reference_sha256': '0' * 64})
+        self.assertEqual(*inputs)
 
     def test_retail_grade_requires_exact_subtype_suffix_multiplicity_and_combined_geometry(self):
         primary = [0, 0, 50, 0, 50, 100, 0, 100]
@@ -592,7 +662,7 @@ class PolicyAndReportTests(unittest.TestCase):
             manifest = {'symbology': 'MAXICODE', 'contract_sha256': 'contract',
                         'manifest_sha256': test_support.file_hash(source_manifest), 'path': str(root)}
             reports = []
-            for suffix, mask in (('', 0x4000), ('-allEnabled', 0x7ee70)):
+            for suffix, mask in (('', 0x4000), ('-allEnabled', 0xfee70)):
                 with self.subTest(suffix=suffix):
                     expected = {'MAXICODE': mask}
 
@@ -1222,7 +1292,7 @@ class OwnerSchedulingTests(unittest.TestCase):
         self.exercise_slots(1)
 
     def test_obsolete_ready_contract_stops_before_admission(self):
-        for changed in ({'protocol_version': 9, 'options_contract': 5}, {'supported_symbologies': 0x7fe70}):
+        for changed in ({'protocol_version': 10}, {'supported_symbologies': 0x7ee70}):
             stats = {'dispatched': 0, 'peak_outstanding': 0, 'owners_initialized': 0, 'owners_closed': 0}
             errors, progress = [], QuietProgress()
             owner = Mock(ready_info={**READY, **changed})
@@ -1235,7 +1305,7 @@ class OwnerSchedulingTests(unittest.TestCase):
                 owner.close.assert_called_once()
                 self.assertEqual(stats['dispatched'], 0)
                 self.assertEqual(journal.count, 0)
-                self.assertIn('invalid raw10 readiness acknowledgment', errors[0])
+                self.assertIn('invalid raw11 readiness acknowledgment', errors[0])
 
     def test_owner_startup_failure_retains_cleanup_errors(self):
         stats = {'dispatched': 0, 'peak_outstanding': 0, 'owners_initialized': 0, 'owners_closed': 0}
@@ -1518,7 +1588,7 @@ class CurrentCacheTests(unittest.TestCase):
             cache = root / 'cache'
             types = ('QR_CODE', 'PDF417')
             counts = dict.fromkeys(types, 10)
-            requests = {kind: quality._ordinary_options(kind, 0x7ee70, 1000) for kind in types}
+            requests = {kind: quality._ordinary_options(kind, 0xfee70, 1000) for kind in types}
             with patch('barry_testdata.generate', side_effect=lambda *args, **kwargs: generate(*args, workers=1, **kwargs)):
                 manifests, _ = quality.prepare_inputs(cache, types, 10, QuietProgress())
             report = {'manifests': manifests, 'input_fingerprint': quality.input_fingerprint(manifests),
@@ -1778,6 +1848,28 @@ class CurrentCacheTests(unittest.TestCase):
                 journal.write_bytes(test_support.canonical(row))
                 with self.assertRaisesRegex(ValueError, 'changed ordinary replay request'):
                     quality._replay_ordinary(journal, test_support.file_hash(journal), [task], retained_subtypes=True)
+
+    def test_retained_linked_raw10_rejects_live_barcode_schema_even_when_rehashed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            task, = planned_tasks('CODE_128', 1)
+            options = raw_protocol.retained_linked_component_request_options(1000, 0x7ee70, 15, 1, 32)
+            task['request_options'] = options
+            row = linear_observation(root, task)
+            journal = root / 'journal'
+
+            def replay(evidence, *, retained=True):
+                journal.write_bytes(test_support.canonical(evidence))
+                return quality._replay_ordinary(journal, test_support.file_hash(journal), [task],
+                                                retained_linked=retained)
+
+            self.assertEqual(replay(row)['CODE_128']['counts_by_status'], {'success': 1})
+            with self.assertRaisesRegex(ValueError, 'current ordinary replay'):
+                replay(row, retained=False)
+            forged = deepcopy(row)
+            forged['result']['barcodes'][0]['han_xin_info'] = None
+            with self.assertRaisesRegex(ValueError, 'raw10 barcode cannot carry han_xin_info'):
+                replay(forged)
 
     def test_retained_itf_raw8_ordinary_marks_keep_six_words_and_original_grade(self):
         with tempfile.TemporaryDirectory() as directory:

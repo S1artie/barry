@@ -56,13 +56,13 @@ def main() -> int:
                 item["display_text"] = record.text.replace("\x1d", "<GS>")
                 if item["data_bar_info"]["linkage"] == "LINKED_UNREAD":
                     item["display_linkage"] = "Linked component unread — primary only"
-            if record.dotcode_info is not None:
+            if record.dotcode_info is not None or record.han_xin_info is not None:
                 item["display_text"] = barcode_payload_display(record)
         print(json.dumps({"width": frame.width, "height": frame.height, "result": document},
                          allow_nan=False, indent=2))
         return 0
     except Exception as error:
-        print(f"scan_image: {error}; install barry-scanner[images] and select a compatible ABI15 "
+        print(f"scan_image: {error}; install barry-scanner[images] and select a compatible ABI16 "
               "library with BARRY_NATIVE_LIBRARY if needed", file=sys.stderr)
         return 1
 

@@ -20,8 +20,8 @@ barry-backend-info
 python -m barry_gui /absolute/image.png
 ```
 
-The diagnostic reports the library path, process platform, ABI15, options 6
-and the twelve-family capability (`0x7ee70`) without allocating a scanner.
+The diagnostic reports the library path, process platform, ABI16, options 6
+and the thirteen-family capability (`0xfee70`) without allocating a scanner.
 Correct a missing or incompatible library before launching; there is no Python
 decoder fallback. For headless use, [install just the platform wheel](../../docs/python-desktop.md);
 no Qt distribution is needed.
@@ -79,8 +79,10 @@ the native call. Closing stops admission and drains the worker before releasing
 its owner. See the [Qt-free live example](../../examples/python/live_frames.py)
 for a dedicated owner driven by `asyncio`.
 
-Formats lists the [twelve supported families](../../README.md#formats), including
-ITF, EAN/UPC, DotCode, DataBar and MaxiCode, enabled by default. EAN/UPC options enable each subtype
+Formats lists the [thirteen supported families](../../README.md#formats), including
+Han Xin Code, ITF, EAN/UPC, DotCode, DataBar and MaxiCode, enabled by default.
+Han Xin Code has no subtypes; Detect shows exact bytes if strict text is unavailable.
+EAN/UPC options enable each subtype
 independently and select a supplement policy for Detect; Find Regions ignores
 the policy. Disabling EAN/UPC keeps those settings for when it is enabled again.
 ITF options independently select Standard ITF, IATA 2 of 5 and ITF-14, all on

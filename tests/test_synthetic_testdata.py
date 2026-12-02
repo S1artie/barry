@@ -397,7 +397,8 @@ class SyntheticDatasetTests(unittest.TestCase):
                 with self.subTest(symbology=symbology):
                     directory = generate(symbology, 0, output_dir=root)
                     manifest = json.loads((directory / "manifest.json").read_bytes())
-                    producer = {"EAN_UPC": 15, "ITF": 16, "QR_CODE": 17, "PDF417": 17}.get(symbology, 14)
+                    producer = {"EAN_UPC": 15, "ITF": 16, "QR_CODE": 17, "PDF417": 17, "HAN_XIN": 18}.get(
+                        symbology, 14)
                     self.assertEqual(manifest["contract"]["generator_version"], producer)
                     self.assertIn("_zint", manifest["contract"]["sources"])
                     identity = deepcopy(_zint.identity())

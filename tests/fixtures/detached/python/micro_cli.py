@@ -24,7 +24,7 @@ def main(controls):
                               '--symbologies', 'PDF417', '--pdf417-subtypes', 'MICROPDF417'],
                              cwd=directory, check=True, stdout=subprocess.PIPE)
     result = json.loads(run.stdout)
-    assert result['transport'] == 'ctypes-abi15' and result['options_contract'] == 6
+    assert result['transport'] == 'ctypes-abi16' and result['options_contract'] == 6
     assert result['complete'] and result['stop_reason'] == 'complete'
     record, = result['barcodes']
     assert record['symbology'] == 'PDF417' and record['pdf417_info']['variant'] == 'micro'

@@ -80,7 +80,7 @@ _EAN_UPC = frozenset(('EAN_13', 'EAN_8', 'UPC_A', 'UPC_E'))
 _LINEAR = frozenset(('CODE_128', 'CODE_39', 'CODE_93', 'ITF', 'ITF_14'))
 _LEGACY_FORMATS = _EAN_UPC | _LINEAR | _MATRIX | _PDF417
 _GRADED_FORMATS = _LEGACY_FORMATS | {'AZTEC', 'MAXICODE', 'GS1_DATABAR', 'DOTCODE', 'EAN_UPC'}
-_BYTE_FORMATS = _PDF417 | {'DATA_MATRIX', 'AZTEC', 'MAXICODE', 'GS1_DATABAR', 'DOTCODE'}
+_BYTE_FORMATS = _PDF417 | {'DATA_MATRIX', 'AZTEC', 'MAXICODE', 'GS1_DATABAR', 'DOTCODE', 'HAN_XIN'}
 _AZTEC_IDENTITY_FIELDS = ('compact', 'layers', 'eci_controls', 'gs1', 'reader_initialization',
                           'sequence_index', 'sequence_count')
 _MAXICODE_IDENTITY_FIELDS = ('mode', 'postal_code', 'country_code', 'service_class',
@@ -466,10 +466,13 @@ def grade_result(references, symbology, barcodes, elapsed_ms, outer_elapsed_ms, 
         validate_data_bar_info, validate_dotcode_info, validate_pdf417_info, validate_qr_info,
         validate_retained_pdf417_info, validate_retained_qr_info,
         OPTIONS_CONTRACT_VERSION, SYMBOLOGY_NAMES, validate_ean_upc_info, validate_itf_info,
+        PROTOCOL_VERSION, validate_han_xin_info,
     )
     current = (request_options is not None
                and request_options.get('options_contract') == OPTIONS_CONTRACT_VERSION)
-    if symbology not in (SYMBOLOGY_NAMES if current else _GRADED_FORMATS):
+    han_xin_epoch = request_options is not None and request_options.get('protocol_version') == PROTOCOL_VERSION
+    formats = _GRADED_FORMATS | {'HAN_XIN'} if han_xin_epoch else _GRADED_FORMATS
+    if symbology not in (SYMBOLOGY_NAMES if current else _GRADED_FORMATS) or symbology == 'HAN_XIN' and not han_xin_epoch:
         raise ValueError('invalid expected symbology')
     if not _clock(budget_ms):
         raise ValueError('invalid grading budget')
@@ -479,6 +482,7 @@ def grade_result(references, symbology, barcodes, elapsed_ms, outer_elapsed_ms, 
     maxicode_truth = []
     databar_truth = []
     dotcode_truth = []
+    han_xin_truth = []
     retail_truth = []
     typed_qr = symbology == 'QR_CODE' and (current or any(
         type(ref) is dict and 'qr_subtype' in ref for ref in references))
@@ -523,12 +527,15 @@ def grade_result(references, symbology, barcodes, elapsed_ms, outer_elapsed_ms, 
                     info = dotcode_reference_info(ref['dotcode_info'], ref['value'], payload)
                     del info['corrected_codewords']
                     dotcode_truth.append(info)
+                elif symbology == 'HAN_XIN':
+                    from generated_special_cases import han_xin_reference_info
+                    han_xin_truth.append(han_xin_reference_info(ref['han_xin_info'], ref['value'], payload))
             if symbology in _PDF417:
                 pdf_truth.append(_pdf417_reference_info(ref, symbology, payload, typed=typed_pdf))
         except (ValueError, KeyError, TypeError, UnicodeError) as exc:
             raise ValueError('invalid reference payload/polygon') from exc
     protocol = []
-    valid = type(barcodes) is list and all(_barcode_shape(b, _GRADED_FORMATS) for b in barcodes)
+    valid = type(barcodes) is list and all(_barcode_shape(b, formats) for b in barcodes)
     if (valid and len(barcodes) > MAX_REGIONS
             and (request_options is not None or symbology in ('GS1_DATABAR', 'DOTCODE', 'EAN_UPC'))):
         protocol.append('more than 32 barcode records')
@@ -562,6 +569,10 @@ def grade_result(references, symbology, barcodes, elapsed_ms, outer_elapsed_ms, 
                 # Retained raw-process 5 and earlier journals do not have the DotCode arm.
                 if (symbology == 'DOTCODE' or barcode['symbology'] == 'DOTCODE' or 'dotcode_info' in barcode):
                     validate_dotcode_info(barcode)
+                if han_xin_epoch:
+                    validate_han_xin_info(barcode)
+                elif 'han_xin_info' in barcode:
+                    raise ValueError('Han Xin metadata is not part of this raw epoch')
                 if request_options is not None:
                     validate_ean_upc_info(barcode, request_options)
                 elif 'ean_upc_info' in barcode or barcode['symbology'] == 'EAN_UPC':
@@ -641,6 +652,12 @@ def grade_result(references, symbology, barcodes, elapsed_ms, outer_elapsed_ms, 
             [barcode['symbology'] == symbology and all(barcode['dotcode_info'][key] == value
                                                      for key, value in truth.items())
              for truth in dotcode_truth]
+            for barcode in barcodes]
+    elif symbology == 'HAN_XIN':
+        compatible = [
+            [_matches_evidence(barcode, symbology, 'han_xin_info', info)
+             and barcode['text'] == ('' if ref['value'] is None else ref['value'])
+             for ref, info in zip(references, han_xin_truth, strict=True)]
             for barcode in barcodes]
     elif symbology == 'EAN_UPC':
         compatible = [

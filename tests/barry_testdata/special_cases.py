@@ -28,6 +28,7 @@ from . import (SUPPORTED_SYMBOLOGIES, SyntheticBarcode, SyntheticSample,
                _damage, _profiles, _qr, _pdf417, _aztec, _databar, _maxicode)
 from . import _dotcode, _dotcode_named, _dotcode_vectors
 from . import _ean_upc, _ean_upc_named
+from . import _hanxin, _hanxin_named, _hanxin_oracle
 from . import _itf, _itf_named
 from . import _pdf417_named, _qr_micro, _qr_model1, _qr_named
 
@@ -252,6 +253,7 @@ _CASES = {
     "MAXICODE": (_MAXICODE_DEFINITION,),
     _databar.SYMBOLOGY: _DATABAR_DEFINITIONS,
     _dotcode.SYMBOLOGY: _dotcode_named.definitions(),
+    _hanxin.SYMBOLOGY: _hanxin_named.definitions() + _hanxin_oracle.definitions(),
 }
 _RENDERER = {"owner": "_scenes._label", "pixels_per_module": 16.0,
              "body_height": 110, "show_text": False, "reduction": "NEAREST",
@@ -274,6 +276,9 @@ def _renderer(symbology):
     if symbology == _dotcode.SYMBOLOGY:
         return {**_RENDERER, "pixels_per_module": 6.0, "quiet_modules": [4, 4, 4, 4],
                 "reduction": "BOX", "label_size": None, "corners": None}
+    if symbology == _hanxin.SYMBOLOGY:
+        return {**_RENDERER, "owner": "_hanxin_named.frame", "pixels_per_module": 6.0,
+                "quiet_modules": [3, 3, 3, 3], "label_size": None, "corners": None}
     if symbology in (_ean_upc.SYMBOLOGY, _itf.SYMBOLOGY, "QR_CODE", "PDF417"):
         return {**_RENDERER, "pixels_per_module": 6.0, "quiet_modules": None,
                 "label_size": None, "corners": None}
@@ -326,6 +331,11 @@ def _contract(symbology):
         sources.update(_dotcode=_sha256(_dotcode.__file__),
                        _dotcode_named=_sha256(_dotcode_named.__file__),
                        _dotcode_vectors=_sha256(_dotcode_vectors.__file__))
+    elif symbology == _hanxin.SYMBOLOGY:
+        sources.update(_hanxin=_sha256(_hanxin.__file__), _hanxin_named=_sha256(_hanxin_named.__file__))
+        sources.update(_hanxin_oracle=_sha256(_hanxin_oracle.__file__),
+                       hanxin_bwipp=_sha256(_hanxin_oracle.BWIPP))
+        sources.update(_hanxin_vectors=_sha256(_hanxin_oracle.FORWARD))
     elif symbology == _ean_upc.SYMBOLOGY:
         sources.update(_ean_upc=_sha256(_ean_upc.__file__),
                        _ean_upc_named=_sha256(_ean_upc_named.__file__),
@@ -650,6 +660,16 @@ def _artifact(definition, index, fingerprint):
     renderer = _renderer(expected["symbology"])
     if expected["symbology"] == _databar.SYMBOLOGY:
         return _databar_artifact(definition, index, fingerprint, {**renderer, **definition.get("geometry", {})})
+    if expected["symbology"] == _hanxin.SYMBOLOGY:
+        if definition["construction"]["writer"] == "independent-v1":
+            width, height, pixels, parts, locations = _hanxin_oracle.rejection_frame(definition, renderer)
+            return _multi_object_artifact(definition, index, fingerprint, renderer, width, height,
+                                          pixels, parts, locations, locations, {})
+        frame = (_hanxin_oracle.frame if definition["construction"]["writer"] == "BWIPP"
+                 else _hanxin_named.frame)
+        width, height, pixels, corners = frame(definition, renderer)
+        return _multi_object_artifact(definition, index, fingerprint, renderer, width, height, pixels,
+                                      [(expected, corners)], [corners], [corners], {})
     if expected["symbology"] == _dotcode.SYMBOLOGY:
         image, parts, locations, metadata = _dotcode_named.frame(definition, renderer)
         with image:
@@ -762,6 +782,12 @@ def _synthetic_barcode(obj):
             "secondary_corners": None if obj["secondary_corners"] is None else tuple(obj["secondary_corners"])}
     elif obj["symbology"] == _dotcode.SYMBOLOGY:
         details = {"dotcode_info": _dotcode.truth_from_json(obj["dotcode_info"])}
+    elif obj["symbology"] == _hanxin.SYMBOLOGY:
+        info = obj["han_xin_info"]
+        controls = tuple(map(tuple, info["eci_controls"]))
+        details = {"han_xin_info": _hanxin.HanXinTruth(info["version"], info["level"], info["mask"],
+                                                     controls, info["gs1"]),
+                   "eci_controls": controls}
     elif obj["symbology"] == _ean_upc.SYMBOLOGY:
         details = {"retail_subtype": obj["retail_subtype"], "retail_primary": obj["retail_primary"],
                    "retail_supplement": obj["retail_supplement"], "primary_corners": tuple(obj["primary_corners"])}
@@ -774,7 +800,8 @@ def _synthetic_barcode(obj):
     return SyntheticBarcode(obj["symbology"], obj["value"], region,
                             bytes.fromhex(obj["payload_bytes_hex"]), obj["encoding"],
                             None if obj["symbology"] == "QR_CODE" else obj.get("eci"),
-                            obj.get("gs1"), rows=obj.get("rows"),
+                            obj["han_xin_info"]["gs1"] if obj["symbology"] == _hanxin.SYMBOLOGY else obj.get("gs1"),
+                            rows=obj.get("rows"),
                             columns=obj.get("columns"), **details)
 
 

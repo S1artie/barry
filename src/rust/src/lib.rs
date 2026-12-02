@@ -58,6 +58,7 @@ mod binary_rs;
 mod maxicode;
 mod databar;
 mod dotcode;
+mod hanxin;
 mod prime_rs;
 pub use databar::metadata::{DataBarInfo, DataBarLayout, DataBarLinkage, DataBarPacket};
 mod pipeline;
@@ -407,6 +408,27 @@ pub struct DotCodeInfo {
     pub sequence_count: Option<u8>,
 }
 
+/// Independent exact Han Xin message and observed symbol metadata.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HanXinInfo {
+    /// Exact octets, including any embedded NUL or transmitted GS separator.
+    pub payload_bytes: Vec<u8>,
+    /// Whether the common text is available, including an available empty string.
+    pub has_text: bool,
+    /// Observed version, 1–84.
+    pub version: u8,
+    /// Observed correction level, 1–4.
+    pub level: u8,
+    /// Observed data mask, 0–3.
+    pub mask: u8,
+    /// Changed codewords summed over the payload protection blocks.
+    pub corrected_codewords: u16,
+    /// Whether the message uses BWIPP-profile GS1 framing.
+    pub gs1: bool,
+    /// Ordered `(payload byte offset, assignment)` controls, including shared offsets.
+    pub eci_controls: Vec<(usize, u32)>,
+}
+
 /// Compact retail metadata; the suffix digits are counted in the owned text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EanUpcInfo {
@@ -464,7 +486,7 @@ impl ItfInfo {
 /// are data.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Barcode {
-/// Copied UTF-8 text, at most 8192 bytes; NUL/controls are data, not terminators.
+/// Copied counted UTF-8 text; NUL and controls are data, not terminators.
 /// Linear text is nonempty; matrix text may be empty. The binary families'
 /// text is empty when `has_text` is false; exact bytes remain in their metadata.
     pub text: String,
@@ -500,6 +522,8 @@ pub struct Barcode {
     pub data_bar_info: Option<DataBarInfo>,
 /// AIM DotCode-only independent bytes and control metadata.
     pub dotcode_info: Option<DotCodeInfo>,
+    /// Han Xin-only independent bytes and control metadata.
+    pub han_xin_info: Option<HanXinInfo>,
     /// EAN/UPC-only physical subtype and counted suffix length.
     pub ean_upc_info: Option<EanUpcInfo>,
     /// ITF-only physical subtype of the counted digit text.
@@ -1405,6 +1429,7 @@ fn validate_text(text: &str, symbology: &str) {
         16 => !text.is_empty() && text.len() <= databar::metadata::MAX_TEXT_BYTES && text.is_ascii(),
         17 => text.len() <= dotcode::MAX_TEXT_BYTES,
         18 | 19 => true, // The typed metadata checks the exact counted digit text.
+        20 => text.len() <= hanxin::MAX_TEXT_BYTES,
         _ => unreachable!("invalid generated family"),
     };
     assert!(valid, "generated barcode payload is invalid");
@@ -1785,6 +1810,37 @@ fn own_dotcode_info(record: &PortableBarcode) -> Option<DotCodeInfo> {
     })
 }
 
+fn validate_han_xin_metadata(record: &PortableBarcode) {
+    let active = record.han_xin.as_deref().and_then(|info| info.symbol.map(|symbol| (info, symbol)));
+    if record.symbology != "HAN_XIN" {
+        assert!(active.is_none(), "unexpected Han Xin metadata");
+        return;
+    }
+    let (info, symbol) = active.expect("missing Han Xin metadata");
+    let parity = hanxin::check_words(symbol.version, symbol.level).expect("invalid Han Xin layout");
+    let payload = &info.payload;
+    assert!(symbol.mask <= 3 && usize::from(info.corrected_codewords) <= parity
+        && (info.has_text || record.text.is_empty()) && (!payload.gs1() || payload.eci().is_empty()),
+        "invalid Han Xin mask, correction, text or GS1 controls");
+    let mut previous = 0;
+    for eci in payload.eci() {
+        assert!(eci.offset >= previous && usize::from(eci.offset) <= payload.bytes().len()
+            && eci.assignment <= 999_999, "invalid Han Xin ECI");
+        previous = eci.offset;
+    }
+}
+
+fn own_han_xin_info(record: &PortableBarcode) -> Option<HanXinInfo> {
+    let record = record.han_xin.as_deref()?;
+    let symbol = record.symbol?;
+    Some(HanXinInfo {
+        payload_bytes: record.payload.bytes().to_vec(), has_text: record.has_text,
+        version: symbol.version, level: symbol.level, mask: symbol.mask,
+        corrected_codewords: record.corrected_codewords, gs1: record.payload.gs1(),
+        eci_controls: record.payload.eci().iter().map(|e| (usize::from(e.offset), e.assignment)).collect(),
+    })
+}
+
 /// Rejects absent/foreign retail metadata and inappropriate counted text together.
 fn ean_upc_metadata(record: &PortableBarcode) -> Option<EanUpcInfo> {
     if record.symbology != "EAN_UPC" {
@@ -1802,7 +1858,7 @@ fn validate_barcode(record: &PortableBarcode, width: u32, height: u32) {
     validate_bounds(record.left, record.top, record.right, record.bottom, width, height);
     validate_corners(&record.corners);
     assert!(if matches!(record.symbology.as_str(), "QR_CODE" | "DATA_MATRIX" | "PDF417"
-        | "AZTEC" | "MAXICODE" | "DOTCODE") { record.votes == 1 && record.scanlines == 0 }
+        | "AZTEC" | "MAXICODE" | "DOTCODE" | "HAN_XIN") { record.votes == 1 && record.scanlines == 0 }
         else { 2 <= record.votes && record.votes <= record.scanlines && record.scanlines <= 21 },
         "generated vote metadata is invalid");
     qr_metadata(record);
@@ -1812,6 +1868,7 @@ fn validate_barcode(record: &PortableBarcode, width: u32, height: u32) {
     validate_maxicode_metadata(record);
     validate_data_bar_metadata(record);
     validate_dotcode_metadata(record);
+    validate_han_xin_metadata(record);
     ean_upc_metadata(record);
     match record.itf_info {
         Some(info) => assert!(record.symbology == "ITF" && info.valid_bytes(record.text.as_bytes()),
@@ -1847,6 +1904,7 @@ fn own_barcodes(records: &RecordPool, decoder: &RegionDecoderKernel, count: usiz
             maxicode_info: own_maxicode_info(&record),
             data_bar_info: own_data_bar_info(&record),
             dotcode_info: own_dotcode_info(&record),
+            han_xin_info: own_han_xin_info(&record),
             ean_upc_info: record.ean_upc_info,
             itf_info: record.itf_info,
         });

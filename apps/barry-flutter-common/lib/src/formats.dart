@@ -13,6 +13,7 @@ String symbologyLabel(Symbology value) => switch (value) {
   Symbology.aztec => 'Aztec Code', Symbology.maxicode => 'MaxiCode',
   Symbology.gs1DataBar => 'GS1 DataBar', Symbology.dotCode => 'DotCode',
   Symbology.eanUpc => 'EAN/UPC', Symbology.itf => 'ITF',
+  Symbology.hanXin => 'Han Xin Code',
 };
 
 String subtypeLabel(Enum value) => switch (value) {
@@ -33,7 +34,7 @@ String subtypeLabel(Enum value) => switch (value) {
   _ => value.name,
 };
 
-/// Fresh options for all twelve families and every current subtype.
+/// Fresh options for all current families and subtypes.
 SymbologySelection defaultFormats() => SymbologySelection(
   enabled: Symbology.values.toSet(),
   eanUpc: EanUpcOptions(subtypes: EanUpcSubtype.values.toSet()),

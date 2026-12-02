@@ -30,6 +30,8 @@ use crate::databar::source::{Decoded as DataBarDecoded, Decoder as DataBarDecode
     Frontend as DataBarFrontend};
 use crate::dotcode::source::{Candidate as DotCodeCandidate, Decoder as DotCodeDecoder,
     Frontend as DotCodeFrontend};
+use crate::hanxin::{Decoder as HanXinDecoder, source::{Candidate as HanXinCandidate,
+    Frontend as HanXinFrontend}};
 use crate::linear::supplement::{self, Probe, Terminal};
 use crate::options::{EanUpcSubtype, ItfOptions, ItfSubtype, SupplementPolicy, Symbology, SymbologySet};
 use crate::maxicode::source::{Candidate as MaxiCodeCandidate, Decoder as MaxiCodeDecoder,
@@ -99,6 +101,7 @@ pub struct RegionDecoderKernel {
     maxicode: MaxiCodeDecoder,
     databar: DataBarDecoder,
     dotcode: Box<DotCodeDecoder>,
+    han_xin: Box<HanXinDecoder>,
     /// Bound sampling/pattern/matrix execution lanes and their numeric scratch.
     pub numerics: DecodeNumerics,
     /// Retail grayscale matcher and reusable scale/profile caches.
@@ -436,6 +439,7 @@ impl RegionDecoderKernel {
             slot.enable_maxicode();
             slot.enable_databar();
             slot.enable_dotcode();
+            slot.enable_han_xin();
         }
         {
             let mut slot = __field_record.get(records).borrow_mut();
@@ -444,6 +448,7 @@ impl RegionDecoderKernel {
             slot.enable_maxicode();
             slot.enable_databar();
             slot.enable_dotcode();
+            slot.enable_han_xin();
         }
         RegionDecoderKernel {
             requested: crate::options::SymbologySet::ALL,
@@ -458,6 +463,7 @@ impl RegionDecoderKernel {
             maxicode: MaxiCodeDecoder::new(),
             databar: DataBarDecoder::new(),
             dotcode: Box::new(DotCodeDecoder::new()),
+            han_xin: Box::new(HanXinDecoder::new()),
             numerics: __field_numerics,
             gray: __field_gray,
             stripe_height: __field_stripe_height,
@@ -542,6 +548,7 @@ impl RegionDecoderKernel {
         self.maxicode.text.clear();
         self.databar.reset();
         self.dotcode.reset();
+        self.han_xin.reset();
         { let __barry_value = 0_i64; self.count = __barry_value; };
         { let __barry_value = 0_i64; self.source_read_count = __barry_value; };
         { let __barry_value = 0_i64; self.source_miss_count = __barry_value; };
@@ -860,6 +867,72 @@ impl RegionDecoderKernel {
         self.complete = self.stop_code == 0;
     }
 
+    /// Retire only a fully parsed Han Xin result; geometry cannot substitute for payload.
+    pub(crate) fn commit_source_han_xin(&mut self, records: &RecordPool, image: MatrixImage<'_>,
+        candidate: HanXinCandidate, result: &crate::hanxin::Record, text: &str, max_records: i64) {
+        if !self.requested.has_han_xin() { return; }
+        assert!((1..=128).contains(&max_records));
+        self.record_limit = max_records;
+        barry_core__pd_body(self.fit_region.get(records), &candidate.corners, &mut self.raw,
+            image.width, image.height);
+        self.stage_han_xin_result(records, result, text, candidate.fit_error);
+        self._commit_record(records);
+    }
+
+    fn stage_han_xin_result(&self, records: &RecordPool, result: &crate::hanxin::Record,
+        text: &str, fit_error: f64) {
+        assert!(result.symbol.is_some(), "unfinished Han Xin record");
+        self.stage_observed_record(records, "HAN_XIN", text, fit_error);
+        let mut target = self.record.get(records).borrow_mut();
+        target.clear_pdf417();
+        target.clear_aztec();
+        target.clear_maxicode();
+        target.han_xin.as_deref_mut().expect("missing enabled Han Xin slot").copy_from(result);
+    }
+
+    fn decode_han_xin_candidate(&mut self, records: &RecordPool, image: MatrixImage<'_>,
+        candidate: HanXinCandidate, deadline: f64) {
+        if self.han_xin.decode(image, candidate, deadline).is_some() {
+            barry_core__pd_body(self.fit_region.get(records), &candidate.corners, &mut self.raw,
+                image.width, image.height);
+            self.stage_han_xin_result(records, &self.han_xin.result, &self.han_xin.text,
+                candidate.fit_error);
+            self._commit_record(records);
+        }
+    }
+
+    pub(crate) fn decode_han_xin_candidates(&mut self, records: &RecordPool, image: MatrixImage<'_>,
+        source: &HanXinFrontend, first: usize, deadline: f64, max_records: i64) -> i64 {
+        if !self.requested.has_han_xin() { return self.count; }
+        assert!((1..=128).contains(&max_records));
+        self.record_limit = max_records;
+        self.stop_code = 0;
+        for index in first..source.count() {
+            if perf_counter() >= deadline || self.stop_code == 2 { break; }
+            self.decode_han_xin_candidate(records, image, source.candidate(index), deadline);
+        }
+        if perf_counter() >= deadline { self.stop_code = 1; }
+        self.complete = self.stop_code == 0;
+        self.count
+    }
+
+    fn decode_han_xin_regions(&mut self, records: &RecordPool, image: MatrixImage<'_>,
+        regions: RegionSlots, count: i64, deadline: f64) {
+        if !self.requested.has_han_xin() { return; }
+        for index in 0..count {
+            if perf_counter() >= deadline || self.stop_code == 2 { break; }
+            let corners = {
+                let region = regions.get(records, index).borrow();
+                std::array::from_fn(|corner| region.corners[corner])
+            };
+            if let Some(candidate) = self.han_xin.supplied(image, &corners, deadline) {
+                self.decode_han_xin_candidate(records, image, candidate, deadline);
+            }
+        }
+        if perf_counter() >= deadline { self.stop_code = 1; }
+        self.complete = self.stop_code == 0;
+    }
+
     /// Copy accepted PDF417 bytes/metadata into the reusable staging record and
     /// clear other-family sentinels. This prepares, but does not commit, a result.
     fn stage_pdf417_result(&self, records: &RecordPool,
@@ -882,6 +955,7 @@ impl RegionDecoderKernel {
             target.clear_datamatrix();
             target.clear_databar();
             target.clear_dotcode();
+            target.clear_han_xin();
             target.ean_upc_info = None;
             target.itf_info = None;
             target.qr_version = 0;
@@ -1974,6 +2048,7 @@ impl RegionDecoderKernel {
         self.record.get(records).borrow_mut().clear_maxicode();
         self.record.get(records).borrow_mut().clear_databar();
         self.record.get(records).borrow_mut().clear_dotcode();
+        self.record.get(records).borrow_mut().clear_han_xin();
         { let __barry_value = 0_i64; self.record.get(records).borrow_mut().qr_version = __barry_value; };
         { let __barry_value = -1_i64; self.record.get(records).borrow_mut().qr_level = __barry_value; };
         { let __barry_value = -1_i64; self.record.get(records).borrow_mut().qr_mask = __barry_value; };
@@ -2567,6 +2642,7 @@ impl RegionDecoderKernel {
         self.record.get(records).borrow_mut().clear_maxicode();
         self.record.get(records).borrow_mut().clear_databar();
         self.record.get(records).borrow_mut().clear_dotcode();
+        self.record.get(records).borrow_mut().clear_han_xin();
         {
             let mut record = self.record.get(records).borrow_mut();
             record.ean_upc_info = None;
@@ -2630,7 +2706,8 @@ impl RegionDecoderKernel {
     /// this predicate alone does not sample or decode a new payload.
     pub fn _matrix_region_pending(&mut self, records: &RecordPool, width: i64, height: i64, source: &RefCell<CNNRegion>, hint: i64, selection: i64) -> bool {
         if !self.requested.has_qr() && !self.requested.has_datamatrix() { return false; }
-        if matches!(source.borrow().matrix_origin, AZTEC_ORIGIN | MAXICODE_ORIGIN | DATABAR_ORIGIN | DOTCODE_ORIGIN) { return false; }
+        if matches!(source.borrow().matrix_origin,
+            AZTEC_ORIGIN | MAXICODE_ORIGIN | DATABAR_ORIGIN | DOTCODE_ORIGIN | HAN_XIN_ORIGIN) { return false; }
         if (selection == 1_i64) && (hint != 2_i64) {
             return false;
         }
@@ -3026,6 +3103,9 @@ impl RegionDecoderKernel {
         if self.stop_code != 1 && self.stop_code != 2 {
             self.decode_dotcode_regions(records, image, regions, region_count, deadline);
         }
+        if self.stop_code != 1 && self.stop_code != 2 {
+            self.decode_han_xin_regions(records, image, regions, region_count, deadline);
+        }
         let mut stop = self.stop_code;
         if stop == 1 || stop == 2
             || !(self.requested.has_linear() || self.requested.has_qr() || self.requested.has_datamatrix()) {
@@ -3136,7 +3216,8 @@ impl RegionDecoderKernel {
                 let index: i64 = to_i64(&(to_i64(&(self.pending[crate::numeric::checked_scratch_index(position)]))));
                 let gray_admitted: bool = self.requested.has_retail() && (((phase == gray_phase) && (to_f64(&(to_f64(&(self.coherences[crate::numeric::checked_scratch_index(index)])))) >= 0.5_f64)) || (phase == 2_i64));
                 let active_region: &RefCell<CNNRegion> = regions.get(records, index);
-                if matches!(active_region.borrow().matrix_origin, AZTEC_ORIGIN | MAXICODE_ORIGIN | DATABAR_ORIGIN | DOTCODE_ORIGIN) { continue; }
+                if matches!(active_region.borrow().matrix_origin,
+                    AZTEC_ORIGIN | MAXICODE_ORIGIN | DATABAR_ORIGIN | DOTCODE_ORIGIN | HAN_XIN_ORIGIN) { continue; }
                 let mut opportunities: i64 = 0_i64;
                 if (phase != 0_i64) && f64_isfinite(deadline) {
                     opportunities = self._region_opportunities(index, phase, gray_phase);

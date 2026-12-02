@@ -17,15 +17,18 @@
  * {@link de.firehead.barry.output.AztecDetails},
  * {@link de.firehead.barry.output.MaxiCodeDetails},
  * {@link de.firehead.barry.output.DataBarDetails}, {@link de.firehead.barry.output.DotCodeDetails},
+ * {@link de.firehead.barry.output.HanXinDetails},
  * {@link de.firehead.barry.output.EanUpcDetails} or {@link de.firehead.barry.output.ItfDetails}.
  * All QR encodings report {@link de.firehead.barry.symbologies.Symbology#QR_CODE} with a required subtype.
  * Full, Compact and Micro report {@link de.firehead.barry.symbologies.Symbology#PDF417} with their observed
  * variant. DataBar preserves ambiguous layout labels regardless of the enabled subtype switches.
  * Linear, DataBar, EAN/UPC and ITF details carry physical scanline evidence. EAN/UPC text preserves
  * the primary and exact attached digits; ITF text preserves every digit, including leading zeros.
- * Unavailable text is absent, distinct from present empty text. Data Matrix, PDF, Aztec, MaxiCode
- * and DotCode preserve exact bytes, as do DataBar's additional transmissions. QR text re-encoding
- * cannot recover original byte segments. Append parts are not reassembled.
+ * Unavailable text is absent, distinct from present empty text. Data Matrix, PDF, Aztec, MaxiCode,
+ * DotCode and Han Xin preserve exact bytes, as do DataBar's additional transmissions.
+ * The Han Xin interoperability profile retains ordered controls without interpreting
+ * unsupported message modes. QR text re-encoding cannot recover original byte segments.
+ * Append parts are not reassembled.
  *
  * <p>Scanner geometry uses input-image x-right/y-down pixel coordinates. Unclipped fitted corners
  * are canonical clockwise quadrilaterals; bounds are clipped floor/ceiling extents with exclusive

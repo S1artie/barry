@@ -13,7 +13,7 @@ static const char *const symbologies[] = {
     [BARRY_ITF] = "ITF", [BARRY_QR_CODE] = "QR_CODE",
     [BARRY_DATA_MATRIX] = "DATA_MATRIX", [BARRY_PDF417] = "PDF417",
     [BARRY_AZTEC] = "AZTEC", [BARRY_MAXICODE] = "MAXICODE", [BARRY_GS1_DATABAR] = "GS1_DATABAR",
-    [BARRY_DOTCODE] = "DOTCODE", [BARRY_EAN_UPC] = "EAN_UPC"
+    [BARRY_DOTCODE] = "DOTCODE", [BARRY_EAN_UPC] = "EAN_UPC", [BARRY_HAN_XIN] = "HAN_XIN"
 };
 static const char *const retail_subtypes[] = {
     [BARRY_EAN_UPC_EAN_13] = "EAN_13", [BARRY_EAN_UPC_EAN_8] = "EAN_8",
@@ -216,6 +216,27 @@ static void dotcode_info(const BarryDotCodeInfo *d) {
     putchar('}');
 }
 
+static void han_xin_info(const BarryHanXinInfo *h) {
+    fputs(",\"han_xin_info\":", stdout);
+    if (!h) { fputs("null", stdout); return; }
+    fputs("{\"payload_bytes\":", stdout);
+    bytes(h->payload, h->payload_length);
+    printf(",\"has_text\":%s,\"version\":%" PRIu32 ",\"level\":%" PRIu32
+        ",\"mask\":%" PRIu32 ",\"corrected_codewords\":%" PRIu32 ",\"gs1\":%s,\"eci_controls\":[",
+        h->has_text ? "true" : "false", h->version, h->level, h->mask, h->corrected_codewords,
+        h->gs1 ? "true" : "false");
+    for (size_t i = 0; i < h->eci_count; ++i)
+        printf("%s[%u,%" PRIu32 "]", i ? "," : "", (unsigned)h->eci_controls[i].offset,
+            h->eci_controls[i].assignment);
+    putchar(']');
+    if (!h->has_text) {
+        fputs(",\"presentation\":\"hex:", stdout);
+        for (size_t i = 0; i < h->payload_length; ++i) printf("%02x", (unsigned)h->payload[i]);
+        putchar('"');
+    }
+    putchar('}');
+}
+
 static void ean_upc_info(const BarryBarcode *b, const BarryEanUpcInfo *info) {
     fputs(",\"ean_upc_info\":", stdout);
     if (!info) { fputs("null", stdout); return; }
@@ -237,11 +258,13 @@ int example_print_result(uint32_t width, uint32_t height, const BarryBarcode *re
         const BarryDotCodeInfo *dot = barry_barcode_dotcode(b);
         const BarryEanUpcInfo *retail = barry_barcode_ean_upc(b);
         const BarryItfInfo *itf = barry_barcode_itf(b);
+        const BarryHanXinInfo *han = barry_barcode_han_xin(b);
         if (b->symbology >= sizeof symbologies / sizeof *symbologies
             || !symbologies[b->symbology] || (b->symbology == BARRY_MAXICODE && !m)
             || (b->symbology == BARRY_GS1_DATABAR && !d)
             || (b->symbology == BARRY_DOTCODE && !dot)
             || (b->symbology == BARRY_EAN_UPC && !retail)
+            || (b->symbology == BARRY_HAN_XIN && !han)
             || (b->symbology == BARRY_ITF && !itf)) return 0;
         if (b->symbology == BARRY_QR_CODE &&
             (b->qr_info.subtype < BARRY_QR_MODEL_1 || b->qr_info.subtype > BARRY_QR_MICRO_QR
@@ -250,6 +273,7 @@ int example_print_result(uint32_t width, uint32_t height, const BarryBarcode *re
             : b->symbology == BARRY_AZTEC ? b->aztec_info.has_text != 0
             : m ? m->has_text != 0
             : dot ? dot->has_text != 0
+            : han ? han->has_text != 0
             : b->symbology == BARRY_PDF417 ? b->pdf417_info.has_text : 1;
         printf("%s\n    {\"text\":", i ? "," : "");
         if (has_text) text(b->text, b->text_length); else fputs("null", stdout);
@@ -267,6 +291,7 @@ int example_print_result(uint32_t width, uint32_t height, const BarryBarcode *re
         fputs(",\"itf_info\":", stdout);
         if (itf) printf("{\"subtype\":\"%s\"}", itf_subtypes[itf->subtype]);
         else fputs("null", stdout);
+        han_xin_info(han);
         putchar('}');
     }
     printf("\n  ],\n  \"complete\":%s,\"stop_reason\":\"%s\",\"stop_reason_id\":%" PRIu32
@@ -280,10 +305,10 @@ int example_print_result(uint32_t width, uint32_t height, const BarryBarcode *re
 
 const char *example_status_message(int32_t status) {
     switch (status) {
-        case BARRY_INVALID_ARGUMENT: return "Native scan rejected the image/options; rebuild against the selected ABI15 product.";
-        case BARRY_OUTPUT_TOO_SMALL: return "Native output capacity mismatch; rebuild against the selected ABI15 product (no rescan performed).";
+        case BARRY_INVALID_ARGUMENT: return "Native scan rejected the image/options; rebuild against the selected ABI16 product.";
+        case BARRY_OUTPUT_TOO_SMALL: return "Native output capacity mismatch; rebuild against the selected ABI16 product (no rescan performed).";
         case BARRY_INTERNAL_ERROR: return "Native scan failed internally; the scanner has been retired.";
-        case BARRY_UNSUPPORTED_SYMBOLOGY: return "Native library lacks requested families; select the full ABI15 product.";
+        case BARRY_UNSUPPORTED_SYMBOLOGY: return "Native library lacks requested families; select the full ABI16 product.";
         default: return "Unexpected native scan status; check the selected Barry product.";
     }
 }

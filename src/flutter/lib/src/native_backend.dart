@@ -13,7 +13,7 @@ import 'model.dart';
 import 'native_result.dart';
 import 'owner.g.dart';
 
-const _supportedFamilies = 0x7ee70;
+const _supportedFamilies = 0xfee70;
 
 typedef _OwnerNotify = Void Function(Pointer<BarryOwnerRequest>, Int32);
 
@@ -24,7 +24,7 @@ Future<ScannerBackend> openBackend({
   final abi = barry_abi_version();
   final options = barry_options_contract_version();
   final families = barry_supported_symbologies();
-  if (abi != 15 || options != 6 || families != _supportedFamilies) {
+  if (abi != 16 || options != 6 || families != _supportedFamilies) {
     throw BarryException(
       BarryErrorCode.initializationFailed,
       'Incompatible Barry core (ABI $abi, options $options, families 0x${families.toRadixString(16)})',
@@ -57,7 +57,7 @@ final class _NativeBackend implements ScannerBackend {
     try {
       _notify = NativeCallable<_OwnerNotify>.listener(_onEvent);
       try {
-        _owner = barry_owner_open_abi15(
+        _owner = barry_owner_open_abi16(
           core,
           maxParticipants,
           _notify.nativeFunction,

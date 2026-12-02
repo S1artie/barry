@@ -37,13 +37,14 @@ except ImportError as error:
     raise ImportError("Synthetic test data requires Pillow and NumPy; install '.[dev]' in the repository .venv") from error
 
 from . import _aztec, _damage, _databar, _datamatrix, _dotcode, _ean_upc, _encoding
-from . import _family_mix, _itf, _maxicode, _pdf417, _profiles, _qr, _scenes, _zint
+from . import _family_mix, _hanxin, _itf, _maxicode, _pdf417, _profiles, _qr, _scenes, _zint
 from ._profiles import PHASE_SEED_VERSION, resolve_profile
 
 __all__ = ["SUPPORTED_SYMBOLOGIES", "SyntheticBarcode", "SyntheticSample", "default_count", "generate", "load"]
 SUPPORTED_SYMBOLOGIES = (_ean_upc.SYMBOLOGY, *(name for name in _encoding.SUPPORTED_SYMBOLOGIES
-                                              if name not in (*_ean_upc.SUBTYPES, "ITF_14", "MICROPDF417")))
-GENERATOR_VERSION = _family_mix.PRODUCER
+                                              if name not in (*_ean_upc.SUBTYPES, "ITF_14", "MICROPDF417")),
+                         _hanxin.SYMBOLOGY)
+GENERATOR_VERSION = _hanxin.PRODUCER
 _NONRETAIL_PRODUCER = 14
 _HEX = re.compile(r"[0-9a-f]+\Z")
 
@@ -80,6 +81,7 @@ class SyntheticBarcode:
         primary_corners: Independently projected DataBar primary envelope.
         secondary_corners: Independently projected upper envelope, if present.
         dotcode_info: Immutable DotCode dimensions, mask and control truth.
+        han_xin_info: Immutable Han Xin physical metadata and ordered controls.
     """
     symbology: str
     value: str | None
@@ -117,6 +119,7 @@ class SyntheticBarcode:
     qr_error: str | None = None
     qr_mask: int | None = None
     pdf417_subtype: str | None = None
+    han_xin_info: _hanxin.HanXinTruth | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,6 +177,15 @@ def _family_weights(symbology):
     return [list(pair) for pair in _family_mix.WEIGHTS[symbology]]
 
 
+def _codec_environment():
+    return {"python_implementation": platform.python_implementation(),
+            "python_version": platform.python_version(),
+            "pillow_version": PIL.__version__, "numpy_version": np.__version__,
+            "imaging_sha256": _sha256(_imaging.__file__),
+            "jpeg_version": features.version("jpg"),
+            "zlib_version": features.version("zlib")}
+
+
 def _contract(symbology, count, seed, profile=None):
     """Bind requested content to source bytes, profile, imaging environment and real writer identity.
 
@@ -182,6 +194,7 @@ Worker count and filesystem destination are deliberately absent: scheduling is n
     contract = {
         "generator_version": (_family_mix.PRODUCER if mixed else
                               {_ean_upc.SYMBOLOGY: _ean_upc.PRODUCER,
+                               _hanxin.SYMBOLOGY: _hanxin.PRODUCER,
                                _itf.SYMBOLOGY: _itf.PRODUCER}.get(symbology, _NONRETAIL_PRODUCER)),
         "symbology": symbology, "count": count, "seed": seed,
         "category_policy_version": 2, "phase_seed_version": PHASE_SEED_VERSION,
@@ -192,12 +205,7 @@ Worker count and filesystem destination are deliberately absent: scheduling is n
             ("_encoding", _encoding), ("_scenes", _scenes), ("_profiles", _profiles),
             ("images", _images), ("geometry", _geometry))},
         "physical_damage_policy_version": 1,
-        "environment": {"python_implementation": platform.python_implementation(),
-                        "python_version": platform.python_version(),
-                        "pillow_version": PIL.__version__, "numpy_version": np.__version__,
-                        "imaging_sha256": _sha256(_imaging.__file__),
-                        "jpeg_version": features.version("jpg"),
-                        "zlib_version": features.version("zlib")},
+        "environment": _codec_environment(),
     }
     contract["sources"].update(_qr=_sha256(_qr.__file__), _damage=_sha256(_damage.__file__))
     contract["sources"]["_datamatrix"] = _sha256(_datamatrix.__file__)
@@ -241,6 +249,9 @@ Worker count and filesystem destination are deliberately absent: scheduling is n
     if symbology == _dotcode.SYMBOLOGY:
         contract["sources"]["_dotcode"] = _sha256(_dotcode.__file__)
         contract.update(dotcode_encoder=_zint.identity(), dotcode_coverage_version=_dotcode.COVERAGE_VERSION)
+    if symbology == _hanxin.SYMBOLOGY:
+        contract["sources"]["_hanxin"] = _sha256(_hanxin.__file__)
+        contract.update(han_xin_encoder=_zint.identity(), han_xin_coverage_version=_hanxin.COVERAGE_VERSION)
     return contract
 
 
@@ -339,7 +350,9 @@ def _validate_contract(contract):
     retail = symbology == _ean_upc.SYMBOLOGY
     mixed_itf = symbology == _itf.SYMBOLOGY and version == _itf.PRODUCER
     mixed_family = version == _family_mix.PRODUCER
-    if (symbology not in _encoding.SUPPORTED_SYMBOLOGIES and not retail
+    han_xin = symbology == _hanxin.SYMBOLOGY
+    if (symbology not in _encoding.SUPPORTED_SYMBOLOGIES and not retail and not han_xin
+            or han_xin != (version == _hanxin.PRODUCER)
             or retail != (version == _ean_upc.PRODUCER)
             or mixed_itf != (version == _itf.PRODUCER)
             or (mixed_family and symbology not in _family_mix.WEIGHTS)):
@@ -384,6 +397,10 @@ def _validate_contract(contract):
         writer_field = "dotcode_encoder"
         required.update((writer_field, "dotcode_coverage_version"))
         source_names.add("_dotcode")
+    elif han_xin:
+        writer_field = "han_xin_encoder"
+        required.update((writer_field, "han_xin_coverage_version"))
+        source_names.add("_hanxin")
     else:
         writer_field = "linear_encoder"
         required.add(writer_field)
@@ -395,7 +412,7 @@ def _validate_contract(contract):
                    for name, module in _family_sources(symbology).items())):
         raise ValueError("incompatible independent family schedule/writer")
     _zint.validate_identity(contract[writer_field])
-    if contract[writer_field] != _zint.identity():
+    if not han_xin and contract[writer_field] != _zint.identity():
         raise ValueError("replay writer identity differs from contract")
     if symbology in _pdf417.SYMBOLOGIES:
         expected = (_pdf417.PDF417_COVERAGE_VERSION if symbology == "PDF417"
@@ -430,6 +447,9 @@ def _validate_contract(contract):
         if (_integer(contract["dotcode_coverage_version"], "DotCode coverage version")
                 != _dotcode.COVERAGE_VERSION):
             raise ValueError("incompatible DotCode coverage")
+    if (han_xin and _integer(contract["han_xin_coverage_version"], "Han Xin coverage version")
+            != _hanxin.COVERAGE_VERSION):
+        raise ValueError("incompatible Han Xin coverage")
     if _integer(contract["physical_damage_policy_version"], "physical_damage_policy_version") != 1:
         raise ValueError("incompatible physical damage policy")
     _integer(contract["count"], "count", 0)
@@ -461,6 +481,12 @@ def _validate_contract(contract):
         if type(value) is not str or not value:
             raise ValueError("invalid codec environment value")
     _digest(environment["imaging_sha256"], 64)
+    if han_xin:
+        active = _contract(symbology, contract["count"], contract["seed"], profile["input"])
+        if contract[writer_field] != active[writer_field]:
+            raise ValueError("replay writer identity differs from contract")
+        if contract["sources"] != active["sources"] or environment != active["environment"]:
+            raise ValueError("Han Xin recipe sources or codec identity differ from contract")
 
 
 def _sampled(value, bounds, name, *, integer=False):
@@ -482,10 +508,11 @@ def _validate_v4_label(parameters, encoded, geometry, *, clean):
         expected_body, expected_label = _ean_upc.label_geometry(encoded, body_height)
         logical_width, logical_height = expected_label["label_size"]
     elif isinstance(encoded, (_databar.DataBarBarcode, _maxicode.MaxiCodeBarcode, _aztec.AztecBarcode,
-                            _dotcode.DotCodeBarcode, _qr.MatrixBarcode, _datamatrix.MatrixBarcode,
+                            _dotcode.DotCodeBarcode, _hanxin.HanXinBarcode, _qr.MatrixBarcode, _datamatrix.MatrixBarcode,
                             _pdf417.StackedBarcode)):
         family = (_databar if isinstance(encoded, _databar.DataBarBarcode) else
                   _dotcode if isinstance(encoded, _dotcode.DotCodeBarcode) else
+                  _hanxin if isinstance(encoded, _hanxin.HanXinBarcode) else
                   _maxicode if isinstance(encoded, _maxicode.MaxiCodeBarcode) else
                   _aztec if isinstance(encoded, _aztec.AztecBarcode) else
                   _pdf417 if isinstance(encoded, _pdf417.StackedBarcode) else
@@ -552,6 +579,8 @@ def _validate_v5_placement(parameters, encoded, index, seeds):
         expected_keys.update(("databar_coverage", "databar_components"))
     if isinstance(encoded, _dotcode.DotCodeBarcode):
         expected_keys.add("dotcode_coverage")
+    if isinstance(encoded, _hanxin.HanXinBarcode):
+        expected_keys.add("han_xin_coverage")
     if isinstance(encoded, _ean_upc.RetailBarcode):
         expected_keys.add("ean_upc_primary_corners")
     if set(parameters) != expected_keys:
@@ -634,7 +663,7 @@ def _validate_v2_recipe(reference, contract, encoded, seeds, subtype_coverage=No
     if tuple(recipe[name] for name in ("content_seed", "scene_seed", "degradation_seed")) != seeds:
         raise ValueError("invalid frozen phase seeds")
     if (subtype_coverage is None and not isinstance(encoded, (_aztec.AztecBarcode, _maxicode.MaxiCodeBarcode,
-                                 _databar.DataBarBarcode, _dotcode.DotCodeBarcode,
+                                 _databar.DataBarBarcode, _dotcode.DotCodeBarcode, _hanxin.HanXinBarcode,
                                  _ean_upc.RetailBarcode, _itf.MixedItfBarcode,
                                  _datamatrix.MatrixBarcode, _pdf417.StackedBarcode))
             and encoded.value != _encoding.make_payload(contract["symbology"], reference["index"], seeds[0])):
@@ -649,6 +678,7 @@ def _validate_v2_recipe(reference, contract, encoded, seeds, subtype_coverage=No
     expected_encoding = (_maxicode.metadata(encoded) if isinstance(encoded, _maxicode.MaxiCodeBarcode) else
                          _databar.metadata(encoded) if isinstance(encoded, _databar.DataBarBarcode) else
                          _dotcode.metadata(encoded) if isinstance(encoded, _dotcode.DotCodeBarcode) else
+                         _hanxin.metadata(encoded) if isinstance(encoded, _hanxin.HanXinBarcode) else
                          _ean_upc.metadata(encoded) if isinstance(encoded, _ean_upc.RetailBarcode) else
                          _itf.metadata(encoded) if isinstance(encoded, _itf.MixedItfBarcode) else
                          _aztec.metadata(encoded) if isinstance(encoded, _aztec.AztecBarcode) else
@@ -698,6 +728,9 @@ def _validate_v2_recipe(reference, contract, encoded, seeds, subtype_coverage=No
     if (isinstance(encoded, _dotcode.DotCodeBarcode)
             and _json_bytes(parameters["dotcode_coverage"]) != _json_bytes(_dotcode.coverage(reference["index"]))):
         raise ValueError("inconsistent DotCode coverage recipe")
+    if (isinstance(encoded, _hanxin.HanXinBarcode)
+            and _json_bytes(parameters["han_xin_coverage"]) != _json_bytes(_hanxin.coverage(reference["index"]))):
+        raise ValueError("inconsistent Han Xin coverage recipe")
     if parameters["placement"]["corner_jitter_fraction"] != (0.0 if clean else geometry["corner_jitter"]):
         raise ValueError("inconsistent recipe corner jitter")
     effects, codec = parameters["effects"], parameters["codec"]
@@ -790,7 +823,7 @@ def _validate_v2_recipe(reference, contract, encoded, seeds, subtype_coverage=No
     projected_keys = {"min_ppm", "median_ppm", "body_height", "frame_area_fraction", "clearance",
                       "label_corners", "label_aabb", "label_frame_fraction", "label_clearance"}
     if isinstance(encoded, (_maxicode.MaxiCodeBarcode, _aztec.AztecBarcode,
-                            _dotcode.DotCodeBarcode, _qr.MatrixBarcode, _datamatrix.MatrixBarcode)):
+                            _dotcode.DotCodeBarcode, _hanxin.HanXinBarcode, _qr.MatrixBarcode, _datamatrix.MatrixBarcode)):
         projected_keys.add("module_axis_min_ppm")
     if isinstance(encoded, _pdf417.StackedBarcode):
         projected_keys.update(("x_axis_min_ppm", "row_axis_min_pitch"))
@@ -842,7 +875,7 @@ def _member_schedule(entry, index, count):
 
 def _subtype_cohort(contract):
     return (contract["symbology"] == _ean_upc.SYMBOLOGY
-            or contract["generator_version"] in (_itf.PRODUCER, _family_mix.PRODUCER))
+            or contract["generator_version"] in (_itf.PRODUCER, _family_mix.PRODUCER, _hanxin.PRODUCER))
 
 
 def _validate_member(entry, reference, contract, fingerprint, index, seeds, image_sha512, normalized_identity):
@@ -882,7 +915,8 @@ def _validate_member(entry, reference, contract, fingerprint, index, seeds, imag
     obj = objects[0]
     if (obj["symbology"] != contract["symbology"]
             or (type(obj["value"]) is not str and not (
-                obj["symbology"] in ("AZTEC", "MAXICODE", "DATA_MATRIX", _dotcode.SYMBOLOGY, *_pdf417.SYMBOLOGIES)
+                obj["symbology"] in ("AZTEC", "MAXICODE", "DATA_MATRIX", _dotcode.SYMBOLOGY,
+                                     _hanxin.SYMBOLOGY, *_pdf417.SYMBOLOGIES)
                 and obj["value"] is None))):
         raise ValueError("invalid object symbology or value")
     # Grammar validation uses the independent encoder, never recognition.
@@ -918,9 +952,9 @@ def _validate_member(entry, reference, contract, fingerprint, index, seeds, imag
         if (obj["value"] != encoded.value
                 or _json_bytes({key: obj[key] for key in expected_bytes}) != _json_bytes(expected_bytes)):
             raise ValueError("invalid scheduled PDF417 byte/layout truth")
-    elif obj["symbology"] in ("AZTEC", "MAXICODE", _databar.SYMBOLOGY, _dotcode.SYMBOLOGY):
+    elif obj["symbology"] in ("AZTEC", "MAXICODE", _databar.SYMBOLOGY, _dotcode.SYMBOLOGY, _hanxin.SYMBOLOGY):
         family = {"AZTEC": _aztec, "MAXICODE": _maxicode, _databar.SYMBOLOGY: _databar,
-                  _dotcode.SYMBOLOGY: _dotcode}[obj["symbology"]]
+                  _dotcode.SYMBOLOGY: _dotcode, _hanxin.SYMBOLOGY: _hanxin}[obj["symbology"]]
         encoded = family.scheduled(index, recipe["content_seed"])
         expected_bytes = family.byte_truth(encoded)
         if (set(obj) != {"symbology", "value", "corners", "rect", *expected_bytes}
@@ -1043,6 +1077,9 @@ def _validate(root, manifest, *, manifest_present=True):
         elif isinstance(encoded, _dotcode.DotCodeBarcode):
             controls = encoded.dotcode_info
             details = {"dotcode_info": controls}
+        elif isinstance(encoded, _hanxin.HanXinBarcode):
+            controls = encoded.han_xin_info
+            details = {"han_xin_info": controls}
         elif isinstance(encoded, _ean_upc.RetailBarcode):
             details = {"retail_subtype": encoded.subtype, "retail_primary": encoded.primary,
                        "retail_supplement": encoded.supplement, "primary_corners": tuple(obj["primary_corners"])}
@@ -1079,7 +1116,7 @@ def _validate(root, manifest, *, manifest_present=True):
 def load(dataset_dir: str | Path) -> tuple[SyntheticSample, ...]:
     """Validate an existing schema-1 dataset and return immutable independent metadata.
 
-    Supports producers 11–17. Earlier producers are rejected before writer calls
+    Supports producers 11–18. Earlier producers are rejected before writer calls
     or pixel loading. Every family authenticates its independent writer
     identity and reconstructs recipe modules/runs. Verifies final
     saved grayscale pixels without rendering, inference or worker startup.
@@ -1118,6 +1155,8 @@ def _byte_truth(encoded):
         return _maxicode.byte_truth(encoded)
     if isinstance(encoded, _databar.DataBarBarcode):
         return _databar.byte_truth(encoded)
+    if isinstance(encoded, _hanxin.HanXinBarcode):
+        return _hanxin.byte_truth(encoded)
     if isinstance(encoded, _dotcode.DotCodeBarcode):
         return _dotcode.byte_truth(encoded)
     if isinstance(encoded, _pdf417.StackedBarcode):
@@ -1158,6 +1197,7 @@ def _render_artifact(symbology, count, fingerprint, index, seeds, profile=None, 
                    _aztec.scheduled(index, content_seed) if symbology == "AZTEC" else
                    _maxicode.scheduled(index, content_seed) if symbology == "MAXICODE" else
                    _databar.scheduled(index, content_seed) if symbology == _databar.SYMBOLOGY else
+                   _hanxin.scheduled(index, content_seed) if symbology == _hanxin.SYMBOLOGY else
                    _dotcode.scheduled(index, content_seed) if symbology == _dotcode.SYMBOLOGY else
                    _ean_upc.scheduled(index, content_seed) if symbology == _ean_upc.SYMBOLOGY else
                    _itf.scheduled(index, content_seed) if symbology == _itf.SYMBOLOGY else
@@ -1193,7 +1233,7 @@ def _render_artifact(symbology, count, fingerprint, index, seeds, profile=None, 
         "objects": [{"symbology": symbology, "value": encoded.value, "corners": corners,
                      "rect": _bounds(corners, width, height)}],
     }
-    if symbology in ("AZTEC", "MAXICODE", _databar.SYMBOLOGY, _dotcode.SYMBOLOGY,
+    if symbology in ("AZTEC", "MAXICODE", _databar.SYMBOLOGY, _dotcode.SYMBOLOGY, _hanxin.SYMBOLOGY,
                      "DATA_MATRIX", *_pdf417.SYMBOLOGIES):
         reference["objects"][0].update(_byte_truth(encoded))
     if subtype_coverage is not None:

@@ -9,7 +9,7 @@ import init, {
   type ScanOptions, type WorkerRegionDecoder,
 } from '@slartie/barry';
 
-export const protocol: 12 = workerProtocolVersion;
+export const protocol: 13 = workerProtocolVersion;
 export const deadline: 1 = LocalizationStop.DEADLINE;
 
 export function describe(record: Barcode): string {
@@ -23,6 +23,7 @@ export function describe(record: Barcode): string {
   if (isBarcodeOf(record, 'EAN_UPC')) return record.eanUpcInfo.subtype;
   if (isBarcodeOf(record, 'DATA_MATRIX')) return String(record.dataMatrixInfo.payloadBytes.length);
   if (isBarcodeOf(record, 'DOTCODE')) return String(record.dotcodeInfo.payloadBytes.length);
+  if (isBarcodeOf(record, 'HAN_XIN')) return JSON.stringify(record.hanXinInfo.eciControls);
   if (isBarcodeOf(record, 'MAXICODE')) return String(record.maxicodeInfo.payloadBytes.length);
   if (isBarcodeOf(record, 'AZTEC')) return String(record.aztecInfo.payloadBytes.length);
   if (isBarcodeOf(record, 'CODE_128')) { const family: 'CODE_128' = record.symbology; return family; }

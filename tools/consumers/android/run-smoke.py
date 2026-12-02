@@ -36,8 +36,8 @@ def main():
                 if report.get('ok') is not True or report.get('mode') != mode:
                     raise SystemExit('Android control failed: ' + result.stdout)
                 if mode == 'valid' and (report.get('familySubtypeControls') != 3
-                        or report.get('javaFormats') != 12 or report.get('nativeFormats') != 12):
-                    raise SystemExit('Android evidence is missing the current twelve families and named subtype checks')
+                        or report.get('javaFormats') != 13 or report.get('nativeFormats') != 13):
+                    raise SystemExit('Android evidence is missing the current thirteen families and named subtype checks')
                 break
             if time.monotonic() >= deadline:
                 raise SystemExit('No actual result.json; inspect adb logcat -s BarrySmoke AndroidRuntime')

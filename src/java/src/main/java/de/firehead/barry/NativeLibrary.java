@@ -113,7 +113,7 @@ public final class NativeLibrary {
      * A complete native upgrade requires a process restart.
      *
      * @throws UnsatisfiedLinkError on unsupported platforms, invalid scope/resources,
-     * permissions, OS dependencies or incompatible ABI15/JNI11/options6
+     * permissions, OS dependencies or incompatible ABI16/JNI12/options6
      */
     public static synchronized void load() {
         if (failure.isPresent()) throw failure.get();
@@ -197,8 +197,8 @@ public final class NativeLibrary {
     }
 
     static void checkVersions(final int abi, final int jni) {
-        if (abi != 15 || jni != 11)
-            throw new UnsatisfiedLinkError("Barry native identity mismatch: expected ABI15/JNI11, got ABI"
+        if (abi != 16 || jni != 12)
+            throw new UnsatisfiedLinkError("Barry native identity mismatch: expected ABI16/JNI12, got ABI"
                     + abi + "/JNI" + jni + "; replace the complete JAR, not individual libraries");
     }
 
@@ -233,11 +233,11 @@ public final class NativeLibrary {
             }
             properties.load(new ByteArrayInputStream(bytes.toByteArray()));
         }
-        if (!"2".equals(properties.getProperty("schema")) || !"15".equals(properties.getProperty("abi"))
-                || !"11".equals(properties.getProperty("jni"))
+        if (!"2".equals(properties.getProperty("schema")) || !"16".equals(properties.getProperty("abi"))
+                || !"12".equals(properties.getProperty("jni"))
                 || !"6".equals(properties.getProperty("options_contract"))
-                || !"519792".equals(properties.getProperty("supported_symbologies")))
-            throw new IOException("Native manifest must declare schema2/ABI15/JNI11/options6/capability519792");
+                || !"1044080".equals(properties.getProperty("supported_symbologies")))
+            throw new IOException("Native manifest must declare schema2/ABI16/JNI12/options6/capability1044080");
         if (!hex(properties.getProperty("source_identity"))) throw new IOException("Invalid native source identity");
         final Set<String> allowed = new HashSet<String>();
         java.util.Collections.addAll(allowed, "schema", "abi", "jni", "options_contract",

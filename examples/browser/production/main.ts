@@ -48,10 +48,12 @@ function externalProposal(json: string): RegionInput {
 }
 
 function barcodeView(api: Barry, b: Barcode) {
+  const hanXin = api.isBarcodeOf(b, 'HAN_XIN') ? b.hanXinInfo : null;
   const exact = api.isBarcodeOf(b, 'PDF417') ? b.pdf417Info
     : api.isBarcodeOf(b, 'DATA_MATRIX') ? b.dataMatrixInfo : api.isBarcodeOf(b, 'AZTEC') ? b.aztecInfo
-    : api.isBarcodeOf(b, 'MAXICODE') ? b.maxicodeInfo : api.isBarcodeOf(b, 'DOTCODE') ? b.dotcodeInfo : null;
+    : api.isBarcodeOf(b, 'MAXICODE') ? b.maxicodeInfo : api.isBarcodeOf(b, 'DOTCODE') ? b.dotcodeInfo : hanXin;
   return {...b, text: exact && !exact.hasText ? null : b.text, payloadBytes: exact?.payloadBytes ?? null,
+    ...(hanXin === null ? {} : {formatLabel: 'Han Xin Code'}),
     // subtype is a derived, non-enumerable getter. DataBar's extraPackets remain separate.
     pdf417Info: api.isBarcodeOf(b, 'PDF417') ? {...b.pdf417Info, subtype: b.pdf417Info.subtype} : null};
 }
@@ -152,6 +154,7 @@ export function mount(root: HTMLElement): () => Promise<void> {
       case 'none': return {budgetMs, symbologies: {enabled: []}};
       case 'micro': return {budgetMs, symbologies: {enabled: ['PDF417'], pdf417: {subtypes: ['MICROPDF417']}}};
       case 'retail': return {budgetMs, symbologies: {enabled: ['EAN_UPC']}};
+      case 'hanxin': return {budgetMs, symbologies: {enabled: ['HAN_XIN']}};
       default: return {budgetMs}; // Omitted selection is not the empty selection.
     }
   }

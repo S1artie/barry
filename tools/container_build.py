@@ -316,7 +316,7 @@ def _summarize_attempt(run, report, suites, exit_code):
         smoke_report = _json(smoke)
         if not ((scheduled or "ordinary_journal" in smoke_report)
                 and (run / "generated-smoke/outcomes.jsonl").is_file()):
-            for key in ("outcomes", "cpp_witnesses", "raw10", "browser_selftests", "errors"):
+            for key in ("outcomes", "cpp_witnesses", "raw10", "raw11", "browser_selftests", "errors"):
                 for row in smoke_report.get(key, ()):
                     _print_outcome(f"Smoke {key}", row)
     for name in REPORT_MEMBERS:

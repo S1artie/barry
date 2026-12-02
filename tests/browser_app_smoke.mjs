@@ -180,9 +180,31 @@ async function fileApp(page, mode) {
   const external = await operation(page, 'decode');
   assert(containsEan(external.barcodes));
   assert.equal(external.localizationMs, 0);
+  await page.locator('#formats').selectOption({label: 'Han Xin Code'});
+  await page.locator('#file').setInputFiles(cfg.hanxin);
+  const hanXin = await operation(page, 'scan');
+  assert.notEqual(hanXin.frameId, scan.frameId);
+  assert.equal(hanXin.barcodes.length, 1);
+  const [binary] = hanXin.barcodes;
+  assert.equal(binary.formatLabel, 'Han Xin Code');
+  assert.equal(binary.text, null);
+  assert.deepEqual(binary.payloadBytes, [0, 255, 29]);
+  const geometry = await operation(page, 'find');
+  assert.equal(geometry.frameId, hanXin.frameId);
+  assert.equal(geometry.regions.length, 1);
+  assert(!('barcodes' in geometry) && !('hanXinInfo' in geometry.regions[0]));
+  await page.evaluate(() => { smoke.holds = true; });
+  await page.locator('#scan').click();
+  await page.waitForFunction(() => !!smoke.release);
+  await page.locator('#formats').selectOption('retail');
+  assert.equal((await page.locator('#result').innerText()).trim(), '');
+  await page.evaluate(() => smoke.release());
+  await page.waitForFunction(() => !document.querySelector('#scan').disabled);
+  assert.equal((await page.locator('#result').innerText()).trim(), '', 'stale Han Xin reply restored the previous selection');
   await closeUi(page);
   return {scan: scan.barcodes.map(b => b.text), regions: found.regions.length,
-    supplied: decoded.barcodes.map(b => b.text), frame: scan.frameId};
+    supplied: decoded.barcodes.map(b => b.text), frame: scan.frameId,
+    hanXin: {frame: hanXin.frameId, payloadBytes: binary.payloadBytes, regions: geometry.regions.length}};
 }
 
 // Run the installed public API in the page's realm (in particular, classify
@@ -233,7 +255,7 @@ async function decoderCases({entry, mode, encoded, corners}) {
     const control = smoke.wire.slice(start);
     const counts = events => events.filter(e => e.allocation).map(e => e.allocation).sort().join(',');
     check(counts(control) === 'decoder,scanner', 'positive allocation counter control');
-    check(control.some(e => e.type === 'ready' && e.profile === 'combined' && e.version === 11), 'combined ready');
+    check(control.some(e => e.type === 'ready' && e.profile === 'combined' && e.version === 13), 'combined ready');
     const before = smoke.wire.length;
     const owner = await api.createWorkerRegionDecoder(execution);
     try {

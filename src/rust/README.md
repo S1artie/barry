@@ -98,5 +98,5 @@ The native product matrix targets 64-bit macOS (11+), glibc Linux (2.17+) and Wi
 
 Barry's Rust code is [MIT-licensed](https://github.com/S1artie/barry/blob/main/LICENSE).
 The packaged crate includes `LICENSE` plus `LICENSE-Code128`, `NOTICE-Code128`,
-`NOTICE-LinearFormats`, `NOTICE-MaxiCode`, `NOTICE-PDF417` and `NOTICE-DotCode`.
+`NOTICE-LinearFormats`, `NOTICE-MaxiCode`, `NOTICE-PDF417`, `NOTICE-DotCode` and `NOTICE-HanXin`.
 Keep the applicable third-party notices when redistributing.

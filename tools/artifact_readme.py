@@ -41,9 +41,9 @@ cat > check-barry.c <<'EOF'
 #include "barry.h"
 int main(void) {
     const BarrySymbologySelection selection = barry_symbology_selection_default();
-    return barry_abi_version() != 15 || barry_options_contract_version() != 6
-        || barry_supported_symbologies() != 0x7ee70 || sizeof(selection) != 40
-        || selection.enabled != 0x7ee70 || selection.qr_subtypes != 7 || selection.pdf417_subtypes != 3
+    return barry_abi_version() != 16 || barry_options_contract_version() != 6
+        || barry_supported_symbologies() != 0xfee70 || sizeof(selection) != 40
+        || selection.enabled != 0xfee70 || selection.qr_subtypes != 7 || selection.pdf417_subtypes != 3
         || selection.databar_subtypes != 127 || selection.databar_read_linked_component != 1;
 }
 EOF"""
@@ -530,14 +530,14 @@ try (final ScannerAWT scanner = new ScannerAWT()) {
         "For exact bytes use `ExactPayloadDetails`; never re-encode QR or concatenate DataBar packets.",
         "Reuse an owner across a stream; fix `IllegalArgumentException` input, retire a failed/closed owner",
         "on `IllegalStateException`, and fix deployment and restart after `UnsatisfiedLinkError`. Do not replay.", "",
-        "The twelve family/detail pairings are:", "",
+        "The thirteen family/detail pairings are:", "",
         "| Family | Java details |", "| --- | --- |",
         "| `CODE_39`, `CODE_93`, `CODE_128` | `LinearDetails` |",
         "| `EAN_UPC` | `EanUpcDetails` |", "| `ITF` | `ItfDetails` |",
         "| `GS1_DATABAR` | `DataBarDetails` |", "| `QR_CODE` | `QRDetails` |",
         "| `DATA_MATRIX` | `DataMatrixDetails` |", "| `PDF417` (including MicroPDF417) | `Pdf417Details` |",
         "| `AZTEC` | `AztecDetails` |", "| `MAXICODE` | `MaxiCodeDetails` |",
-        "| `DOTCODE` | `DotCodeDetails` |", "",
+        "| `DOTCODE` | `DotCodeDetails` |", "| `HAN_XIN` | `HanXinDetails` |", "",
         "## Choose the runtime for the JVM process", "",
         "| Maven artifactId | Included native keys | Adapters |", "| --- | --- | --- |", *rows, "",
         "Select **one** variant per classpath or OSGi runtime; never mix variants as split-package",
@@ -545,7 +545,7 @@ try (final ScannerAWT scanner = new ScannerAWT()) {
         "Minimum targets: glibc 2.17 on Linux (not musl); macOS 11; Windows 10 with UCRT; Android API 24",
         "with 16 KiB-aligned native libraries. Android-capable JARs require an explicit loading route.",
         "See [shared sources, API reference and notices](common/README.md).", "",
-        "## Run the raw protocol 10 consumer", "",
+        "## Run the raw protocol 11 consumer", "",
         f"Keep {_link(sample_library)} beside {_link(consumer)} as shown.",
         f"From here run `java -jar {consumer} --self-test`. This is a protocol control, not a GUI.", NATIVE_ACCESS, "",
         "## Loading and lifecycle", "",
@@ -590,8 +590,8 @@ python3 -m venv "$venv"
 "$venv/bin/barry-backend-info"
 ```
 
-Check the absolute path, platform key, ABI 15, options contract 6 and capability mask 519792
-(`0x7ee70`) before opening the scanner. Select the library for the 64-bit **Python process**,
+Check the absolute path, platform key, ABI 16, options contract 6 and capability mask 1044080
+(`0xfee70`) before opening the scanner. Select the library for the 64-bit **Python process**,
 not just its machine. An explicit `path=` takes precedence over the environment; a bad explicit
 choice fails instead of falling back. Fix mismatched products before submitting pixels.
 

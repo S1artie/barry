@@ -8,9 +8,9 @@
 
 int main(int argc, char **argv) {
     if (argc != 2) { fprintf(stderr, "Usage: %s IMAGE\n", argv[0]); return 2; }
-    if (barry_abi_version() != 15 || barry_options_contract_version() != 6
-        || barry_supported_symbologies() != 0x7ee70u) {
-        fputs("Barry ABI15/options6 with all twelve families required; select a compatible BARRY_DIST and rebuild.\n", stderr);
+    if (barry_abi_version() != 16 || barry_options_contract_version() != 6
+        || barry_supported_symbologies() != 0xfee70u) {
+        fputs("Barry ABI16/options6 with all thirteen families required; select a compatible BARRY_DIST and rebuild.\n", stderr);
         return 1;
     }
     const BarrySymbologySelection selection = barry_symbology_selection_default();

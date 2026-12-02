@@ -31,6 +31,10 @@ static GF4: Tables<16> = tables(0x13);
 static GF6: Tables<64> = tables(0x43);
 static GF10: Tables<1024> = tables(0x409);
 static GF12: Tables<4096> = tables(0x1069);
+// Han Xin payload blocks use a different primitive polynomial from ECC200:
+// Zint https://github.com/zint/zint/blob/4896136bdbebb1a0908a5cc419513efa5bf4bf70/backend/hanxin.c#L1116-L1133
+// (hx_add_ecc: 0x163 and first root α); BWIPP hanxin.rsparams and hanxin.gencoeffs.
+static HAN_XIN_GF8: Tables<256> = tables(0x163);
 
 #[derive(Clone, Copy)]
 struct Field {
@@ -111,8 +115,18 @@ impl Scratch {
     /// On failure the input is disposable. Check the recovered stream independently.
     pub(crate) fn correct(&mut self, words: &mut [u16], erased: &[bool], width: usize,
                           parity: usize, deadline: f64) -> Option<usize> {
+        self.correct_in_field(words, erased, Field::new(width), parity, deadline)
+    }
+
+    pub(crate) fn correct_han_xin(&mut self, words: &mut [u16], erased: &[bool],
+                                 parity: usize, deadline: f64) -> Option<usize> {
+        let field = Field { period: 255, tables: Some((&HAN_XIN_GF8.exp, &HAN_XIN_GF8.log)) };
+        self.correct_in_field(words, erased, field, parity, deadline)
+    }
+
+    fn correct_in_field(&mut self, words: &mut [u16], erased: &[bool], field: Field,
+                        parity: usize, deadline: f64) -> Option<usize> {
         let n = words.len();
-        let field = Field::new(width);
         if n > field.period || n >= self.banks.len() / 7
             || erased.len() != n || parity == 0
             || parity >= n || words.iter().any(|&v| usize::from(v) > field.period)

@@ -97,7 +97,7 @@ class ReleaseVersionTests(unittest.TestCase):
         for name in release_version.FLUTTER_LOCKS:
             expected[name] = re.sub(rb'(\n  barry:\n(?:(?:    [^\n]*)\n)*?    version: ")' + re.escape(pin) + b'"',
                                     rb'\g<1>' + next_pin + b'"', prior[name])
-        previous_seal = f"src/java/api/{self.version}.txt"
+        previous_seal = release_version._seal_path(self.version)
         new_seal = f"src/java/api/{self.next_version}.txt"
         expected[new_seal] = prior[previous_seal].replace(b":barry-all:" + pin + b"\n", b":barry-all:" + next_pin + b"\n", 1)
         index_name = release_version.LICENSE_INDEX

@@ -46,10 +46,10 @@ def compare(expected: dict[str, str], directory: Path) -> None:
                          f'changed={sorted(k for k in actual.keys() & expected.keys() if actual[k] != expected[k])}')
 
 
-def make_frames(work: Path) -> list[float]:
-    # The maintained independent EAN renderer, not a second recognition engine.
+def make_frames(work: Path) -> tuple[list[float], Path]:
+    # Independent symbol writers, not scanner observations.
     sys.path.insert(0, str(ROOT / 'tests'))
-    from fixtures import render
+    from fixtures import hanxin_app_witnesses, render
     image, corners = render('4006381333931', ppm=3, size=(640, 480), center=(236, 176))
     with image:
         image.save(work / 'ean.png')
@@ -62,7 +62,13 @@ def make_frames(work: Path) -> list[float]:
         out.write(b'YUV4MPEG2 W640 H480 F30:1 Ip A1:1 C420jpeg\n')
         for _ in range(6):
             out.write(frame)
-    return corners
+    hanxin = work / 'hanxin.png'
+    for _, image, _ in hanxin_app_witnesses('hanxin-opaque-binary'):
+        with image:
+            image.save(hanxin)
+    if not hanxin.is_file():
+        raise ValueError('missing independent Han Xin byte-only witness')
+    return corners, hanxin
 
 
 def main() -> None:
@@ -76,9 +82,9 @@ def main() -> None:
     recipes = [browser_runtime.browser_recipe(engine) for engine in engines]
     product = args.product.resolve(strict=True)
     meta = json.loads((product / 'package.json').read_bytes())
-    if (meta['name'], meta['barry']['workerProtocolVersion'], meta['barry']['optionsContractVersion']) != (
-            NPM_PACKAGE, 12, 6):
-        raise ValueError(f'expected delivered {NPM_PACKAGE} worker generation 12 and options 6')
+    if (meta['name'], meta['barry']['workerProtocolVersion'], meta['barry']['optionsContractVersion'],
+            meta['barry']['supportedSymbologies']) != (NPM_PACKAGE, 13, 6, 0xfee70):
+        raise ValueError(f'expected delivered {NPM_PACKAGE} worker13/options6 thirteen-family package')
     expected = inventory(product)
     node = recipes[0]['node']
     env = os.environ.copy()
@@ -120,7 +126,7 @@ def main() -> None:
         vendor = f'vendor/barry/{key}'
         dist = app / 'dist'
         compare(expected, dist / vendor)
-        corners = make_frames(work)
+        corners, hanxin = make_frames(work)
         facts = {'package': meta['name'], 'version': meta['version'], 'tarballSha256': digest(tgz),
                  'membersCompared': len(expected), 'vendor': vendor}
         print(json.dumps(facts), flush=True)
@@ -128,7 +134,7 @@ def main() -> None:
             cfg = {'engine': recipe['engine'], 'version': recipe['version'], 'revision': recipe['revision'],
                    'executable': str(recipe['executable']), 'dist': str(dist), 'vendor': vendor,
                    'png': str(work / 'ean.png'), 'gray': str(work / 'ean.gray'), 'y4m': str(work / 'ean.y4m'),
-                   'corners': corners}
+                   'corners': corners, 'hanxin': str(hanxin)}
             subprocess.run([node, ROOT / 'tests/browser_app_smoke.mjs', json.dumps(cfg)],
                            cwd=work, env=env, check=True, timeout=600)
 

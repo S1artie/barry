@@ -130,8 +130,8 @@ test('direct owners forward the tenth selection word and reject linked output on
     export const barcodes = [];
     export default function init() {}
     export const optionsContractVersion = () => 6;
-    export const ownerProfileProtocolVersion12 = () => 12;
-    export const supportedSymbologies = () => 0x7ee70;
+    export const ownerProfileProtocolVersion13 = () => 13;
+    export const supportedSymbologies = () => 0xfee70;
     export const initializeClock = () => {};
     export const wasmMemory = () => memory;
     class Owner {
@@ -172,7 +172,7 @@ test('direct owners forward the tenth selection word and reject linked output on
   barcodes.push({symbology: 'GS1_DATABAR', text: '011311234567890621123', votes: 2, scanlines: 3,
     left: 0, top: 0, right: 1, bottom: 1, corners: [0, 0, 1, 0, 1, 1, 0, 1],
     qrInfo: null, dataMatrixInfo: null, pdf417Info: null, aztecInfo: null, maxicodeInfo: null,
-    dotcodeInfo: null, eanUpcInfo: null, itfInfo: null,
+    dotcodeInfo: null, eanUpcInfo: null, itfInfo: null, hanXinInfo: null,
     dataBarInfo: {layout: 'LIMITED', dataRows: 1, linkage: 'CC_A', primaryLength: 16,
       secondaryOffset: 16, extraPackets: []}});
   assert.equal(decoder.decodeRegionsGray(...image, [], options(true)).barcodes[0].dataBarInfo.linkage, 'CC_A');

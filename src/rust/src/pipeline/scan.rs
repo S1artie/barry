@@ -90,6 +90,8 @@ pub struct ScanCoordinator {
     databar_seen_count: usize,
     /// Monotonic DotCode source prefix already sent to the serial decoder.
     dotcode_seen_count: usize,
+    /// Monotonic Han Xin source prefix already sent to the serial decoder.
+    han_xin_seen_count: usize,
 }
 
 impl ScanCoordinator {
@@ -173,6 +175,7 @@ impl ScanCoordinator {
             maxicode_seen_count: 0,
             databar_seen_count: 0,
             dotcode_seen_count: 0,
+            han_xin_seen_count: 0,
         }
     }
 
@@ -209,6 +212,7 @@ impl ScanCoordinator {
     self.maxicode_seen_count = 0;
     self.databar_seen_count = 0;
     self.dotcode_seen_count = 0;
+    self.han_xin_seen_count = 0;
     decoder.reset_records();
     search.start(deadline, max_regions);
     { let __barry_value = search.requested.has_linear(); search.reserve_linear_work = __barry_value; }; }
@@ -393,6 +397,19 @@ impl ScanCoordinator {
         }
     }
 
+    fn decode_han_xin_ready(&mut self, records: &RecordPool, decoder: &mut RegionDecoderKernel,
+        search: &LocalizationCoordinator, image: MatrixImage<'_>) {
+        if search.sources.attached() { return; }
+        let count = search.han_xin.count();
+        assert!(self.han_xin_seen_count <= count, "Han Xin source progress regressed");
+        if self.han_xin_seen_count != count {
+            self.count = decoder.decode_han_xin_candidates(records, image, &search.han_xin,
+                self.han_xin_seen_count, self.deadline, self.max_regions);
+            self.han_xin_seen_count = count;
+            self._observe_decoder(decoder);
+        }
+    }
+
 
     /// Advance until a localization action is needed or scanning terminates.
     ///
@@ -431,6 +448,7 @@ impl ScanCoordinator {
                 pending_services += i64::from(!search.maxicode_done);
                 pending_services += i64::from(!search.databar_done);
                 pending_services += i64::from(!search.dotcode_done);
+                pending_services += i64::from(!search.han_xin_done);
                 if !search.linear_done.clone() {
                     pending_services += 1_i64;
                 }
@@ -474,6 +492,10 @@ impl ScanCoordinator {
                 self.decode_dotcode_ready(records, decoder, search, MatrixImage { pixels, width, height, stride });
                 continue;
             }
+            if action == HAN_XIN_READY {
+                self.decode_han_xin_ready(records, decoder, search, MatrixImage { pixels, width, height, stride });
+                continue;
+            }
             if action == unsafe { DATA_MATRIX_READY } {
                 if search.datamatrix_count.clone() < self.datamatrix_seen_count {
                     panic!("{}", "Data Matrix source progress regressed".to_string());
@@ -505,6 +527,7 @@ impl ScanCoordinator {
                 dm_pending += i64::from(!search.maxicode_done);
                 dm_pending += i64::from(!search.databar_done);
                 dm_pending += i64::from(!search.dotcode_done);
+                dm_pending += i64::from(!search.han_xin_done);
                 { let __barry_value = decoder.decode_matrix_regions(records, pixels.clone(), width, height, stride, self.candidates, fresh_dm, self.deadline, self.max_regions, 0_i64, dm_pending); self.count = __barry_value; };
                 self._observe_decoder(decoder);
                 continue;

@@ -649,7 +649,8 @@ def _project_smoke_ordinary(summary, group, misses, owners, presentation):
 
 def _project_probes(summary, group, misses):
     count = 0
-    for collection, name in (("cpp_witnesses", "C++ ABI selection"), ("raw10", "Malformed-wire recovery"),
+    wire = "raw11" if "raw11" in summary else "raw10"
+    for collection, name in (("cpp_witnesses", "C++ ABI selection"), (wire, "Malformed-wire recovery"),
                              ("browser_selftests", "Browser public API self-test")):
         rows = _rows(summary.get(collection))
         if not rows:

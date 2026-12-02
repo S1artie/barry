@@ -26,6 +26,7 @@ import de.firehead.barry.input.symbologies.DataBarOptions;
 import de.firehead.barry.input.symbologies.DotCodeOptions;
 import de.firehead.barry.input.symbologies.EanUpcOptions;
 import de.firehead.barry.input.symbologies.EanUpcOptions.SupplementPolicy;
+import de.firehead.barry.input.symbologies.HanXinOptions;
 import de.firehead.barry.input.symbologies.ItfOptions;
 import de.firehead.barry.input.symbologies.Pdf417Options;
 import de.firehead.barry.input.symbologies.QrOptions;
@@ -36,6 +37,7 @@ import de.firehead.barry.output.ExactPayloadDetails;
 import de.firehead.barry.output.DecodingResult;
 import de.firehead.barry.output.DotCodeDetails;
 import de.firehead.barry.output.EanUpcDetails;
+import de.firehead.barry.output.HanXinDetails;
 import de.firehead.barry.output.ItfDetails;
 import de.firehead.barry.output.LocalizationResult;
 import de.firehead.barry.output.Pdf417Details;
@@ -68,7 +70,7 @@ import org.json.JSONObject;
 /** Explicit generated-control consumer writing private {@code result.json} for adb run-as. */
 public final class MainActivity extends Activity {
     private static final byte[] EMPTY_BYTES = new byte[0];
-    private static final int ALL_FORMATS = 0x7ee70;
+    private static final int ALL_FORMATS = 0xfee70;
     private static final int ITF_ONLY = 0x40000;
     private static final String[] QR_FIELDS = {"qr_subtype", "qr_version", "qr_error", "qr_mask"};
     private static final String[] PDF_FIELDS = {"pdf417_subtype", "variant", "rows", "columns"};
@@ -237,6 +239,10 @@ public final class MainActivity extends Activity {
                         || barcode.getDetails() instanceof ItfDetails || !control.isNull("itfSubtype"))) {
                     throw new AssertionError("ITF metadata attached to a different family");
                 }
+                if (id != 20 && (!nativeResult.has("han_xin_info") || !nativeResult.isNull("han_xin_info")
+                        || barcode.getDetails() instanceof HanXinDetails)) {
+                    throw new AssertionError("Han Xin metadata attached to a different family");
+                }
                 if (id == 10 || id == 12) {
                     final JSONObject metadata = checkQrOrPdf(control, barcode, nativeResult);
                     row.put(id == 10 ? "javaQrMetadata" : "javaPdfPhysical", metadata);
@@ -298,7 +304,7 @@ public final class MainActivity extends Activity {
                         final JSONObject only = new JSONObject(nativeScan(handle, direct, width, height, stride,
                                 0x10000, 0, 7, 0, -1, false));
                         final JSONObject unknown = new JSONObject(nativeScan(handle, direct, width, height, stride,
-                                0x80000, 0, 7, 0, -1, false));
+                                0x100000, 0, 7, 0, -1, false));
                         if (previous.optInt("symbology") == 17 || !unknown.getBoolean("invalidMask")
                                 || only.getInt("symbology") != 17 || !only.getString("payloadHex").equals(expected)) {
                             throw new AssertionError("C DotCode mask isolation failed");
@@ -334,6 +340,34 @@ public final class MainActivity extends Activity {
                         checkIataBounds(scanner, handle, direct, width, height, stride, expected);
                         iataBounds = true;
                     }
+                } else if (id == 20) {
+                    final HanXinDetails details = (HanXinDetails) barcode.getDetails();
+                    final JSONObject metadata = hanXinSnapshot(details);
+                    final JSONObject truth = control.getJSONObject("han_xin_info");
+                    final JSONObject nativeInfo = nativeResult.getJSONObject("han_xin_info");
+                    for (final String key : new String[] {"version", "level", "mask", "gs1", "eci_controls"}) {
+                        if (!sameJsonField(truth.get(key), metadata.get(key))
+                                || !sameJsonField(truth.get(key), nativeInfo.get(key))) {
+                            throw new AssertionError("C/Java Han Xin metadata mismatch: " + key);
+                        }
+                    }
+                    final Optional<String> text = expectedText(control);
+                    final int corrections = details.getCorrectedCodewords();
+                    if (corrections != nativeInfo.getInt("corrected_codewords")
+                            || truth.has("corrected_codewords") && corrections != truth.getInt("corrected_codewords")
+                            || details.isTextAvailable() != text.isPresent()
+                            || nativeInfo.getBoolean("has_text") != text.isPresent()
+                            || !nativeResult.getString("textHex").equals(hex(text.orElse("").getBytes(StandardCharsets.UTF_8)))) {
+                        throw new AssertionError("C/Java Han Xin exact text/count mismatch");
+                    }
+                    final List<Barcode> isolated = scanner.scanGray(direct, width, height, stride,
+                            ScanOptions.builder().symbologies(HanXinOptions.defaults()).build()).getBarcodes();
+                    if (!barcode.getText().equals(text) || isolated.size() != 1
+                            || isolated.get(0).getSymbology() != Symbology.HAN_XIN
+                            || !snapshot(barcode).equals(snapshot(isolated.get(0)))) {
+                        throw new AssertionError("Java Han Xin text, payload or selection mismatch");
+                    }
+                    row.put("javaHanXinMetadata", metadata);
                 }
                 if (checkSubtypeControl(scanner, decoder, handle, direct, control, width, height, stride, expected)) {
                     familySubtypeControls++;
@@ -689,8 +723,23 @@ public final class MainActivity extends Activity {
         } else itf = "null";
         final String qr = barcode.getDetails() instanceof QRDetails
                 ? qrSnapshot((QRDetails) barcode.getDetails()).toString() : "null";
+        final String hanXin = barcode.getDetails() instanceof HanXinDetails
+                ? hanXinSnapshot((HanXinDetails) barcode.getDetails()).toString() : "null";
         return hex(payload(barcode)) + "|" + pdfSnapshot(barcode) + "|" + aztecSnapshot(barcode)
-                + "|" + qr + "|" + maxiCode + "|" + dataBar + "|" + dotCode + "|" + retail + "|" + itf + "|" + barcode.getText();
+                + "|" + qr + "|" + maxiCode + "|" + dataBar + "|" + dotCode + "|" + hanXin
+                + "|" + retail + "|" + itf + "|" + barcode.getText();
+    }
+
+    private static JSONObject hanXinSnapshot(final HanXinDetails details) throws JSONException {
+        final JSONArray controls = new JSONArray();
+        for (final HanXinDetails.EciControl control : details.getEciControls()) {
+            controls.put(new JSONObject().put("offset", control.getByteOffset())
+                    .put("assignment", control.getAssignment()));
+        }
+        return new JSONObject().put("version", details.getVersion()).put("level", details.getLevel())
+                .put("mask", details.getMask()).put("corrected_codewords", details.getCorrectedCodewords())
+                .put("gs1", details.isGs1()).put("eci_controls", controls)
+                .put("has_text", details.isTextAvailable());
     }
 
     private static JSONObject dotCodeSnapshot(final DotCodeDetails dot) throws JSONException {

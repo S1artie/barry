@@ -101,6 +101,7 @@ enum Symbology {
   dotCode,
   eanUpc,
   itf,
+  hanXin,
 }
 
 /// Physical EAN and UPC formats, independent of any attached supplement.
@@ -789,6 +790,39 @@ final class DotCodeInfo extends BinaryDetails {
   final int? sequenceCount;
 }
 
+/// Han Xin Code physical version, correction and exact payload metadata.
+final class HanXinInfo extends BinaryDetails {
+  /// Creates metadata and copies the payload and ordered ECI controls.
+  HanXinInfo({
+    required super.payloadBytes,
+    required super.hasText,
+    required this.version,
+    required this.level,
+    required this.mask,
+    required this.correctedCodewords,
+    required this.gs1,
+    required Iterable<EciTransition> eciControls,
+  }) : eciControls = List<EciTransition>.unmodifiable(eciControls);
+
+  /// Physical symbol version, from 1 to 84.
+  final int version;
+
+  /// Observed error-correction level, from 1 to 4.
+  final int level;
+
+  /// Observed data mask.
+  final int mask;
+
+  /// Number of changed payload-block codewords.
+  final int correctedCodewords;
+
+  /// Whether GS1 framing was observed; this does not validate AI data.
+  final bool gs1;
+
+  /// ECI changes in encounter order, with counted payload byte offsets.
+  final List<EciTransition> eciControls;
+}
+
 /// Observed EAN/UPC subtype and any verified add-on.
 final class EanUpcInfo extends BarcodeDetails {
   /// Creates EAN/UPC metadata for the primary and optional supplement.
@@ -871,6 +905,9 @@ final class Barcode extends Region {
 
   /// DotCode details, or `null` for another family.
   DotCodeInfo? get dotcodeInfo => _detail<DotCodeInfo>();
+
+  /// Han Xin Code details, or `null` for another family.
+  HanXinInfo? get hanXinInfo => _detail<HanXinInfo>();
 
   /// EAN/UPC details, or `null` for another family.
   EanUpcInfo? get eanUpcInfo => _detail<EanUpcInfo>();

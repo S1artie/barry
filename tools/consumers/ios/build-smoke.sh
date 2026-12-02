@@ -89,13 +89,13 @@ def main():
     minimums = {"ios-device-arm64": "13.0", "ios-simulator-arm64": "14.0", "ios-simulator-x86_64": "13.0"}
     settings_path = framework / "link-settings.json"
     settings = json.loads(settings_path.read_bytes(), object_pairs_hook=unique_object)
-    contract = {"abi": 15, "options_contract": 6, "supported_symbologies": 0x7ee70}
+    contract = {"abi": 16, "options_contract": 6, "supported_symbologies": 0xfee70}
     if (any(type(settings.get(field)) is not int or settings[field] != value for field, value in contract.items())
             or settings.get("jni") is not False
             or settings.get("deployment_minimums") != minimums
             or not isinstance(settings.get("link_flags"), dict)
             or set(settings["link_flags"]) != set(minimums)):
-        raise ValueError("XCFramework must carry current ABI15/options6 twelve-family per-target link settings")
+        raise ValueError("XCFramework must carry current ABI16/options6 thirteen-family per-target link settings")
     requested_version = tuple(int(part) for part in version.split("."))
     requested_version += (0,) * (3 - len(requested_version))
     required_version = tuple(int(part) for part in minimums[key].split(".")) + (0,)

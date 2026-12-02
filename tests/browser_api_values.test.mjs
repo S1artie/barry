@@ -28,7 +28,9 @@ test('strict validation accepts the operation-specific controls without opening 
     if (operation === 'decodeRegionsGray') invalid(operation, {maxRegions: 10});
     else validateScanOptions(operation, {maxRegions: 10});
   }
-  assert.equal(scanOptions().symbologyMask, 0x7ee70);
+  assert.equal(scanOptions().symbologyMask, 0xfee70);
+  assert.equal(scanOptions({symbologies: {enabled: ['HAN_XIN']}}).symbologyMask, 0x80000);
+  assert.equal(scanOptions({symbologies: {enabled: supportedSymbologies.filter(name => name !== 'HAN_XIN')}}).symbologyMask, 0x7ee70);
   assert.equal(scanOptions(none).symbologyMask, 0);
   for (const [options, expected] of [[micro, [0x800, 2]], [noChildren, [0x800, 0]], [dormant, [0, 2]]]) {
     const words = scanOptions(options);
@@ -87,7 +89,7 @@ test('family guard narrows using the matching detail arm, never payload text or 
   const arms = {
     QR_CODE: 'qrInfo', DATA_MATRIX: 'dataMatrixInfo', PDF417: 'pdf417Info', AZTEC: 'aztecInfo',
     MAXICODE: 'maxicodeInfo', GS1_DATABAR: 'dataBarInfo', DOTCODE: 'dotcodeInfo',
-    EAN_UPC: 'eanUpcInfo', ITF: 'itfInfo',
+    EAN_UPC: 'eanUpcInfo', ITF: 'itfInfo', HAN_XIN: 'hanXinInfo',
   };
   for (const family of supportedSymbologies) {
     const key = arms[family];

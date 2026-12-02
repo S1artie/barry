@@ -314,7 +314,7 @@ class NativeReleaseTests(unittest.TestCase):
             lambda v: v["artifacts"]["macos-arm64"].update(sha256="0" * 64),
             lambda v: v["artifacts"]["macos-arm64"].update(path="../outside"),
             lambda v: v["artifacts"]["macos-arm64"].update(receipt="../outside"),
-            lambda v: v["artifacts"]["macos-arm64"].update(abi=15.0),
+            lambda v: v["artifacts"]["macos-arm64"].update(abi=16.0),
             lambda v: v["artifacts"]["macos-arm64"].update(abi=8),
             lambda v: v["artifacts"]["linux-arm64"].update(jni=4),
             lambda v: v["artifacts"]["android-arm64"].update(options_contract=1),
@@ -416,6 +416,7 @@ class NativeReleaseTests(unittest.TestCase):
         original_receipt = self.read_receipt(key)
         for relative in ("barry.h", "LICENSE", "notices/barry/NOTICE-PDF417",
                          "notices/barry/NOTICE-MaxiCode", "notices/barry/NOTICE-DotCode",
+                         "notices/barry/NOTICE-HanXin",
                          "notices/toolchains/fixture/LICENSE", "link-settings.json"):
             with self.subTest(relative=relative):
                 path = product / relative
@@ -603,7 +604,7 @@ class NativeRecipeTests(unittest.TestCase):
         import native_tools
 
         manifest = native.read_json(native_tools.MANIFEST)
-        contract = {"abi": 15, "jni": 11, "options_contract": 6, "supported_symbologies": 0x7ee70}
+        contract = {"abi": 16, "jni": 12, "options_contract": 6, "supported_symbologies": 0xfee70}
         self.assertEqual(contract, {field: manifest[field] for field in contract})
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "native-targets.json"

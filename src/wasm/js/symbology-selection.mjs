@@ -10,6 +10,7 @@ const familyBits = new Map([
   ['QR_CODE', 0x200], ['DATA_MATRIX', 0x400], ['PDF417', 0x800],
   ['AZTEC', 0x2000], ['MAXICODE', 0x4000], ['GS1_DATABAR', 0x8000],
   ['DOTCODE', 0x10000], ['EAN_UPC', 0x20000], ['ITF', 0x40000],
+  ['HAN_XIN', 0x80000],
 ]);
 const subtypeBits = new Map([['EAN_13', 1], ['EAN_8', 2], ['UPC_A', 4], ['UPC_E', 8]]);
 const itfSubtypeBits = new Map([['STANDARD', 1], ['IATA_2_OF_5', 2], ['ITF_14', 4]]);
@@ -24,7 +25,7 @@ const policies = new Map([
   ['IGNORE', 0], ['READ_IF_FOUND', 1], ['REQUIRE_2', 2], ['REQUIRE_5', 3], ['REQUIRE_2_OR_5', 4],
 ]);
 export const supportedSymbologies = Object.freeze([...familyBits.keys()]);
-export const supportedSymbologyMask = 0x7ee70;
+export const supportedSymbologyMask = 0xfee70;
 export const symbologyBit = name => familyBits.get(name) ?? 0;
 export const eanUpcSubtypeBit = name => subtypeBits.get(name) ?? 0;
 export const itfSubtypeBit = name => itfSubtypeBits.get(name) ?? 0;

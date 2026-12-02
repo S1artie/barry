@@ -15,7 +15,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 
 /**
- * Call-confined JNI11 assembly with synchronous copied arrays and exactly one finish callback.
+ * Call-confined JNI12 assembly with synchronous copied arrays and exactly one finish callback.
  *
  * <p>Publication snapshots lists before the final original-entry clock sample. Malformed packets
  * fail the owning native call rather than publishing empty or partially converted output.
@@ -58,13 +58,14 @@ final class NativeOutput extends NativeResultAssembly {
             final int[] aztec, final byte[] sequenceId, final int[] maxicode,
             final String postalCode, final String countryCode, final String serviceClass,
             final int[] dataBar, final byte[] dataBarBytes, final int[] dotcode,
+            final int[] hanXin,
             final int eanUpcSubtype, final int eanUpcSupplementLength, final int itfSubtype) {
         requireBuilding();
         try {
             barcodes.add(assembleBarcode(text, symbology, left, top, right, bottom,
                     corners, votes, scanlines, fitError, qr, dm, payload, pdf, macroFileId,
                     aztec, sequenceId, maxicode, postalCode, countryCode, serviceClass,
-                    dataBar, dataBarBytes, dotcode, eanUpcSubtype, eanUpcSupplementLength,
+                    dataBar, dataBarBytes, dotcode, hanXin, eanUpcSubtype, eanUpcSupplementLength,
                     itfSubtype));
         } catch (final IllegalArgumentException | NullPointerException failure) {
             throw new IllegalStateException(failure.getMessage(), failure);
@@ -151,6 +152,7 @@ final class NativeOutput extends NativeResultAssembly {
      * @param dataBar counted DataBar header with additional transmission spans, or null
      * @param dataBarBytes packed DataBar extra packet bytes, or null
      * @param dotcode counted DotCode header with ECI pairs, or null
+     * @param hanXin counted Han Xin header with ECI pairs, or null
      * @param eanUpcSubtype retail subtype ID, zero otherwise
      * @param eanUpcSupplementLength counted retail suffix digits, zero when absent
      * @param itfSubtype physical ITF subtype ID, zero otherwise
@@ -166,7 +168,8 @@ final class NativeOutput extends NativeResultAssembly {
             final String macroFileId, final int[] aztec, final byte[] sequenceId,
             final int[] maxicode, final String postalCode, final String countryCode,
             final String serviceClass, final int[] dataBar, final byte[] dataBarBytes,
-            final int[] dotcode, final int eanUpcSubtype, final int eanUpcSupplementLength,
+            final int[] dotcode, final int[] hanXin, final int eanUpcSubtype,
+            final int eanUpcSupplementLength,
             final int itfSubtype) {
         final Symbology format;
         try {
@@ -181,6 +184,8 @@ final class NativeOutput extends NativeResultAssembly {
         if (format != Symbology.GS1_DATABAR && (dataBar != null || dataBarBytes != null))
             throw invalidEvidence();
         if (format != Symbology.DOTCODE && dotcode != null)
+            throw invalidEvidence();
+        if (format != Symbology.HAN_XIN && hanXin != null)
             throw invalidEvidence();
         if (format != Symbology.EAN_UPC && (eanUpcSubtype != 0 || eanUpcSupplementLength != 0))
             throw invalidEvidence();
@@ -226,6 +231,10 @@ final class NativeOutput extends NativeResultAssembly {
             case DOTCODE:
                 if (dotcode == null) throw invalidEvidence();
                 details = DotCodeDetails.Builder.fromNative(payload, dotcode);
+                break;
+            case HAN_XIN:
+                if (hanXin == null) throw invalidEvidence();
+                details = HanXinDetails.Builder.fromNative(payload, hanXin);
                 break;
             case EAN_UPC:
                 requireNoPayload(payload);

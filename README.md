@@ -80,8 +80,9 @@ The current family IDs are sparse. Each mask bit is `1 << (ID - 1)`.
 | 17 | `DOTCODE` (AIM) | `0x10000` |
 | 18 | `EAN_UPC` | `0x20000` |
 | 19 | `ITF` | `0x40000` |
+| 20 | `HAN_XIN` (interoperability profile) | `0x80000` |
 
-Omission selects all twelve families (`0x7ee70`) and all subtypes; a family mask of `0` searches none. IDs 1–4, 8–9 and 13 and their old bits are retired and rejected, not aliases. The current contracts are options 6, C ABI15, JNI11, raw process10 and browser worker/helper12. Deploy matching browser peers as one package. The library release number does not replace any of these compatibility contracts.
+Omission selects all thirteen families (`0xfee70`) and all subtypes; a family mask of `0` searches none. The former explicit mask `0x7ee70` still excludes Han Xin. IDs 1–4, 8–9 and 13 are retired and rejected. The current contracts are options 6, C ABI16, JNI12, raw process11 and browser worker/helper13. Deploy matching native and browser peers together. The library release number does not replace these compatibility contracts.
 
 | Family | Independently selectable subtypes, in native ID order starting at 1 | All child bits |
 | --- | --- | --- |
@@ -113,6 +114,8 @@ DotCode is ID 17 (`DOTCODE`, mask `0x10000`). It reports exact bytes independent
 EAN/UPC is ID 18 (`EAN_UPC`, mask `0x20000`). Select its physical subtypes independently. The default `Ignore` reads only the primary; optional or required policies validate an attached two- or five-digit supplement. A verified pair appends those digits without a separator, reports the subtype and exact supplement separately, and returns combined bar geometry. Find Regions does not decode supplements.
 
 ITF is ID 19 (`ITF`, mask `0x40000`). Select `STANDARD` (interleaved), `IATA_2_OF_5` and `ITF_14` independently. Optional inclusive digit bounds apply only after complete framing; they do not guarantee that a damaged symbol cannot yield an in-range read. Results retain the physical subtype and exact digits, including leading zeros.
+
+Han Xin Code is ID 20 (`HAN_XIN`, mask `0x80000`). The interoperability profile supports numeric, text, binary, common Chinese and GB18030 modes, ECI, and BWIPP-compatible GS1 framing and separators. Results retain exact bytes, optional strict text, version, level, mask, changed payload codewords and ordered controls. Adaptive Unicode and compacted URI never produce a decoded record; Find Regions can still show independently supported geometry. This is not full ISO/IEC 20830 conformance.
 
 ```sh
 .venv/bin/python -m barry /absolute/image.png --symbologies QR_CODE --qr-subtypes MICRO_QR
@@ -404,7 +407,7 @@ Each result carries a guide, with license/notice paths and integration commands.
 | Target | Products |
 | --- | --- |
 | `rust` | `rust/<platform>/`: standalone `libbarry.rlib` and Rust/C/C++ controls for six desktop process ABIs; matching C libraries, headers and link settings under `native/<platform>/` |
-| `native` | `native/`: eight desktop/Android C ABI15/JNI11 platforms plus three-slice `ios/Barry.xcframework` and archive |
+| `native` | `native/`: eight desktop/Android C ABI16/JNI12 platforms plus three-slice `ios/Barry.xcframework` and archive |
 | `ios` | `native/ios/Barry.xcframework`, archive and three static slices |
 | `android` | `android/barry-<version>.aar`, with two JNI ABIs and Prefab, plus `android/native/` |
 | `java` | `java/{all,android,linux,macos,windows}/` with one alternative runtime JAR and consumer POM per directory; `java/common/` has sources, Javadoc and notices; `java/` also contains the protocol consumer. The build installs all five coordinates into the configured local Maven repository. |
@@ -543,7 +546,7 @@ does not run inference; click **Detect** or **Find Regions** explicitly.
 
 Submit unsigned, 8-bit grayscale in row order. Width and height are 1–65535, with at most 100,000,000 pixels; stride is at least width. From the first submitted pixel the required byte length is `(height-1)*stride+width`; the last row needs no padding. Rust borrows the frame; JNI may copy a heap array, Python snapshots mutable buffers, and browser workers snapshot accepted input. Keep the producer stable while pixels are read. Results own their geometry, payload bytes and metadata across scanner reuse/close.
 
-Options contract 6 defaults to Unlimited, region cap32, all twelve families with all subtypes, and linked DataBar component reading enabled. Finite durations use one original monotonic deadline through independent result construction; partial results are not exhaustive truth. Python uses `budget_ms=None` for Unlimited; C/Rust use0. Explicit participant limits include the caller; automatic allocation is `min(2, available CPUs)`.
+Options contract 6 defaults to Unlimited, region cap32, all thirteen families with all subtypes, and linked DataBar component reading enabled. Finite durations use one original monotonic deadline through independent result construction; partial results are not exhaustive truth. Python uses `budget_ms=None` for Unlimited; C/Rust use0. Explicit participant limits include the caller; automatic allocation is `min(2, available CPUs)`.
 
 Fitted polygons use unclipped submitted-frame coordinates, with clipped, half-open output bounds. To display a cropped frame in its parent, add its pixel origin, not its byte offset. Find returns geometry, not payloads. If you pass those regions (or external corners) to a separate decode call, use the **same pixels**: each call has its own budget. Only successful reads are returned; do not zip the list of proposals with the list of reads.
 

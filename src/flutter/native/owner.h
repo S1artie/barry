@@ -82,8 +82,8 @@ typedef struct BarryOwnerAdmission {
 // and remains owned by Dart until it releases it, even on failure.
 typedef void BarryOwnerNotify(BarryOwnerRequest *request, int32_t status);
 
-// Versioned because BarryOwnerRequest embeds the by-value core ABI.
-BARRY_OWNER_EXPORT BarryOwner *barry_owner_open_abi15(const BarryOwnerCore *core,
+// Versioned because the bridge allocates and indexes core result records.
+BARRY_OWNER_EXPORT BarryOwner *barry_owner_open_abi16(const BarryOwnerCore *core,
     uint32_t max_participants, BarryOwnerNotify *notify);
 BARRY_OWNER_EXPORT BarryOwnerAdmission barry_owner_acquire(BarryOwner *owner, size_t pixel_bytes);
 // On success, transfers ownership of the filled request to the worker.

@@ -41,8 +41,8 @@ class StageJavaNativesTest(unittest.TestCase):
             self.add_notice(platform, "barry/LICENSE", (Path(__file__).resolve().parents[1] / "LICENSE").read_bytes())
             self.manifest["artifacts"][platform] = {
                 "path": f"{platform}/{name}", "sha256": hashlib.sha256(data).hexdigest(),
-                "size": len(data), "abi": 15, "jni": 11, "options_contract": 6,
-                "supported_symbologies": 519792, "receipt": f"{platform}/build.json",
+                "size": len(data), "abi": 16, "jni": 12, "options_contract": 6,
+                "supported_symbologies": 1044080, "receipt": f"{platform}/build.json",
             }
         # iOS is intentionally unusable: Java must not inspect or require it.
         self.manifest["products"] = {"ios": {"path": "ios/missing.xcframework"}}
@@ -84,7 +84,7 @@ class StageJavaNativesTest(unittest.TestCase):
                           (self.output / "META-INF/barry/native.properties").read_text().splitlines()
                           if line and not line.startswith("#"))
         self.assertEqual("2", properties["schema"])
-        self.assertEqual(("15", "11", "6", "519792"), tuple(properties[key] for key in
+        self.assertEqual(("16", "12", "6", "1044080"), tuple(properties[key] for key in
                          ("abi", "jni", "options_contract", "supported_symbologies")))
         self.assertEqual(",".join(staging.ANDROID_PLATFORMS), properties["platforms"])
         native_root = self.output / "META-INF/barry/native"

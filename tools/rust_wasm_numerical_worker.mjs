@@ -62,15 +62,15 @@ self.onmessage = async ({data}) => {
           participants > (mode === 'serial' ? 1 : hardware)) throw new Error('invalid numerical proof execution options');
       if (mode === 'threads') {
         poolTransport = await import('/pkg/thread-pool.mjs');
-        if (poolTransport.workerProtocolVersion !== 12) throw new Error('incompatible numerical proof pool protocol');
+        if (poolTransport.workerProtocolVersion !== 13) throw new Error('incompatible numerical proof pool protocol');
         poolTransport.configureThreadPool({commonTimeOrigin, participants, fatalPort: data.fatalPort});
       } else data.fatalPort?.close();
       module = await import(mode === 'threads' ? '/pkg/threads/barry_wasm.js' : '/pkg/barry_wasm.js');
       await module.default();
       // Refuse a reduced or mismatched package before collecting observations.
-      if (module.optionsContractVersion?.() !== 6 || module.ownerProfileProtocolVersion12?.() !== 12 ||
-          module.supportedSymbologies?.() !== 519792) {
-        throw new Error('numerical proof requires complete options6/worker12/twelve-family Wasm package');
+      if (module.optionsContractVersion?.() !== 6 || module.ownerProfileProtocolVersion13?.() !== 13 ||
+          module.supportedSymbologies?.() !== 0xfee70) {
+        throw new Error('numerical proof requires complete options6/worker13/thirteen-family Wasm package');
       }
       // Initialize the shared clock before pool handshake or fixture deadlines;
       // performance.timeOrigin differs between realms and is only diagnostic.
@@ -82,7 +82,7 @@ self.onmessage = async ({data}) => {
       if (helpersCreated !== participants - 1 || helpers.size !== participants - 1) throw new Error('numerical proof helper count mismatch');
       self.postMessage({id, ok: true, result: {
         execution: mode, crossOriginIsolated, sharedMemory, helpersCreated,
-        optionsContractVersion: module.optionsContractVersion(), workerProtocolVersion: module.ownerProfileProtocolVersion12(),
+        optionsContractVersion: module.optionsContractVersion(), workerProtocolVersion: module.ownerProfileProtocolVersion13(),
         supportedSymbologies: module.supportedSymbologies(), participants, hardwareConcurrency: hardware, commonTimeOrigin,
         activeHelpers: helpers.size, ownerRealm: 'DedicatedWorkerGlobalScope',
         userAgent: navigator.userAgent, timeOrigin: performance.timeOrigin,

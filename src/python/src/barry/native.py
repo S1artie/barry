@@ -122,16 +122,28 @@ class _ItfInfo(c.Structure):
     _fields_ = [("subtype", c.c_uint8)]
 
 
+class _HanXinECI(c.Structure):
+    _fields_ = [("offset", c.c_uint16), ("assignment", c.c_uint32)]
+
+
+class _HanXinInfo(c.Structure):
+    _fields_ = [("payload", c.c_uint8 * barry._HAN_XIN_MAX_BYTES)] + [
+        (name, c.c_uint32) for name in (
+            "payload_length", "has_text", "version", "level", "mask", "corrected_codewords",
+            "gs1", "eci_count")] + [("eci_controls", _HanXinECI * barry._HAN_XIN_MAX_ECI)]
+
+
 class _FormatInfo(c.Union):
     _fields_ = [("pdf417_info", _Pdf417Info), ("aztec_info", _AztecInfo),
                 ("maxicode_info", _MaxiCodeInfo), ("data_bar_info", _DataBarInfo),
-                ("dotcode_info", _DotCodeInfo), ("ean_upc_info", _EanUpcInfo), ("itf_info", _ItfInfo)]
+                ("dotcode_info", _DotCodeInfo), ("ean_upc_info", _EanUpcInfo), ("itf_info", _ItfInfo),
+                ("han_xin_info", _HanXinInfo)]
 
 
 class _Record(c.Structure):
     """Reusable native output slot; never expose its borrowed ctypes views."""
     _anonymous_ = ("format_info",)
-    _fields_ = [("text", c.c_char * 8193), ("text_length", c.c_uint32),
+    _fields_ = [("text", c.c_char * (barry._HAN_XIN_MAX_TEXT + 1)), ("text_length", c.c_uint32),
                 ("symbology", c.c_uint32),
                 ("left", c.c_uint32), ("top", c.c_uint32),
                 ("right", c.c_uint32), ("bottom", c.c_uint32),
@@ -181,7 +193,7 @@ _SYMBOLS = ("barry_scanner_new", "barry_scanner_free", "barry_scan_gray",
 _SYMBOLOGIES = {wire_id: name for name, wire_id in barry._SYMBOLOGY_IDS.items()}
 _SUPPORTED_MASK = sum(1 << (wire_id - 1) for wire_id in _SYMBOLOGIES)
 _DEFAULT_SELECTION = barry.SymbologySelection(barry.SUPPORTED_SYMBOLOGIES)
-_ABI_VERSION = 15
+_ABI_VERSION = 16
 _OPTIONS_CONTRACT_VERSION = 6
 _QR_LEVELS = ("L", "M", "Q", "H", "DETECTION_ONLY")
 # Indexed by observed layout ID minus one, not by physical subtype ID.
@@ -333,7 +345,7 @@ def _load_library(path: str | Path | None, *, operation: str) -> tuple[c.CDLL, B
         options = probe("barry_options_contract_version", "options_contract", "options_mismatch",
                         "options contract", _OPTIONS_CONTRACT_VERSION)
         mask = probe("barry_supported_symbologies", "capability_mask", "capability_mismatch",
-                     "the twelve-family C capability mask", _SUPPORTED_MASK)
+                     "the thirteen-family C capability mask", _SUPPORTED_MASK)
         for symbol in _SYMBOLS:
             getattr(library, symbol)
         library.barry_barcode_data_bar.argtypes = [c.POINTER(_Record)]
@@ -344,6 +356,8 @@ def _load_library(path: str | Path | None, *, operation: str) -> tuple[c.CDLL, B
         library.barry_barcode_ean_upc.restype = c.POINTER(_EanUpcInfo)
         library.barry_barcode_itf.argtypes = [c.POINTER(_Record)]
         library.barry_barcode_itf.restype = c.POINTER(_ItfInfo)
+        library.barry_barcode_han_xin.argtypes = [c.POINTER(_Record)]
+        library.barry_barcode_han_xin.restype = c.POINTER(_HanXinInfo)
     except AttributeError as error:
         raise failure("missing_export", f"Rust backend requires C ABI {_ABI_VERSION} and all selected-pipeline "
                       f"exports: {error}", "export", error.name) from error
@@ -459,7 +473,7 @@ def _pdf417_info(record):
     payloads remain bytes. Macro triplets retain leading zeroes rather than
     being parsed as a numeric file identifier.
     """
-    if record.symbology in (14, 15, 16, 17, 18, 19):
+    if record.symbology in (14, 15, 16, 17, 18, 19, 20):
         return None
     pdf = record.pdf417_info
     length, count = pdf.payload_length, pdf.eci_control_count
@@ -690,6 +704,18 @@ def _dotcode_info(record, checked_accessor):
         info.sequence_index or None, info.sequence_count or None)
 
 
+def _han_xin_info(record, checked_accessor):
+    """Check the tagged arm before copying its counted banks."""
+    pointer = checked_accessor(c.byref(record))
+    if not pointer:
+        raise RuntimeError("invalid native Han Xin metadata")
+    info = pointer.contents
+    payload = c.string_at(c.addressof(info) + _HanXinInfo.payload.offset, info.payload_length)
+    controls = tuple((item.offset, item.assignment) for item in info.eci_controls[:info.eci_count])
+    return barry.HanXinInfo(payload, bool(info.has_text), info.version, info.level, info.mask,
+                           info.corrected_codewords, bool(info.gs1), controls)
+
+
 def _ean_upc_info(record, text, checked_accessor):
     """Copy the counted suffix only after validating the live retail arm."""
     pointer = checked_accessor(c.byref(record))
@@ -761,7 +787,7 @@ class NativeScanner:
     """
 
     def __init__(self, path: str | Path | None = None, *, max_participants: int = 0) -> None:
-        """Load ABI15/options6 and allocate a scanner, or raise RuntimeError.
+        """Load ABI16/options6 and allocate a scanner, or raise RuntimeError.
 
         path explicitly selects a shared library; None uses library_path().
         max_participants is a built-in integer 0..4294967295: 0 selects Auto
@@ -940,14 +966,17 @@ class NativeScanner:
             if not selection.enabled & (1 << (record.symbology - 1)):
                 raise RuntimeError("native barcode has a symbology outside the request")
             length = record.text_length
-            is_matrix = record.symbology in (10, 11, 12, 14, 15, 17)
+            is_matrix = record.symbology in (10, 11, 12, 14, 15, 17, 20)
+            han_xin_info = (_han_xin_info(record, self._library.barry_barcode_han_xin)
+                            if symbology == "HAN_XIN" else None)
             text_capacity = (barry._DATABAR_MAX_TEXT if record.symbology == 16 else
                              2 * _MAXICODE_CAPACITY if record.symbology == 15 else
                              barry._DOTCODE_MAX_TEXT if record.symbology == 17 else
+                             barry._HAN_XIN_MAX_TEXT if han_xin_info is not None else
                              8192 if is_matrix else 256)
             if length > text_capacity or (not is_matrix and length == 0):
                 raise RuntimeError("invalid native barcode record")
-            raw = c.string_at(c.addressof(record) + _Record.text.offset, 8193)
+            raw = c.string_at(c.addressof(record) + _Record.text.offset, barry._HAN_XIN_MAX_TEXT + 1)
             if (any(raw[length:])
                     or (record.votes != 1 or record.scanlines != 0 if is_matrix
                         else not 2 <= record.votes <= record.scanlines <= 21)
@@ -1001,7 +1030,8 @@ class NativeScanner:
             records.append(barry.DecodedBarcode(text, symbology,
                 record.left, record.top, record.right, record.bottom, corners,
                 record.votes, record.scanlines, record.fit_error, qr_info, data_matrix_info,
-                pdf417_info, aztec_info, maxicode_info, data_bar_info, dotcode_info, ean_upc_info, itf_info))
+                pdf417_info, aztec_info, maxicode_info, data_bar_info, dotcode_info,
+                ean_upc_info, itf_info, han_xin_info))
         result = barry.DecodingResult(tuple(records), bool(complete.value),
             barry._LOCALIZATION_STOPS[stop.value], 0.,
             0. if supplied else localization.value, _execution_info(execution))

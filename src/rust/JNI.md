@@ -1,4 +1,4 @@
-# JNI bridge v11 / C ABI15
+# JNI bridge v12 / C ABI16
 
 Build the existing `barry` crate with `--features c-abi,jni`. The same shared
 library exports `barry_abi_version()` and
@@ -8,7 +8,7 @@ function table through `jni-sys = 0.3.1`; there is no invocation API or linked
 Wasm does not compile the JNI dependency/module. iOS uses only `c-abi` static
 archives and is distributed separately from the Java JAR.
 
-Every maintained Java owner supports twelve families (mask `0x7ee70`).
+Every maintained Java owner supports thirteen families (mask `0xfee70`).
 Each operation accepts an optional typed Java selection. Absence uses all families
 and their defaults; an explicit empty set requests no search. An enabled family
 with an explicitly empty subtype set keeps its bit and requests no subtype work.
@@ -46,7 +46,15 @@ integers, filled directly with bounded96-integer conversion scratch. No packet
 is allocated for non-PDF records. Macro strings are null when absent. Java's
 public builders snapshot caller arrays on each build; the package-private JNI
 adapter consumes exclusive callback storage. All conversion remains within the
-original public-call deadline. ABI15/JNI11/options6 must match before use.
+original public-call deadline. ABI16/JNI12/options6 must match before use.
+
+## Han Xin result transport
+
+The nullable Han Xin integer packet is present only for `HAN_XIN`. Its six
+integers are text availability, version, level, mask, changed payload codewords
+and GS1 flag; ordered `(byte offset, assignment)` pairs follow. The separate
+callback byte array contains the exact message. `HanXinDetails` keeps repeated
+and trailing ECI offsets and cannot alias JNI callback storage.
 
 ## Owners and threading
 
@@ -149,18 +157,18 @@ Metadata, geometry, evidence and stop reasons pass through shared Java value
 validation. Each `Barcode` carries one matching typed details value.
 Linear, retail, ITF and DataBar details retain relevant physical scanline
 evidence. Matrix-family callback sentinels (1/0) are validated before being
-discarded; protocol10 serialization reconstructs them where required.
+discarded; protocol11 serialization reconstructs them where required.
 QR text does not promise exact original QR byte segments. Arrays are defensively copied and lists
 are immutable; retained results survive later calls and close. Local JNI frames
 bound conversion references per record. Partial conversions never become empty
 successful results.
 
-Package-private `output.NativeOutput` implements the unchanged
+Package-private `output.NativeOutput` implements the matching JNI12
 `NativeBridge.ResultSink` callback through `internal.NativeResultAssembly`.
 `DecodingResult` registers its classloader-local supplier without loading native
 resources; owners initialize it before creating handles, outside operation budgets.
-The input selection registers access to its immutable cached ten-word JNI11
-projection through `internal.SelectionWords`. Raw10 retains all ten original
+The input selection registers access to its immutable cached ten-word JNI12
+projection through `internal.SelectionWords`. Raw11 retains all ten original
 validated words, including the dormant DataBar linked-component word (0 or 1);
 the public set contains only enabled family options. Each operation dispatches
 those same words to JNI and its result sink. The sink invokes package-private

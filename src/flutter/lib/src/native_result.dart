@@ -22,6 +22,7 @@ int nativeSymbologyId(Symbology value) => switch (value) {
   Symbology.dotCode => BARRY_DOTCODE,
   Symbology.eanUpc => BARRY_EAN_UPC,
   Symbology.itf => BARRY_ITF,
+  Symbology.hanXin => BARRY_HAN_XIN,
 };
 
 Barcode readBarcode(Pointer<BarryBarcode> pointer) {
@@ -41,6 +42,7 @@ Barcode readBarcode(Pointer<BarryBarcode> pointer) {
     BARRY_DOTCODE => Symbology.dotCode,
     BARRY_EAN_UPC => Symbology.eanUpc,
     BARRY_ITF => Symbology.itf,
+    BARRY_HAN_XIN => Symbology.hanXin,
     _ => _bad('barcode symbology $id'),
   };
   final corners = _corners(
@@ -69,7 +71,13 @@ Barcode readBarcode(Pointer<BarryBarcode> pointer) {
           : votes != 1 || scanlines != 0)) {
     _bad('barcode recognition evidence');
   }
-  final textLength = _count(record.text_length, 8192, 'barcode text length');
+  final hanXin = id == BARRY_HAN_XIN ? barry_barcode_han_xin(pointer) : null;
+  if (hanXin == nullptr) _bad('Han Xin evidence');
+  final textLength = _count(
+    record.text_length,
+    hanXin == null ? 8192 : 13056,
+    'barcode text length',
+  );
   final text = _text(record.text, textLength);
 
   // The union's type comes from the record tag, not from any sentinel in an
@@ -84,6 +92,7 @@ Barcode readBarcode(Pointer<BarryBarcode> pointer) {
     BARRY_DOTCODE => _dotCode(pointer),
     BARRY_EAN_UPC => _eanUpc(pointer, text),
     BARRY_ITF => _itf(pointer),
+    BARRY_HAN_XIN => _hanXin(hanXin!.ref),
     _ => null,
   };
   final hasText = details is! BinaryDetails || details.hasText;
@@ -571,6 +580,23 @@ DotCodeInfo _dotCode(Pointer<BarryBarcode> record) {
     // DotCode's present part number is one-based, unlike the other families.
     sequenceIndex: count == 0 ? null : info.sequence_index,
     sequenceCount: count == 0 ? null : count,
+  );
+}
+
+HanXinInfo _hanXin(BarryHanXinInfo info) {
+  final controls = info.eci_controls;
+  return HanXinInfo(
+    payloadBytes: _prefix(info.payload, info.payload_length),
+    hasText: info.has_text == 1,
+    version: info.version,
+    level: info.level,
+    mask: info.mask,
+    correctedCodewords: info.corrected_codewords,
+    gs1: info.gs1 == 1,
+    eciControls: Iterable.generate(info.eci_count, (i) {
+      final item = controls[i];
+      return EciTransition(offset: item.offset, assignment: item.assignment);
+    }),
   );
 }
 

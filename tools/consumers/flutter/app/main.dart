@@ -15,6 +15,7 @@ const _retailText = '4006381333931';
 const _dart2wasm = bool.fromEnvironment('dart.tool.dart2wasm');
 final _retail = SymbologySelection(enabled: {Symbology.eanUpc});
 final _dotcode = SymbologySelection(enabled: {Symbology.dotCode});
+final _hanXin = SymbologySelection(enabled: {Symbology.hanXin});
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,17 +30,21 @@ Future<String> _observedSmoke() async {
   final threads = arguments['threads'] == '1';
   final expectInitFailure = arguments['failure'] == '1';
   List<String>? dataBarLinkage;
+  List<String>? hanXinPayloads;
   try {
     if (expectInitFailure) {
       await _reject(BarryScanner.open(threadedWeb: threads), BarryErrorCode.initializationFailed);
     } else {
-      dataBarLinkage = await _smoke(threads);
+      (dataBarLinkage, hanXinPayloads) = await _smoke(threads);
     }
     final loadedAssets = loadedAndroidAssets();
     final facts = jsonEncode({'abi': processAbi(), 'dart2wasm': _dart2wasm,
       'threads': threads, 'initializationFailure': expectInitFailure,
       if (loadedAssets != null) 'loadedAssets': loadedAssets,
-      if (dataBarLinkage != null) ...{'ean': _retailText, 'dotcode': '00ff4100', 'dataBarLinkage': dataBarLinkage}});
+      if (dataBarLinkage != null) ...{
+        'ean': _retailText, 'dotcode': '00ff4100', 'dataBarLinkage': dataBarLinkage,
+        'hanXinPayloads': hanXinPayloads,
+      }});
     emitResult('BARRY_FLUTTER_PASS $facts');
     return 'PASS: $facts';
   } catch (error, stack) {
@@ -48,7 +53,7 @@ Future<String> _observedSmoke() async {
   }
 }
 
-Future<List<String>> _smoke(bool threads) async {
+Future<(List<String>, List<String>)> _smoke(bool threads) async {
   final fixtureManifest = jsonDecode(await rootBundle.loadString('fixtures/index.json')) as Map<String, dynamic>;
   final (retail, retailBody) = await _frame(fixtureManifest, 'ean');
   final (dots, dotsBody) = await _frame(fixtureManifest, 'dotcode');
@@ -58,6 +63,7 @@ Future<List<String>> _smoke(bool threads) async {
   final scanner = await BarryScanner.open(threadedWeb: threads);
   late Uint8List retained;
   late List<String> dataBarLinkage;
+  late List<HanXinInfo> hanXin;
   try {
     _expectRetail(await scanner.scanGray(retail));
     final locations = await scanner.findRegionsGray(retail, options: ScanOptions(symbologies: _retail));
@@ -88,6 +94,7 @@ Future<List<String>> _smoke(bool threads) async {
     await _reject(scanner.scanGray(retail, options: ScanOptions(symbologies: SymbologySelection(
       enabled: {}, itf: ItfOptions(minLength: 9, maxLength: 8)))), BarryErrorCode.invalidArgument);
     dataBarLinkage = await _project(scanner, fixtureManifest);
+    hanXin = await _readHanXin(scanner, fixtureManifest);
 
     final first = scanner.scanGray(retail, options: ScanOptions(symbologies: _retail));
     final second = scanner.decodeRegionsGray(retail, [retailBody], options: DecodeOptions(symbologies: _retail));
@@ -103,7 +110,61 @@ Future<List<String>> _smoke(bool threads) async {
     await scanner.close();
   }
   _check(_hex(retained) == '00ff4100', 'exact retained binary bytes after growth and close');
-  return dataBarLinkage;
+  final hanXinPayloads = hanXin.map((info) => _hex(info.payloadBytes)).toList();
+  _check(hanXinPayloads.join(';') == '00ff1d;e6b189c3a9;4142431d3132333435363738;' &&
+      hanXin[1].eciControls.single.assignment == 26 && hanXin[2].gs1 && hanXin[3].gs1,
+      'owned Han Xin snapshot survives reuse and close');
+  return (dataBarLinkage, hanXinPayloads);
+}
+
+Future<List<HanXinInfo>> _readHanXin(BarryScanner scanner, Map<String, dynamic> manifest) async {
+  final retained = <HanXinInfo>[];
+  for (final (caseId, text, bytes, version, level, mask, gs1, assignment) in [
+    ('hanxin-opaque-binary', null, '00ff1d', 3, 3, 2, false, null),
+    ('hanxin-utf8-eci', '汉é', 'e6b189c3a9', 4, 4, 3, false, 26),
+    ('gs1-bwipp-04', 'ABC\x1d12345678', '4142431d3132333435363738', 4, 4, 3, true, null),
+    ('gs1-bwipp-14', '', '', 1, 2, 1, true, null),
+  ]) {
+    final (frame, body) = await _frame(manifest, caseId);
+    final scan = await scanner.scanGray(frame, options: ScanOptions(symbologies: _hanXin));
+    final localized = await scanner.findRegionsGray(frame, options: ScanOptions(symbologies: _hanXin));
+    _check(localized.complete && localized.regions.length == 1 &&
+        localized.regions.single is! Barcode && _sameBody(localized.regions.single, body),
+        '$caseId independently localized as geometry only');
+    final decoded = await scanner.decodeRegionsGray(frame, [body], options: DecodeOptions(symbologies: _hanXin));
+    _check(decoded.localizationMs == 0, '$caseId supplied decoding does not localize');
+    for (final result in [scan, decoded]) {
+      final barcode = _one(result, Symbology.hanXin);
+      final info = barcode.hanXinInfo!;
+      _check(_sameBody(barcode, body) && barcode.text == text && info.hasText == (text != null) &&
+          _hex(info.payloadBytes) == bytes && info.version == version && info.level == level &&
+          info.mask == mask && info.correctedCodewords == 0 && info.gs1 == gs1 &&
+          (assignment == null ? info.eciControls.isEmpty : info.eciControls.length == 1 &&
+            info.eciControls.single.offset == 0 && info.eciControls.single.assignment == assignment),
+          '$caseId exact observed Han Xin evidence');
+    }
+    final first = scan.barcodes.single.hanXinInfo!;
+    if (first.payloadBytes.isNotEmpty) {
+      _check(!identical(first.payloadBytes, decoded.barcodes.single.payloadBytes),
+          '$caseId scan and supplied read own separate payload storage');
+      _check(_rejectsMutation(() => first.payloadBytes[0] = 42), '$caseId byte view is immutable');
+    }
+    retained.add(first);
+  }
+  return retained;
+}
+
+bool _sameBody(Region region, RegionInput body) {
+  for (var i = 0; i < 8; i += 2) {
+    var match = false;
+    for (var j = 0; j < 8; j += 2) {
+      final x = region.corners[i] - body.corners[j];
+      final y = region.corners[i + 1] - body.corners[j + 1];
+      if (x * x + y * y <= 25) match = true;
+    }
+    if (!match) return false;
+  }
+  return true;
 }
 
 Future<List<String>> _project(BarryScanner scanner, Map<String, dynamic> manifest) async {

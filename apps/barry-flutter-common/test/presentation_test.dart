@@ -208,6 +208,19 @@ void main() {
     expect(tester.widget<TextButton>(copy).onPressed, isNotNull);
     expect(displayText('a\u001db\u0000'), r'a<GS>b\u{00}');
     expect(barcodeIdentity(result), isNot(barcodeIdentity(dot(null, macro: '05'))));
+
+    final hanXin = Barcode(
+      corners: result.corners, left: result.left, top: result.top,
+      right: result.right, bottom: result.bottom, symbology: Symbology.hanXin,
+      text: null, votes: 1, scanlines: 0, fitError: 0,
+      details: HanXinInfo(payloadBytes: const [0, 255, 29], hasText: false,
+        version: 3, level: 3, mask: 2, correctedCodewords: 0, gs1: false,
+        eciControls: const [EciTransition(offset: 3, assignment: 26)]));
+    await show(hanXin);
+    expect(find.text('Family: Han Xin Code'), findsOneWidget);
+    expect(find.text('00ff1d'), findsOneWidget);
+    expect(find.text('ECI control 1: Byte 3: 26'), findsOneWidget);
+    expect(tester.widget<TextButton>(copy).onPressed, isNull);
   });
 
   testWidgets('rotation and reflection move the image marker and its polygon together', (tester) async {

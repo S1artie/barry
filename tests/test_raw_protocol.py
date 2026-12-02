@@ -20,14 +20,18 @@ TOOLS = Path(__file__).resolve().parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
 
 from raw_protocol import (ALL_FAMILIES, RAW_STDIN_TRANSPORT, ProcessConsumer, manifest_entry, protocol_path, request_options,
-                          retained_itf_request_options, symbology_id, symbology_names, validate_aztec_info,
-                          validate_data_bar_info, validate_dotcode_info, validate_itf_info, validate_maxicode_info,
-                          validate_pdf417_info, validate_qr_info, validate_result, validate_retained_itf_result,
-                          retained_subtype_request_options, validate_ready, validate_retained_pdf417_info,
-                          validate_retained_qr_info, validate_retained_subtype_ready,
-                          validate_retained_subtype_result)
+                          retained_itf_request_options, retained_linked_component_request_options,
+                          retained_subtype_request_options, supported_mask, symbology_id, symbology_names,
+                          validate_aztec_info, validate_data_bar_info, validate_dotcode_info,
+                          validate_itf_info, validate_maxicode_info, validate_pdf417_info, validate_qr_info,
+                          validate_ready, validate_result, validate_retained_itf_ready,
+                          validate_retained_itf_result, validate_retained_linked_component_ready,
+                          validate_retained_linked_component_result, validate_retained_linked_component_result_barcode,
+                          validate_retained_pdf417_info, validate_retained_qr_info,
+                          validate_retained_subtype_ready, validate_retained_subtype_result)
 
 MATRIX_NULLS = {"qr_info": None, "data_matrix_info": None, "pdf417_info": None}
+LIVE_MATRIX_NULLS = {**MATRIX_NULLS, "han_xin_info": None}
 
 
 def pdf_record(payload=b'A', *, variant='full', has_text=True, eci=None, controls=None, retained=True):
@@ -188,7 +192,7 @@ class QrProtocolTests(unittest.TestCase):
 
 def aztec_record(payload=b"A", *, text="A", has_text=True, eci_controls=()):
     """Independent protocol fixture; counted arrays contain unsigned bytes."""
-    return {**MATRIX_NULLS, "symbology": "AZTEC", "votes": 1, "scanlines": 0, "text": text,
+    return {**LIVE_MATRIX_NULLS, "symbology": "AZTEC", "votes": 1, "scanlines": 0, "text": text,
             "maxicode_info": None,
             "data_bar_info": None,
             "dotcode_info": None, "ean_upc_info": None,
@@ -240,7 +244,7 @@ class AztecProtocolTests(unittest.TestCase):
 
 
 def maxicode_record():
-    return {**MATRIX_NULLS, "symbology": "MAXICODE", "votes": 1, "scanlines": 0,
+    return {**LIVE_MATRIX_NULLS, "symbology": "MAXICODE", "votes": 1, "scanlines": 0,
             "text": "A\x1dB", "aztec_info": None,
             "data_bar_info": None,
             "dotcode_info": None, "ean_upc_info": None,
@@ -285,9 +289,10 @@ class MaxiCodeProtocolTests(unittest.TestCase):
         validate_maxicode_info(record)
 
 
-def databar_record():
+def databar_record(*, retained=False):
     """ISO 24723 example, with no GS between predefined AI 01 and the upper."""
-    return {**MATRIX_NULLS, "symbology": "GS1_DATABAR", "votes": 2, "scanlines": 21,
+    matrix_nulls = MATRIX_NULLS if retained else LIVE_MATRIX_NULLS
+    return {**matrix_nulls, "symbology": "GS1_DATABAR", "votes": 2, "scanlines": 21,
             "text": "01131123456789061701061510A123456", "aztec_info": None, "maxicode_info": None,
             "dotcode_info": None, "ean_upc_info": None,
             "itf_info": None,
@@ -295,19 +300,26 @@ def databar_record():
                               "primary_length": 16, "secondary_offset": 16, "extra_packets": []}}
 
 
+def han_xin_record(payload=b"A", *, text="A", has_text=True, controls=None, **physical):
+    return {"symbology": "HAN_XIN", "text": text, "votes": 1, "scanlines": 0,
+            "han_xin_info": {"payload_bytes": list(payload), "has_text": has_text,
+                             "eci_controls": [] if controls is None else controls, "gs1": False,
+                             "version": 1, "level": 1, "mask": 0, "corrected_codewords": 0, **physical}}
+
+
 EXECUTION = {"available_cpus": 4, "participant_limit": 2, "pool_helpers": 3,
              "participants_used": 2, "peak_participants": 2}
 
 
 def ready_info(operation="scan", capability=ALL_FAMILIES):
-    return {"ready": True, "operation": operation, "protocol_version": 10,
+    return {"ready": True, "operation": operation, "protocol_version": 11,
             "options_contract": 6, "supported_symbologies": capability,
             "execution": {**EXECUTION, "participants_used": 0, "peak_participants": 0}}
 
 
 WIRE_ECHO = (
     "    budget,enabled,subtypes,policy,itf,mn,mx,qr,pdf,db,linked,cap=map(int,fields[3:15])\n"
-    "    response['request_options']={'protocol_version':10,'options_contract':6,'budget_ms':budget,"
+    "    response['request_options']={'protocol_version':11,'options_contract':6,'budget_ms':budget,"
     "'enabled_mask':enabled,'ean_upc_subtypes':subtypes,'supplement_policy':policy,"
     "'itf_subtypes':itf,'itf_min_length':mn,'itf_max_length':mx,"
     "'qr_subtypes':qr,'pdf417_subtypes':pdf,'databar_subtypes':db,"
@@ -320,7 +332,8 @@ class ResultProtocolTests(unittest.TestCase):
     def response(options, *barcodes):
         nullable = dict.fromkeys(("aztec_info", "maxicode_info", "data_bar_info", "dotcode_info",
                                  "ean_upc_info", "itf_info"))
-        return {"barcodes": [{**MATRIX_NULLS, **nullable, **barcode} for barcode in barcodes],
+        matrix_nulls = LIVE_MATRIX_NULLS if options["protocol_version"] == 11 else MATRIX_NULLS
+        return {"barcodes": [{**matrix_nulls, **nullable, **barcode} for barcode in barcodes],
                 "request_options": options,
                 "complete": True, "stop_reason": "complete", "elapsed_ms": 1, "localization_ms": 0,
                 "execution": EXECUTION}
@@ -410,7 +423,7 @@ class ResultProtocolTests(unittest.TestCase):
         live = request_options(500, 0x8000, 15, 0, 32, databar_subtypes=16)
         self.assertEqual(historical, {**{k: v for k, v in live.items() if k != "databar_read_linked_component"},
                                       "protocol_version": 9, "options_contract": 5})
-        response = self.response(historical, databar_record())
+        response = self.response(historical, databar_record(retained=True))
         self.assertIs(validate_retained_subtype_result(response, "scan", historical), response)
         with self.assertRaisesRegex(RuntimeError, "options identity"):
             validate_retained_subtype_result({**response, "request_options": {
@@ -419,10 +432,10 @@ class ResultProtocolTests(unittest.TestCase):
             validate_result(response, "scan", live)
         with self.assertRaisesRegex(ValueError, "expected request identity"):
             validate_result(response, "scan", historical)
-        old_ready = {**ready_info(), "protocol_version": 9, "options_contract": 5,
+        old_ready = {**ready_info(capability=0x7ee70), "protocol_version": 9, "options_contract": 5,
                      "abi_version": 14, "bridge_version": 10}
         self.assertIs(validate_retained_subtype_ready(old_ready, "scan", "java"), old_ready)
-        with self.assertRaisesRegex(ValueError, "raw10 readiness"):
+        with self.assertRaisesRegex(ValueError, "raw11 readiness"):
             validate_ready(old_ready, "scan", "java")
 
     def test_retained_raw8_has_its_literal_selection_and_family_namespace(self):
@@ -443,6 +456,140 @@ class ResultProtocolTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "options identity"):
             validate_retained_itf_result({**result, "request_options": {**old, "qr_subtypes": 7}}, "scan", old)
 
+    def test_retained_epochs_reject_new_capability_even_for_geometry_and_empty_decodes(self):
+        readiness = ready_info()
+        for protocol, contract, mask, abi, bridge, build, ready, result in (
+            (8, 4, 0x7fe70, 13, 9, retained_itf_request_options, validate_retained_itf_ready,
+             validate_retained_itf_result),
+            (9, 5, 0x7ee70, 14, 10, retained_subtype_request_options, validate_retained_subtype_ready,
+             validate_retained_subtype_result),
+            (10, 6, 0x7ee70, 15, 11, retained_linked_component_request_options,
+             validate_retained_linked_component_ready, validate_retained_linked_component_result),
+        ):
+            with self.subTest(protocol=protocol):
+                old = {**readiness, "protocol_version": protocol, "options_contract": contract,
+                       "supported_symbologies": mask, "abi_version": abi, "bridge_version": bridge}
+                self.assertIs(ready(old, "scan", "java"), old)
+                self.assertEqual(supported_mask("rust", protocol_version=protocol), mask)
+                self.assertNotIn("HAN_XIN", symbology_names(mask, protocol_version=protocol))
+                with self.assertRaises(ValueError):
+                    ready({**old, "supported_symbologies": 0xfee70}, "scan", "java")
+                with self.assertRaises(ValueError):
+                    build(500, 0x80000, 15, 0, 32)
+                with self.assertRaises(ValueError):
+                    symbology_id("HAN_XIN", protocol_version=protocol)
+                options = build(500, 0x10, 15, 0, 32)
+                plain = {"symbology": "CODE_128", "text": "old"}
+                snapshot = self.response(options, plain)
+                self.assertIs(result(snapshot, "scan", options), snapshot)
+                with self.assertRaisesRegex(ValueError, "han_xin_info"):
+                    result(self.response(options, {**plain, "han_xin_info": None}), "scan", options)
+                with self.assertRaisesRegex(ValueError, "unknown symbology"):
+                    result(self.response(options, {**plain, "symbology": "HAN_XIN"}), "scan", options)
+                wrong_mask = {**options, "enabled_mask": 0x80000}
+                with self.assertRaisesRegex(ValueError, "mask bits"):
+                    result(self.response(wrong_mask), "scan", wrong_mask)
+                geometry = {key: value for key, value in self.response(wrong_mask).items()
+                            if key not in ("barcodes", "localization_ms")}
+                with self.assertRaisesRegex(ValueError, "mask bits"):
+                    result({**geometry, "regions": []}, "find_regions", wrong_mask)
+
+    def test_raw10_and_raw11_share_the_options_contract_not_the_epoch(self):
+        old = retained_linked_component_request_options(1000, 0x7ee70, 15, 1, 32)
+        current = request_options(1000, 0x7ee70, 15, 1, 32)
+        self.assertEqual({**old, "protocol_version": 11}, current)
+        result = self.response(old, databar_record(retained=True))
+        validate_retained_linked_component_result_barcode(result["barcodes"][0], old)
+        with self.assertRaisesRegex(RuntimeError, "options identity"):
+            validate_result(result, "scan", current)
+        with self.assertRaisesRegex(RuntimeError, "options identity"):
+            validate_retained_linked_component_result({**result, "request_options": current}, "scan", old)
+        off = {**old, "databar_read_linked_component": 0}
+        with self.assertRaisesRegex(ValueError, "linked component"):
+            validate_retained_linked_component_result({**result, "request_options": off}, "scan", off)
+
+    def test_han_xin_gs1_controls_and_native_text_preserve_exact_payloads(self):
+        options = request_options(500, 0x80000, 15, 0, 32)
+        records = (
+            han_xin_record(b"\x1d001\x1d\x1d", text="\x1d001\x1d\x1d", gs1=True),
+            han_xin_record(b"", text="", gs1=True),
+            han_xin_record(b"", text="", controls=[[0, 999999]]),
+            han_xin_record(b"A\xd6\xd0\0", text="A中\0"),
+            han_xin_record(b"A\xd6\xd0\0", text="", has_text=False),
+            han_xin_record(b"0\xc3\xa9\x00", text="0é\0", controls=[[1, 999999], [1, 26], [4, 899]]),
+            han_xin_record(b"\x00\xff", text="", has_text=False, controls=[[0, 26]]),
+            han_xin_record(b"\x00A", text="A", controls=[[0, 25]]),
+        )
+        response = self.response(options, *records)
+        self.assertIs(validate_result(response, "scan", options), response)
+        self.assertIs(validate_result(response, "decode_regions", options), response)
+        with self.assertRaisesRegex(RuntimeError, "options identity"):
+            validate_result({**response, "request_options": {**options, "enabled_mask": 0xfee70}}, "scan", options)
+        with self.assertRaisesRegex(ValueError, "outside the original selection"):
+            disabled = {**options, "enabled_mask": 0x7ee70}
+            validate_result({**response, "request_options": disabled}, "scan", disabled)
+
+    def test_han_xin_rejects_malformed_typed_arm_and_text(self):
+        options = request_options(500, 0x80000, 15, 0, 32)
+        baseline = han_xin_record(b"001", text="001", corrected_codewords=4)
+        for details in (
+            {"payload_bytes": [True]}, {"payload_bytes": [256]}, {"payload_bytes": [1] * 46},
+            {"has_text": 1}, {"version": True}, {"version": 85}, {"level": 0},
+            {"level": 5}, {"mask": 4}, {"corrected_codewords": 5},
+            {"eci_controls": [[3, 26], [2, 26]]}, {"eci_controls": [[4, 26]]},
+            {"eci_controls": [[False, 26]]}, {"eci_controls": [[0, 1000000]]},
+            {"eci_controls": [(0, 26)]}, {"eci_controls": [[0, 26]] * 15},
+            {"eci_controls": [[0, 999999]] * 6},
+            {"eci_controls": [[0, 26]], "gs1": True}, {"gs1": 0}, {"unknown": 1},
+        ):
+            with self.subTest(details=details), self.assertRaisesRegex(ValueError, "Han Xin"):
+                malformed = {**baseline, "han_xin_info": {**baseline["han_xin_info"], **details}}
+                validate_result(self.response(options, malformed), "scan", options)
+        for malformed in (
+            {**baseline, "han_xin_info": None},
+            {**baseline, "votes": 2},
+            {**baseline, "text": "01"},
+            {**baseline, "text": "\ud800"},
+            {**baseline, "text": "0" * 85},
+            han_xin_record(b"001", text="", has_text=False),
+            han_xin_record(b"\xff", text="\ufffd", controls=[[0, 26]]),
+            han_xin_record(b"A", text="A", controls=[[0, 899]]),
+            han_xin_record(b"$", text="$", controls=[[0, 170]]),
+        ):
+            with self.subTest(malformed=malformed), self.assertRaisesRegex(ValueError, "Han Xin"):
+                validate_result(self.response(options, malformed), "scan", options)
+        options = {**options, "enabled_mask": 0x10}
+        with self.assertRaisesRegex(ValueError, "non-Han Xin"):
+            validate_result(self.response(options, {**baseline, "symbology": "CODE_128"}), "scan", options)
+
+    def test_han_xin_maximum_banks_keep_their_own_version_and_level_bounds(self):
+        options = request_options(0, 0x80000, 15, 0, 32)
+        count = 7827
+        numeric = han_xin_record(b"0" * count, text="0" * count, version=84, corrected_codewords=622)
+        eci_only = han_xin_record(b"", text="", controls=[[0, 26]] * 2176, version=84)
+        corrected = han_xin_record(version=84, level=4, corrected_codewords=2332)
+        result = self.response(options, numeric, eci_only, corrected)
+        self.assertIs(validate_result(result, "scan", options), result)
+        for original, field, value in ((numeric, "payload_bytes", [48] * (count + 1)),
+                                       (eci_only, "eci_controls", [[0, 26]] * 2177),
+                                       (corrected, "corrected_codewords", 2333),
+                                       (numeric, "level", 2)):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "Han Xin"):
+                malformed = {**original, "han_xin_info": {**original["han_xin_info"], field: value}}
+                validate_result(self.response(options, malformed), "scan", options)
+
+    def test_han_xin_result_extensions_do_not_escape_to_find_regions(self):
+        options = request_options(0, 0x80000, 15, 0, 32)
+        geometry = {"left": 0, "top": 0, "right": 1, "bottom": 1,
+                    "corners": [0, 0, 1, 0, 1, 1, 0, 1]}
+        result = {"regions": [geometry], "request_options": options, "complete": True,
+                  "stop_reason": "complete", "elapsed_ms": 1, "execution": EXECUTION}
+        self.assertIs(validate_result(result, "find_regions", options), result)
+        for arm in (None, han_xin_record()["han_xin_info"]):
+            with self.subTest(arm=arm), self.assertRaisesRegex(RuntimeError, "geometry-only"):
+                validate_result({**result, "regions": [{**geometry, "han_xin_info": arm}]},
+                                "find_regions", options)
+
 
 class ConsumerProtocolTests(unittest.TestCase):
     def setUp(self):
@@ -458,7 +605,7 @@ class ConsumerProtocolTests(unittest.TestCase):
         response = {"complete": True, "stop_reason": "complete", "elapsed_ms": 1.25,
                     "outer_elapsed_ms": 2.5, "localization_ms": 0.5,
                     "barcodes": [] if no_barcodes else [barcode if barcode is not None else
-                                 {**MATRIX_NULLS, "symbology": "CODE_128", "text": "\x00\n\u00ff exact  ",
+                                 {**LIVE_MATRIX_NULLS, "symbology": "CODE_128", "text": "\x00\n\u00ff exact  ",
                                   "aztec_info": None,
                                   "maxicode_info": None, "data_bar_info": None, "dotcode_info": None,
                                   "ean_upc_info": None, "itf_info": None}],
@@ -516,7 +663,7 @@ class ConsumerProtocolTests(unittest.TestCase):
                     consumer.decode_regions(self.entry, path, **options)
                 consumer.close()
                 fields = json.loads((self.root / "request.json").read_text())
-                expected = ["1", "1", "1", "0", "519792", "15", "0", "2", "5", "-1", "1", "2", "64", "0",
+                expected = ["1", "1", "1", "0", "1044080", "15", "0", "2", "5", "-1", "1", "2", "64", "0",
                             "1" if operation == "decode_regions" else "32", self.entry["path"]]
                 if operation == "decode_regions":
                     expected.append(str(path))
@@ -578,6 +725,8 @@ class ConsumerProtocolTests(unittest.TestCase):
             {**ready_info(), "protocol_version": 8},
             {**ready_info(), "options_contract": 4},
             {**ready_info(), "protocol_version": 9, "options_contract": 5},
+            {**ready_info(capability=0x7ee70), "protocol_version": 10},
+            {**ready_info(), "supported_symbologies": 0x7ee70},
             {**ready_info(), "supported_symbologies": 0x7fe70},
             {**ready_info(), "supported_symbologies": 0x3fff0},
             {**ready_info(), "supported_symbologies": 0xffff},
@@ -743,7 +892,7 @@ class ConsumerProtocolTests(unittest.TestCase):
             })
 
     def test_dotcode_wire_keeps_consecutive_eci_and_rejects_crossed_metadata(self):
-        valid = {**MATRIX_NULLS, "symbology": "DOTCODE", "text": "", "votes": 1, "scanlines": 0,
+        valid = {**LIVE_MATRIX_NULLS, "symbology": "DOTCODE", "text": "", "votes": 1, "scanlines": 0,
                  "maxicode_info": None, "aztec_info": None, "data_bar_info": None, "ean_upc_info": None,
                  "itf_info": None,
                  "dotcode_info": {"payload_bytes": [0, 255, 65, 0], "has_text": False,
@@ -819,7 +968,7 @@ class ConsumerProtocolTests(unittest.TestCase):
             " = fields.slice(3,15).map(Number);\n"
             "  console.log(JSON.stringify({complete: true, stop_reason: 'complete',\n"
             "    elapsed_ms: 0, outer_elapsed_ms: 0, localization_ms: 0, barcodes: [], byte,\n"
-            "    request_options: {protocol_version:10, options_contract:6, budget_ms, enabled_mask, ean_upc_subtypes,"
+            "    request_options: {protocol_version:11, options_contract:6, budget_ms, enabled_mask, ean_upc_subtypes,"
             "supplement_policy,itf_subtypes,itf_min_length,itf_max_length,qr_subtypes,pdf417_subtypes,"
             "databar_subtypes,databar_read_linked_component,max_regions},\n"
             "    execution: " + json.dumps(EXECUTION) + "}));\n"
@@ -851,14 +1000,14 @@ class ConsumerProtocolTests(unittest.TestCase):
         for budget in (True, -1, 2**64, 1.5):
             with self.subTest(budget=budget), self.assertRaises(ValueError):
                 consumer.scan(self.entry, budget_ms=budget)
-        for mask in (True, -1, 1, 0x80, 0x100, 0x1000, 0x3fff0, 0x7fe70, 0x80000, 0x30002):
+        for mask in (True, -1, 1, 0x80, 0x100, 0x1000, 0x3fff0, 0x7fe70, 0x100000, 0x30002):
             with self.subTest(mask=mask), self.assertRaises(ValueError):
                 consumer.scan(self.entry, symbology_mask=mask)
         with self.assertRaises(ValueError):
             symbology_id("MICROPDF417")
         self.assertEqual(symbology_names(ALL_FAMILIES), (
             "CODE_128", "CODE_39", "CODE_93", "QR_CODE", "DATA_MATRIX", "PDF417",
-            "AZTEC", "MAXICODE", "GS1_DATABAR", "DOTCODE", "EAN_UPC", "ITF"))
+            "AZTEC", "MAXICODE", "GS1_DATABAR", "DOTCODE", "EAN_UPC", "ITF", "HAN_XIN"))
         self.assertEqual(symbology_names(0x18000), ("GS1_DATABAR", "DOTCODE"))
         self.assertEqual(symbology_names(0), ())
         for kwargs in ({"ean_upc_subtypes": 16}, {"ean_upc_subtypes": True}, {"supplement_policy": 5},
@@ -873,11 +1022,11 @@ class ConsumerProtocolTests(unittest.TestCase):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 consumer.scan(self.entry, symbology_mask=0, **kwargs)
         self.assertFalse((self.root / "request.json").exists())
-        for mask in (0, 0x8000, 0x10000, 0x20000, 0x18000, 0x40000, ALL_FAMILIES):
+        for mask in (0, 0x8000, 0x10000, 0x20000, 0x18000, 0x40000, 0x80000, 0x7ee70, ALL_FAMILIES):
             response = consumer.scan(self.entry, symbology_mask=mask, ean_upc_subtypes=8, supplement_policy=3)
             self.assertEqual(response["request_options"], {
                 "enabled_mask": mask, "ean_upc_subtypes": 8, "supplement_policy": 3,
-                "protocol_version": 10, "options_contract": 6, "budget_ms": 0, "max_regions": 32,
+                "protocol_version": 11, "options_contract": 6, "budget_ms": 0, "max_regions": 32,
                 "itf_subtypes": 7, "itf_min_length": 0, "itf_max_length": -1,
                 "qr_subtypes": 7, "pdf417_subtypes": 3, "databar_subtypes": 127,
                 "databar_read_linked_component": 1})
@@ -887,7 +1036,7 @@ class ConsumerProtocolTests(unittest.TestCase):
         self.assertEqual(consumer.process.returncode, 0)
 
     def test_retail_echo_is_child_owned_and_attachment_matches_actual_request(self):
-        valid = {**MATRIX_NULLS, "symbology": "EAN_UPC", "text": "400638133393105", "votes": 2, "scanlines": 3,
+        valid = {**LIVE_MATRIX_NULLS, "symbology": "EAN_UPC", "text": "400638133393105", "votes": 2, "scanlines": 3,
                  "aztec_info": None, "maxicode_info": None, "data_bar_info": None, "dotcode_info": None,
                  "itf_info": None,
                  "ean_upc_info": {"subtype": "EAN_13", "supplement": "05"}}
@@ -902,7 +1051,7 @@ class ConsumerProtocolTests(unittest.TestCase):
                 self.consumer(self.command(barcode=valid)).scan(self.entry, **{**opts, **changes})
 
     def test_itf_echo_and_ingress_preserve_exact_subtype_and_request(self):
-        valid = {**MATRIX_NULLS, "symbology": "ITF", "text": "00123", "votes": 2, "scanlines": 3,
+        valid = {**LIVE_MATRIX_NULLS, "symbology": "ITF", "text": "00123", "votes": 2, "scanlines": 3,
                  "aztec_info": None, "maxicode_info": None, "data_bar_info": None, "dotcode_info": None,
                  "ean_upc_info": None, "itf_info": {"subtype": "IATA_2_OF_5"}}
         opts = {"symbology_mask": 0x40000, "itf_subtypes": 2, "itf_min_length": 5, "itf_max_length": 5}
@@ -954,9 +1103,9 @@ class ConsumerProtocolTests(unittest.TestCase):
                 validate_execution({**EXECUTION, **changes})
 
     def test_java_ready_requires_current_paired_identity_and_zero_image_work(self):
-        ready = {**ready_info(), "abi_version": 15, "bridge_version": 11}
+        ready = {**ready_info(), "abi_version": 16, "bridge_version": 12}
         self.assertEqual(validate_ready(ready, "scan", "java"), ready)
-        for changes in ({"bridge_version": 10}, {"abi_version": 14}, {"abi_version": True},
+        for changes in ({"bridge_version": 11}, {"abi_version": 15}, {"abi_version": True},
                         {"execution": EXECUTION}, {"supported_symbologies": 2047}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 validate_ready({**ready, **changes}, "scan", "java")
@@ -1062,7 +1211,7 @@ class ConsumerProtocolTests(unittest.TestCase):
                 call.args for call in send.call_args_list)
             self.assertEqual((quad_deadline, pixel_deadline, receive.call_args.args[0]), (deadline,) * 3)
             self.assertEqual(header.split(b"\t"),
-                             [b"2", b"2", b"4", b"0", b"519792", b"15", b"0", b"7", b"0",
+                             [b"2", b"2", b"4", b"0", b"1044080", b"15", b"0", b"7", b"0",
                               b"-1", b"7", b"3", b"127", b"0", b"1", str(len(quad_data)).encode(), b"6\n"])
             self.assertIsInstance(pixels, memoryview)
             self.assertTrue(pixels.readonly)

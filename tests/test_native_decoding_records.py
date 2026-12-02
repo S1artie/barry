@@ -1,7 +1,7 @@
 # MIT License - see LICENSE file in the project root for details.
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Barry contributors
-"""ctypes validation plus selected real ABI15 interoperability witnesses."""
+"""ctypes validation plus selected real ABI16 interoperability witnesses."""
 import ctypes
 from dataclasses import FrozenInstanceError, replace
 import json
@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
 
 from barry.native import (NativeScanner, _DataBarInfo, _DataBarPacketSpan, _DotCodeECI, _DotCodeInfo,
-                          _EanUpcInfo, _ExecutionInfo, _ItfInfo, _QRInfo, _Record, _SymbologySelection,
+                          _EanUpcInfo, _ExecutionInfo, _HanXinECI, _HanXinInfo, _ItfInfo, _QRInfo, _Record, _SymbologySelection,
                           _load_library, _native_selection, inspect_backend, platform_key)
 from barry.errors import BackendError, BackendResponseError
 from barry import (DataBarInfo, DataBarPacket, DotCodeInfo, EanUpcInfo, EanUpcOptions, ItfInfo, ItfOptions,
@@ -68,10 +68,34 @@ class NativeDecodingRecordTests(unittest.TestCase):
 
     def payload(self, text, symbology=5):
         raw = text.encode("utf-8")
-        ctypes.memset(ctypes.addressof(self.record) + _Record.text.offset, 0, 8193)
+        ctypes.memset(ctypes.addressof(self.record) + _Record.text.offset, 0, _Record.text.size)
         ctypes.memmove(ctypes.addressof(self.record) + _Record.text.offset, raw, len(raw))
         self.record.text_length = len(raw)
         self.record.symbology = symbology
+
+    def test_han_xin_byte_only_snapshot_keeps_equal_and_trailing_eci_offsets(self):
+        from barry.results import result_to_dict
+
+        self.payload("", 20)
+        self.record.votes, self.record.scanlines = 1, 0
+        han = _HanXinInfo(payload_length=3, version=4, level=4, mask=3, eci_count=3)
+        han.payload[:3] = [0, 255, 29]
+        han.eci_controls[:3] = (_HanXinECI(0, 26), _HanXinECI(0, 999999), _HanXinECI(3, 3))
+        self.record.han_xin_info = han
+        accessor = Mock(side_effect=lambda _: ctypes.pointer(self.record.han_xin_info))
+        self.scanner._library = SimpleNamespace(barry_barcode_han_xin=accessor)
+        result = self.result()
+        self.record.han_xin_info.payload[0] = 8
+        self.record.han_xin_info.eci_controls[1].assignment = 3
+        barcode, = result.barcodes
+        self.assertIsNone(barcode.text_or_none)
+        self.assertEqual(barcode.payload_bytes_or_none, b"\0\xff\x1d")
+        self.assertEqual(result_to_dict(result)["barcodes"][0]["han_xin_info"]["eci_controls"],
+                         [[0, 26], [0, 999999], [3, 3]])
+        accessor.side_effect = None
+        accessor.return_value = None
+        with self.assertRaisesRegex(BackendResponseError, "invalid native Han Xin metadata"):
+            self.result()
 
     def retail_payload(self, text, subtype, suffix_length):
         self.payload(text, 18)
@@ -264,35 +288,35 @@ class NativeDecodingRecordTests(unittest.TestCase):
                     self.result()
                 self.assertEqual((caught.exception.code, caught.exception.operation),
                                  ("invalid_response", "decode_regions_gray"))
-        for kind in (0, 1, 2, 3, 4, 8, 9, 13, 20, 99):
+        for kind in (0, 1, 2, 3, 4, 8, 9, 13, 21, 99):
             self.payload("00", kind)
             with self.assertRaisesRegex(RuntimeError, "invalid native barcode symbology"):
                 self.result()
 
     def test_old_abi_is_rejected_before_scanner_construction(self):
-        library = SimpleNamespace(barry_abi_version=Mock(return_value=14),
+        library = SimpleNamespace(barry_abi_version=Mock(return_value=15),
                                   barry_scanner_new=Mock())
         with tempfile.TemporaryDirectory() as directory:
             artifact = Path(directory) / "old-library"
             artifact.touch()
             with patch("barry.native.c.CDLL", return_value=library):
-                with self.assertRaisesRegex(BackendError, "requires C ABI 15, found 14") as caught:
+                with self.assertRaisesRegex(BackendError, "requires C ABI 16, found 15") as caught:
                     inspect_backend(artifact)
                 error = caught.exception
                 self.assertEqual((error.code, error.operation, error.field, error.expected, error.observed,
                                   error.path, error.platform_key),
-                                 ("abi_mismatch", "inspect_backend", "abi_version", 15, 14,
+                                 ("abi_mismatch", "inspect_backend", "abi_version", 16, 15,
                                   artifact.resolve(), platform_key()))
         library.barry_scanner_new.assert_not_called()
 
     def test_matching_abi_with_obsolete_options_or_capability_fails_before_binding(self):
-        for options, mask, message in ((5, 0x7ee70, "options contract 6"),
-                                       (6, 0x7fe70, "twelve-family C capability"),
-                                       (6, 0x7fff0, "twelve-family C capability")):
+        for options, mask, message in ((5, 0xfee70, "options contract 6"),
+                                       (6, 0x7ee70, "thirteen-family C capability"),
+                                       (6, 0x7fff0, "thirteen-family C capability")):
             with self.subTest(options=options, mask=mask), tempfile.TemporaryDirectory() as directory:
                 artifact = Path(directory) / "mixed-library"
                 artifact.touch()
-                library = SimpleNamespace(barry_abi_version=Mock(return_value=15),
+                library = SimpleNamespace(barry_abi_version=Mock(return_value=16),
                     barry_options_contract_version=Mock(return_value=options),
                     barry_supported_symbologies=Mock(return_value=mask))
                 with patch("barry.native.c.CDLL", return_value=library):
@@ -300,16 +324,16 @@ class NativeDecodingRecordTests(unittest.TestCase):
                         inspect_backend(artifact)
                     error = caught.exception
                     expected = (("options_mismatch", "options_contract", 6, options) if options != 6 else
-                                ("capability_mismatch", "capability_mask", 0x7ee70, mask))
+                                ("capability_mismatch", "capability_mask", 0xfee70, mask))
                     self.assertEqual((error.code, error.field, error.expected, error.observed), expected)
                     if options != 6:
                         library.barry_supported_symbologies.assert_not_called()
 
     def test_checked_identity_probes_once_per_open_and_inspection_allocates_nothing(self):
         library = Mock()
-        library.barry_abi_version.return_value = 15
+        library.barry_abi_version.return_value = 16
         library.barry_options_contract_version.return_value = 6
-        library.barry_supported_symbologies.return_value = 0x7ee70
+        library.barry_supported_symbologies.return_value = 0xfee70
         library.barry_scanner_new.return_value = 123
         with tempfile.TemporaryDirectory() as directory:
             artifact = Path(directory, "product")
@@ -324,7 +348,7 @@ class NativeDecodingRecordTests(unittest.TestCase):
                     self.assertIs(scanner.backend_info, scanner.backend_info)
                 self.assertEqual(scanner.backend_info.path, artifact.resolve())
                 self.assertEqual((checked.abi_version, checked.options_contract, checked.capability_mask,
-                                  checked.platform_key), (15, 6, 0x7ee70, platform_key()))
+                                  checked.platform_key), (16, 6, 0xfee70, platform_key()))
                 with self.assertRaises(FrozenInstanceError):
                     checked.capability_mask = 0
                 self.assertEqual(load.call_count, 2)
@@ -354,7 +378,7 @@ class NativeDecodingRecordTests(unittest.TestCase):
                 self.assertIsInstance(caught.exception.__cause__, OSError)
                 load.assert_called_once_with(str(environment.resolve()))
                 load.side_effect = None
-                load.return_value = SimpleNamespace(barry_abi_version=Mock(return_value=15))
+                load.return_value = SimpleNamespace(barry_abi_version=Mock(return_value=16))
                 with self.assertRaises(BackendError) as caught:
                     inspect_backend()
                 self.assertEqual(caught.exception.code, "missing_export")
@@ -1122,6 +1146,7 @@ class ActualAztecAbiTests(unittest.TestCase):
             ("BarryDotCodeECI", _DotCodeECI), ("BarryDotCodeInfo", _DotCodeInfo),
             ("BarryPdf417ECI", _Pdf417ECI), ("BarryPdf417Info", _Pdf417Info),
             ("BarryEanUpcInfo", _EanUpcInfo), ("BarryItfInfo", _ItfInfo),
+            ("BarryHanXinECI", _HanXinECI), ("BarryHanXinInfo", _HanXinInfo),
             ("BarrySymbologySelection", _SymbologySelection),
             ("BarryQRInfo", _QRInfo),
             ("BarryBarcode", _Record),
@@ -1129,7 +1154,7 @@ class ActualAztecAbiTests(unittest.TestCase):
         fields = [(name, typ, [field for field, _ in typ._fields_ if field != "format_info"])
                   for name, typ in types]
         fields[-1][2].extend(("pdf417_info", "aztec_info", "maxicode_info", "data_bar_info",
-                              "dotcode_info", "ean_upc_info", "itf_info"))
+                              "dotcode_info", "ean_upc_info", "itf_info", "han_xin_info"))
         exprs, expected = [], []
         for name, typ, members in fields:
             exprs.extend((f"sizeof({name})", f"_Alignof({name})"))
@@ -1160,13 +1185,16 @@ class ActualAztecAbiTests(unittest.TestCase):
         self.assertEqual(ctypes.sizeof(_EanUpcInfo), 2)
         self.assertEqual(_Record.itf_info.offset, _Record.pdf417_info.offset)
         self.assertEqual(ctypes.sizeof(_ItfInfo), 1)
+        self.assertEqual((_Record.han_xin_info.offset, ctypes.sizeof(_HanXinInfo),
+                          _HanXinInfo.eci_controls.offset, ctypes.sizeof(_HanXinECI),
+                          _HanXinECI.assignment.offset), (17360, 25268, 7860, 8, 4))
         self.assertEqual((ctypes.sizeof(_SymbologySelection), ctypes.alignment(_SymbologySelection)), (40, 4))
         self.assertEqual([getattr(_SymbologySelection, field).offset for field, _ in _SymbologySelection._fields_],
                          list(range(0, 40, 4)))
         self.assertEqual((ctypes.sizeof(_QRInfo), ctypes.alignment(_QRInfo), _QRInfo.subtype.offset), (40, 4, 36))
         self.assertEqual((_Record.qr_info.offset, _Record.dm_payload.offset, _Record.dm_info.offset,
                           _Record.pdf417_info.offset, ctypes.sizeof(_Record), ctypes.alignment(_Record)),
-                         (8304, 8344, 12444, 12496, 34056, 8))
+                         (13168, 13208, 17308, 17360, 42632, 8))
 
     def test_micro_qr_detection_only_uses_real_nondefault_ctypes_calls(self):
         from barry import Region
@@ -1203,6 +1231,33 @@ class ActualAztecAbiTests(unittest.TestCase):
             self.assertEqual(scanner.decode_regions_gray(*image, [region], symbologies=excluded).barcodes, ())
             self.assertEqual(scanner.find_regions_gray(*image, symbologies=empty).regions, ())
 
+    def test_han_xin_byte_only_native_scan_and_supplied_decode_survive_close(self):
+        from barry import HanXinInfo, Region
+        from barry.geometry import polygon_iou
+        from barry_testdata import _hanxin_named
+
+        witness = next(item for item in _hanxin_named.definitions()
+                       if item["case_id"] == "hanxin-opaque-binary")
+        width, height, pixels, corners = _hanxin_named.frame(witness, {"pixels_per_module": 5})
+        image = pixels, width, height, width
+        left, top, right, _, _, bottom, _, _ = corners
+        region = Region(left, top, right, bottom, tuple(map(float, corners)))
+        only = SymbologySelection(("HAN_XIN",))
+        old = SymbologySelection(tuple(name for name in SUPPORTED_SYMBOLOGIES if name != "HAN_XIN"))
+        with NativeScanner(max_participants=1) as scanner:
+            found = scanner.find_regions_gray(*image, symbologies=only)
+            self.assertTrue(any(polygon_iou(item.corners, region.corners) >= .8 for item in found.regions))
+            scan = scanner.scan_gray(*image)
+            supplied = scanner.decode_regions_gray(*image, [region], symbologies=only)
+            self.assertFalse(any(row.symbology == "HAN_XIN"
+                                 for row in scanner.scan_gray(*image, symbologies=old).barcodes))
+            self.assertEqual(scanner.decode_regions_gray(*image, [region], symbologies=old).barcodes, ())
+        for result in (scan, supplied):
+            barcode, = result.barcodes
+            self.assertEqual(barcode.symbology, "HAN_XIN")
+            self.assertIsNone(barcode.text_or_none)
+            self.assertEqual(barcode.han_xin_info, HanXinInfo(b"\0\xff\x1d", False, 3, 3, 2, 0, False))
+
     def test_itf_real_checked_accessor_requires_active_tag_and_canonical_counted_digits(self):
         check = _load_library(None, operation="test_itf")[0].barry_barcode_itf
         record = _Record()
@@ -1213,7 +1268,7 @@ class ActualAztecAbiTests(unittest.TestCase):
                               (3, b"10012345000017")):
             with self.subTest(subtype=subtype, text=text):
                 record.itf_info = _ItfInfo(subtype)
-                ctypes.memset(ctypes.addressof(record) + _Record.text.offset, 0, 8193)
+                ctypes.memset(ctypes.addressof(record) + _Record.text.offset, 0, _Record.text.size)
                 record.text, record.text_length = text, len(text)
                 accepted = check(pointer)
                 self.assertTrue(accepted)
@@ -1224,7 +1279,7 @@ class ActualAztecAbiTests(unittest.TestCase):
                                    (19, 2, b"00A23"), (19, 3, b"10012345000018")):
             with self.subTest(tag=tag, subtype=subtype, text=text):
                 record.symbology, record.itf_info = tag, _ItfInfo(subtype)
-                ctypes.memset(ctypes.addressof(record) + _Record.text.offset, 0, 8193)
+                ctypes.memset(ctypes.addressof(record) + _Record.text.offset, 0, _Record.text.size)
                 record.text, record.text_length = text, len(text)
                 self.assertFalse(check(pointer))
 

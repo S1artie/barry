@@ -12,7 +12,8 @@ enum NativeScan {
         UInt32(BARRY_ITF): "ITF", UInt32(BARRY_QR_CODE): "QR_CODE",
         UInt32(BARRY_DATA_MATRIX): "DATA_MATRIX", UInt32(BARRY_PDF417): "PDF417",
         UInt32(BARRY_AZTEC): "AZTEC", UInt32(BARRY_MAXICODE): "MAXICODE",
-        UInt32(BARRY_GS1_DATABAR): "GS1_DATABAR", UInt32(BARRY_DOTCODE): "DOTCODE", UInt32(BARRY_EAN_UPC): "EAN_UPC"
+        UInt32(BARRY_GS1_DATABAR): "GS1_DATABAR", UInt32(BARRY_DOTCODE): "DOTCODE",
+        UInt32(BARRY_EAN_UPC): "EAN_UPC", UInt32(BARRY_HAN_XIN): "HAN_XIN"
     ]
     private static let retailSubtypes: [UInt8: String] = [
         UInt8(BARRY_EAN_UPC_EAN_13): "EAN_13", UInt8(BARRY_EAN_UPC_EAN_8): "EAN_8",
@@ -30,13 +31,13 @@ enum NativeScan {
     private static let pdfVariants = [1: "FULL", 2: "COMPACT", 3: "MICRO"]
 
     static func run(_ image: ImageInput, selection: BarrySymbologySelection) throws -> String {
-        guard barry_abi_version() == 15, barry_options_contract_version() == 6,
-              barry_supported_symbologies() == 0x7ee70,
+        guard barry_abi_version() == 16, barry_options_contract_version() == 6,
+              barry_supported_symbologies() == 0xfee70,
               MemoryLayout<BarrySymbologySelection>.stride == 40,
               MemoryLayout<BarrySymbologySelection>.offset(of: \.databar_read_linked_component) == 36,
-              MemoryLayout<BarryBarcode>.stride == 34056,
+              MemoryLayout<BarryBarcode>.stride == 42632,
               MemoryLayout<BarryBarcode>.alignment == 8 else {
-            throw ExampleFailure("Incompatible Barry library: rebuild with C ABI 15, options 6 and family mask 519792.")
+            throw ExampleFailure("Incompatible Barry library: rebuild with C ABI 16, options 6 and family mask 0xfee70.")
         }
         guard let scanner = barry_scanner_new(0) else {
             throw ExampleFailure("Barry scanner creation failed.")
@@ -84,7 +85,7 @@ enum NativeScan {
 
     private static func offset<T, V>(_ key: KeyPath<T, V>) throws -> Int {
         guard let value = MemoryLayout<T>.offset(of: key) else {
-            throw ExampleFailure("Swift cannot locate the selected ABI15 field.")
+            throw ExampleFailure("Swift cannot locate the selected ABI16 field.")
         }
         return value
     }
@@ -236,6 +237,22 @@ enum NativeScan {
         return result
     }
 
+    private static func hanXinDetails(_ info: UnsafePointer<BarryHanXinInfo>) throws -> [String: Any] {
+        let base = UnsafeRawPointer(info)
+        let controlsStart = try offset(\BarryHanXinInfo.eci_count) + MemoryLayout<UInt32>.size
+        let controls = base.advanced(by: controlsStart).assumingMemoryBound(to: BarryHanXinECI.self)
+        let payload = Array(UnsafeRawBufferPointer(start: base, count: Int(info.pointee.payload_length)))
+        var result: [String: Any] = ["payload_bytes": payload, "has_text": info.pointee.has_text == 1,
+            "version": info.pointee.version, "level": info.pointee.level, "mask": info.pointee.mask,
+            "corrected_codewords": info.pointee.corrected_codewords, "gs1": info.pointee.gs1 == 1,
+            "eci_controls": UnsafeBufferPointer(start: controls, count: Int(info.pointee.eci_count))
+                .map { ["offset": UInt32($0.offset), "assignment": $0.assignment] }]
+        if info.pointee.has_text == 0 {
+            result["presentation"] = "hex:" + payload.map { String(format: "%02x", $0) }.joined()
+        }
+        return result
+    }
+
     private static func present(_ record: UnsafePointer<BarryBarcode>, selection: BarrySymbologySelection) throws -> [String: Any] {
         let base = UnsafeRawPointer(record)
         let symbology = record.pointee.symbology
@@ -297,6 +314,10 @@ enum NativeScan {
         guard (symbology == UInt32(BARRY_DOTCODE)) == (dotCode != nil) else {
             throw ExampleFailure("Invalid native DotCode details.")
         }
+        let hanXin = barry_barcode_han_xin(record)
+        guard (symbology == UInt32(BARRY_HAN_XIN)) == (hanXin != nil) else {
+            throw ExampleFailure("Invalid native Han Xin details.")
+        }
         let hasText: Bool
         if symbology == UInt32(BARRY_DATA_MATRIX) {
             hasText = record.pointee.dm_info.has_text != 0
@@ -308,10 +329,14 @@ enum NativeScan {
             hasText = m.pointee.has_text != 0
         } else if let dotCode {
             hasText = dotCode.pointee.has_text != 0
+        } else if let hanXin {
+            hasText = hanXin.pointee.has_text != 0
         } else {
             hasText = true
         }
-        guard record.pointee.text_length <= 8192 else { throw ExampleFailure("Invalid counted native text.") }
+        guard record.pointee.text_length <= (hanXin == nil ? 8192 : 13056) else {
+            throw ExampleFailure("Invalid counted native text.")
+        }
         let textData = Data(bytes: base, count: Int(record.pointee.text_length))
         guard let text = String(data: textData, encoding: .utf8) else { throw ExampleFailure("Native text is not UTF-8.") }
         let retail = barry_barcode_ean_upc(record)
@@ -382,11 +407,12 @@ enum NativeScan {
         let maxicode = try m.map(maxicodeDetails)
         let dataBarInfo = try dataBar.map(dataBarDetails)
         let dotCodeInfo = try dotCode.map(dotCodeDetails)
+        let hanXinInfo = try hanXin.map(hanXinDetails)
         return ["symbology": symbology,
             "symbology_name": name,
-            "symbology_label": retail != nil ? "EAN/UPC" : (dotCode != nil ? "DotCode" : name),
+            "symbology_label": hanXin != nil ? "Han Xin Code" : (retail != nil ? "EAN/UPC" : (dotCode != nil ? "DotCode" : name)),
             "has_text": hasText, "text": hasText ? text as Any : NSNull(),
-            "display_text": hasText && (dataBarInfo != nil || dotCode?.pointee.gs1 == 1)
+            "display_text": hasText && (dataBarInfo != nil || dotCode?.pointee.gs1 == 1 || hanXin?.pointee.gs1 == 1)
                 ? text.replacingOccurrences(of: "\u{1D}", with: "<GS>") as Any : NSNull(),
             "text_length": record.pointee.text_length,
             "bounds": ["left": record.pointee.left, "top": record.pointee.top,
@@ -402,6 +428,7 @@ enum NativeScan {
             "data_bar_info": dataBarInfo.map { $0 as Any } ?? NSNull(),
             "dotcode_info": dotCodeInfo.map { $0 as Any } ?? NSNull(),
             "ean_upc_info": retailInfo.map { $0 as Any } ?? NSNull(),
-            "itf_info": itfInfo.map { $0 as Any } ?? NSNull()]
+            "itf_info": itfInfo.map { $0 as Any } ?? NSNull(),
+            "han_xin_info": hanXinInfo.map { $0 as Any } ?? NSNull()]
     }
 }

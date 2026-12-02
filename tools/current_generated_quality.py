@@ -44,7 +44,7 @@ ALL_ENABLED_POLICY = 'current-generated-rust-quality-all-enabled-v7'
 ALL_ENABLED_BUDGET_MS = 1000
 _MAXICODE_MODES = range(2, 7)
 _MIXED_FAMILIES = ('QR_CODE', 'PDF417')
-_FRESH_FAMILIES = frozenset(('EAN_UPC', 'ITF', *_MIXED_FAMILIES))
+_FRESH_FAMILIES = frozenset(('EAN_UPC', 'ITF', 'HAN_XIN', *_MIXED_FAMILIES))
 _PRODUCER14_TYPES = ('EAN_13', 'EAN_8', 'UPC_A', 'UPC_E', 'CODE_128', 'CODE_39', 'CODE_93',
                      'ITF', 'ITF_14', 'QR_CODE', 'DATA_MATRIX', 'PDF417', 'MICROPDF417',
                      'AZTEC', 'MAXICODE', 'GS1_DATABAR', 'DOTCODE')
@@ -56,12 +56,26 @@ _RETAINED_EAN_POLICIES = ('current-generated-rust-quality-v4',
 _RETAINED_ITF_POLICIES = ('current-generated-rust-quality-v5',
                           'current-generated-rust-quality-all-enabled-v6')
 _HEX = re.compile('[0-9a-f]{64}')
+_HAN_XIN_COUNT = 1000
+_HAN_XIN_PROFILE = {
+    'profile_version': 5, 'geometry_level': 0, 'resolution_lift': 0,
+    'category_levels': dict.fromkeys(('packaging', 'motion-blur', 'defocus', 'low-light',
+                                      'overexposure', 'jpeg-artifacts', 'uneven-light', 'combined'), 0),
+    'physical_damage': {'marks': [1, 3], 'max_body_fraction': .02, 'probability': .5,
+                        'size_modules': [.5, 2.]},
+}
 
 
-def _ordinary_options(kind, mask, budget_ms, *, retained_subtypes=False):
-    optional = kind == 'EAN_UPC' or mask == raw_protocol.ALL_FAMILIES
-    build = raw_protocol.retained_subtype_request_options if retained_subtypes else raw_protocol.request_options
-    return build(budget_ms, mask, 15, int(optional), MAX_REGIONS)
+def _ordinary_options(kind, mask, budget_ms, *, protocol_version=None):
+    epoch = raw_protocol.PROTOCOL_VERSION if protocol_version is None else protocol_version
+    broad = mask == raw_protocol.supported_mask('rust', protocol_version=epoch)
+    if epoch == 9:
+        build = raw_protocol.retained_subtype_request_options
+    elif epoch == 10:
+        build = raw_protocol.retained_linked_component_request_options
+    else:
+        build = raw_protocol.request_options
+    return build(budget_ms, mask, 15, int(kind == 'EAN_UPC' or broad), MAX_REGIONS)
 
 
 def _retail_strata(index):
@@ -426,6 +440,24 @@ def _check_family_strata(task, ref):
         raise ValueError('reference differs from scheduled QR/PDF417 strata')
 
 
+def _quality_contract(kind, count, seed):
+    from barry_testdata import _contract
+
+    return _contract(kind, count, seed, _HAN_XIN_PROFILE) if kind == 'HAN_XIN' else _contract(kind, count, seed)
+
+
+def _check_han_xin_strata(task, ref):
+    from barry_testdata._scenes import CATEGORIES
+
+    obj, = ref['objects']
+    strata = task['han_xin_strata']
+    info = obj['han_xin_info']
+    if (ref['category'] != CATEGORIES[task['index'] % len(CATEGORIES)]
+            or obj['symbology'] != 'HAN_XIN' or info['gs1'] is not False
+            or any(info[key] != strata[key] for key in ('version', 'level', 'mask'))):
+        raise ValueError('Han Xin reference differs from its frozen scene/physical schedule')
+
+
 def _plan_case(ordinal, dataset, entry, kind, producer, *, count=None, index=None, ref=None):
     index = entry['index'] if entry is not None else index
     task = {'ordinal': ordinal, 'symbology': kind, 'index': index}
@@ -433,7 +465,7 @@ def _plan_case(ordinal, dataset, entry, kind, producer, *, count=None, index=Non
         task['entry'] = entry
     if dataset is not None:
         task['dataset'] = dataset
-        if ref is None and (kind in ('DOTCODE', 'EAN_UPC') or kind == 'ITF' and producer == 16
+        if ref is None and (kind in ('DOTCODE', 'EAN_UPC', 'HAN_XIN') or kind == 'ITF' and producer == 16
                             or kind in _MIXED_FAMILIES and producer == 17):
             ref = _read_reference(task)
     if kind == 'AZTEC':
@@ -469,6 +501,14 @@ def _plan_case(ordinal, dataset, entry, kind, producer, *, count=None, index=Non
             task['family_strata'] = {'subtype': subtype, 'local_rank': rank}
         else:
             task['family_strata'] = _family_strata(kind, index, count, ref)
+    elif kind == 'HAN_XIN':
+        from barry_testdata._hanxin import coverage
+
+        if producer != 18:
+            raise ValueError('Han Xin quality requires producer18')
+        task['han_xin_strata'] = coverage(index)
+        if ref is not None:
+            _check_han_xin_strata(task, ref)
     return task
 
 
@@ -479,11 +519,12 @@ def prepare_inputs(cache_root, types, count, progress, *, frozen_manifests=None)
     manifests, planned = [], []
     for position, kind in enumerate(types, 1):
         progress.stage('preparing', f'preparing {kind} ({position}/{len(types)}), generate or validate')
-        resolved_count = default_count(kind) if count is None else count
+        resolved_count = (_HAN_XIN_COUNT if kind == 'HAN_XIN' else default_count(kind)) if count is None else count
         if frozen_manifests is not None and kind not in _FRESH_FAMILIES:
             dataset, manifest, checksum = _load_frozen_manifest(frozen_manifests[kind], kind, resolved_count)
         else:
-            dataset = generate(kind, resolved_count, seed=0, output_dir=cache_root).absolute()
+            profile = {'profile': _HAN_XIN_PROFILE, 'workers': 1} if kind == 'HAN_XIN' else {}
+            dataset = generate(kind, resolved_count, seed=0, output_dir=cache_root, **profile).absolute()
             path = dataset / 'manifest.json'
             checksum = test_support.file_hash(path)
             manifest = test_support.read_json(path)
@@ -500,20 +541,26 @@ def prepare_inputs(cache_root, types, count, progress, *, frozen_manifests=None)
             raise ValueError('mixed ITF requires producer16; a historical single subtype is not eligible')
         if kind in _MIXED_FAMILIES and (type(producer) is not int or producer != 17):
             raise ValueError(f'mixed {kind} requires producer17; historical inputs are not eligible')
+        if kind == 'HAN_XIN' and manifest['contract'] != _quality_contract(kind, resolved_count, 0):
+            raise ValueError('Han Xin quality requires the authenticated producer18/profile5 contract')
         for entry in manifest['entries']:
             planned.append(_plan_case(len(planned), dataset, entry, kind, producer, count=resolved_count))
     return manifests, planned
 
 
-def _plan_memory(counts, requests):
+def _plan_memory(counts, requests, *, historical_manifests=None):
     """Authenticate each family once; only metadata and forward phase seeds are scheduled."""
-    from barry_testdata import _contract, _recipes
+    from barry_testdata import _recipes
     from barry_testdata._scenes import CATEGORIES
 
     planned, contracts = [], {}
     for kind, count in counts.items():
-        contract = _contract(kind, count, 0)
+        contract = _quality_contract(kind, count, 0)
         fingerprint = test_support.digest(contract)
+        if historical_manifests is not None:
+            fingerprint = historical_manifests[kind]
+            if type(fingerprint) is not str or not _HEX.fullmatch(fingerprint):
+                raise ValueError('invalid historical memory contract fingerprint')
         contracts[kind] = (contract, fingerprint)
         for index, seeds in _recipes(kind, count, 0):
             task = _plan_case(len(planned), None, None, kind, contract['generator_version'],
@@ -604,12 +651,14 @@ def _case_identity(task):
         identity['itf_strata'] = task['itf_strata']
     elif 'family_strata' in task:
         identity['family_strata'] = task['family_strata']
+    elif 'han_xin_strata' in task:
+        identity['han_xin_strata'] = task['han_xin_strata']
     return identity
 
 
 def _matches_case(row, task):
     identity = _case_identity(task)
-    if any((key in row) != (key in identity) for key in ('itf_strata', 'family_strata')):
+    if any((key in row) != (key in identity) for key in ('itf_strata', 'family_strata', 'han_xin_strata')):
         return False
     for key, expected in identity.items():
         actual = row.get(key)
@@ -646,6 +695,8 @@ def _check_ordinary_strata(task, ref):
         _check_itf_strata(task, ref)
     if 'family_strata' in task:
         _check_family_strata(task, ref)
+    if 'han_xin_strata' in task:
+        _check_han_xin_strata(task, ref)
 
 
 def _grade_ordinary(task, ref, result, *, budget_ms=BUDGET_MS):
@@ -774,7 +825,7 @@ def replay_ordinary(path, sha256, planned, *, allocation=None):
     return _replay_ordinary(path, sha256, planned, allocation=allocation)
 
 
-def _validate_replay_request(task, *, retained_ean, retained_itf, retained_subtypes):
+def _validate_replay_request(task, *, retained_ean, retained_itf, retained_subtypes, retained_linked=False):
     options = task.get('request_options')
     if type(options) is not dict:
         raise ValueError('missing ordinary replay request')
@@ -791,27 +842,32 @@ def _validate_replay_request(task, *, retained_ean, retained_itf, retained_subty
             raise ValueError('invalid retained ITF ordinary scope')
         expected = raw_protocol.retained_itf_request_options(1000 if broad else 500, mask, 15, int(broad), 32)
     else:
-        versions = (9, 5) if retained_subtypes else (raw_protocol.PROTOCOL_VERSION, raw_protocol.OPTIONS_CONTRACT_VERSION)
-        if (kind not in raw_protocol.SYMBOLOGY_NAMES or kind == 'ITF' and 'itf_strata' not in task
+        epoch = 9 if retained_subtypes else 10 if retained_linked else raw_protocol.PROTOCOL_VERSION
+        versions = (epoch, 5 if retained_subtypes else raw_protocol.OPTIONS_CONTRACT_VERSION)
+        advertised = raw_protocol.supported_mask('rust', protocol_version=epoch)
+        if (kind not in raw_protocol.symbology_names(advertised, protocol_version=epoch)
+                or kind == 'ITF' and 'itf_strata' not in task
+                or kind == 'HAN_XIN' and 'han_xin_strata' not in task
                 or (options.get('protocol_version'), options.get('options_contract')) != versions):
             raise ValueError('invalid current ordinary replay family or epoch')
         if kind in _MIXED_FAMILIES and 'family_strata' not in task:
             raise ValueError('missing current ordinary replay subtype stratum')
-        broad = mask == raw_protocol.ALL_FAMILIES
+        broad = mask == advertised
         if not broad and mask != raw_protocol.single_symbology_mask(kind):
             raise ValueError('invalid current ordinary replay scope')
         expected = _ordinary_options(kind, mask, ALL_ENABLED_BUDGET_MS if broad else BUDGET_MS,
-                                     retained_subtypes=retained_subtypes)
+                                     protocol_version=epoch)
     if test_support.canonical(options) != test_support.canonical(expected):
         raise ValueError('invalid ordinary replay request')
     return options
 
 
 def _replay_ordinary(path, sha256, planned, *, retained_ean=False, retained_itf=False, retained_subtypes=False,
-                     allocation=None, replayed=None, live=None, dispatched=None):
+                     retained_linked=False, allocation=None, replayed=None, live=None, dispatched=None):
     if replayed is None:
         replayed = Outcomes(planned, None, None)
     execution = None if allocation is None else _owner_execution(allocation)
+    serial = any(task['symbology'] == 'HAN_XIN' for task in planned)
     digest = hashlib.sha256()
     with path.open('rb') as stream:
         for line in stream:
@@ -820,12 +876,14 @@ def _replay_ordinary(path, sha256, planned, *, retained_ean=False, retained_itf=
             if type(row) is not dict or test_support.canonical(row) != line:
                 raise ValueError('noncanonical ordinary replay row')
             ordinal = replayed._unseen_ordinal(row)
+            if serial and ordinal != len(replayed.seen):
+                raise ValueError('changed serial Han Xin quality journal order')
             task = planned[ordinal]
             result, status, normalized = row['result'], row['status'], row.get('normalized_sha256')
             materialized = None
+            if (replayed.memory or serial and dispatched is not None) and (status == 'not_run') != (ordinal >= dispatched):
+                raise ValueError('ordinary not_run rows are not the undispatched suffix')
             if replayed.memory:
-                if (status == 'not_run') != (ordinal >= dispatched):
-                    raise ValueError('ordinary not_run rows are not the undispatched suffix')
                 observed = 'image_sha256' in row
                 if (status == 'not_run' and observed or observed != ('normalized_sha256' in row)
                         or not observed and result is not None):
@@ -849,7 +907,7 @@ def _replay_ordinary(path, sha256, planned, *, retained_ean=False, retained_itf=
             if replayed.memory and set(row) - {'status', 'error'} != _row(task).keys():
                 raise ValueError(f'unexpected memory evidence fields at ordinal {ordinal}')
             options = _validate_replay_request(task, retained_ean=retained_ean, retained_itf=retained_itf,
-                                               retained_subtypes=retained_subtypes)
+                                               retained_subtypes=retained_subtypes, retained_linked=retained_linked)
             if result is None:
                 if ref is not None:
                     _check_ordinary_strata(task, ref)
@@ -865,6 +923,8 @@ def _replay_ordinary(path, sha256, planned, *, retained_ean=False, retained_itf=
                     raw_protocol.validate_retained_itf_result(result, 'scan', options, execution)
                 elif retained_subtypes:
                     raw_protocol.validate_retained_subtype_result(result, 'scan', options, execution)
+                elif retained_linked:
+                    raw_protocol.validate_retained_linked_component_result(result, 'scan', options, execution)
                 elif not retained_ean:
                     raw_protocol.validate_result(result, 'scan', options, execution)
                 if retained_ean or retained_itf or retained_subtypes:
@@ -1238,7 +1298,7 @@ def scan_ordinary(command, allocation, jobs, outcomes, stats, errors, progress):
 
 
 def _named_operations(types):
-    directed = {'QR_CODE', 'PDF417', 'GS1_DATABAR', 'DOTCODE', 'EAN_UPC', 'ITF'}
+    directed = {'QR_CODE', 'PDF417', 'GS1_DATABAR', 'DOTCODE', 'EAN_UPC', 'ITF', 'HAN_XIN'}
     return ('scan', 'decode_regions', 'find_regions') if directed.intersection(types) else ('scan',)
 
 
@@ -1331,7 +1391,8 @@ def run_quality(publication, cache_root, requested_jobs, *, selected_types: tupl
               'scope': 'current generated quality at selected load; not isolated performance evidence or historical qualification',
               'publication': {'path': str(publication.absolute())}, 'prepared_rust': None,
               'input_fingerprint': None, 'manifests': manifests,
-              'settings': {'counts_by_type': {kind: default_count(kind) for kind in selected_types},
+              'settings': {'counts_by_type': {kind: _HAN_XIN_COUNT if kind == 'HAN_XIN' else default_count(kind)
+                                              for kind in selected_types},
                            'input_storage': 'memory' if memory else 'persistent',
                            'frozen_nonretail': None, 'seed': 0, 'profile': 'packaged default',
                            'budget_ms': budget_ms, 'max_regions': MAX_REGIONS,
@@ -1348,6 +1409,10 @@ def run_quality(publication, cache_root, requested_jobs, *, selected_types: tupl
             settings = report['settings']
             settings.update(resolve_jobs(requested_jobs, allocation['available_cpus']),
                             per_owner_allocation=allocation)
+            if 'HAN_XIN' in selected_types:
+                if requested_jobs is not None and requested_jobs != 1:
+                    raise ValueError('Han Xin quality requires --jobs 1 (no overlapping image work)')
+                settings['resolved_jobs'] = 1
             if settings['topology_warning']:
                 progress.line('warning', settings['topology_warning'])
             python_preflight('quality')
@@ -1455,10 +1520,8 @@ def run_quality(publication, cache_root, requested_jobs, *, selected_types: tupl
             progress.stage('final-authentication', 'checking manifest, publication and prepared command identities')
             try:
                 if memory and outcomes is not None:
-                    from barry_testdata import _contract
-
                     for kind, (contract, fingerprint) in contracts.items():
-                        if test_support.digest(_contract(kind, contract['count'], contract['seed'])) != fingerprint:
+                        if test_support.digest(_quality_contract(kind, contract['count'], contract['seed'])) != fingerprint:
                             raise ValueError(f'{kind} generator contract changed during execution')
                 elif not memory:
                     for item in manifests:
@@ -1553,15 +1616,17 @@ def _report_schedule(report, *, mode):
         selected = settings['selected_types']
         if type(selected) is not list or not selected:
             raise ValueError('invalid quality report family inventory')
-        types = tuple(kind for kind in raw_protocol.SYMBOLOGY_NAMES if kind in selected)
-        masks = {kind: (raw_protocol.ALL_FAMILIES if all_enabled else raw_protocol.single_symbology_mask(kind))
-                 for kind in types}
-        requests = {kind: _ordinary_options(kind, mask, budget, retained_subtypes=mode == 'subtypes-raw9')
+        epoch = 9 if mode == 'subtypes-raw9' else 10 if mode == 'linked-component-raw10' else raw_protocol.PROTOCOL_VERSION
+        advertised = raw_protocol.supported_mask('rust', protocol_version=epoch)
+        types = tuple(kind for kind in raw_protocol.symbology_names(advertised, protocol_version=epoch)
+                      if kind in selected)
+        masks = {kind: advertised if all_enabled else raw_protocol.single_symbology_mask(kind) for kind in types}
+        requests = {kind: _ordinary_options(kind, mask, budget, protocol_version=epoch)
                     for kind, mask in masks.items()}
-    if mode in ('current', 'subtypes-raw9') and report.get('schema_version') == 4:
+    if mode in ('current', 'linked-component-raw10', 'subtypes-raw9') and report.get('schema_version') == 4:
         from barry_testdata import default_count
 
-        counts = {kind: default_count(kind) for kind in types}
+        counts = {kind: _HAN_XIN_COUNT if kind == 'HAN_XIN' else default_count(kind) for kind in types}
     else:
         counts = {kind: 2000 if kind == 'EAN_UPC' else 1000 for kind in types}
     expected = {'selected_types': list(types), 'seed': 0, 'profile': 'packaged default',
@@ -1575,7 +1640,7 @@ def _report_schedule(report, *, mode):
 
 
 def _replay_report_inputs(report, requests, counts, *, mode):
-    subtype_recipes = mode in ('current', 'subtypes-raw9')
+    subtype_recipes = mode in ('current', 'linked-component-raw10', 'subtypes-raw9')
     frozen = {}
     if subtype_recipes:
         settings = report['settings']
@@ -1595,7 +1660,8 @@ def _replay_report_inputs(report, requests, counts, *, mode):
             raise ValueError('invalid quality report manifest identity')
         kind = item['symbology']
         count = counts[kind]
-        producer = (15 if kind == 'EAN_UPC' else 16 if kind == 'ITF' and mode != 'ean-upc-raw7'
+        producer = (18 if kind == 'HAN_XIN' else 15 if kind == 'EAN_UPC'
+                    else 16 if kind == 'ITF' and mode != 'ean-upc-raw7'
                     else 17 if subtype_recipes and kind in _MIXED_FAMILIES else 14)
         dataset = _unlinked_absolute(item['path'])
         if subtype_recipes:
@@ -1620,6 +1686,8 @@ def _replay_report_inputs(report, requests, counts, *, mode):
                 or contract['symbology'] != kind or type(contract['seed']) is not int or contract['seed'] != 0
                 or type(contract['count']) is not int or contract['count'] != count or len(manifest['entries']) != count):
             raise ValueError(f'changed quality report dataset identity: {dataset}')
+        if kind == 'HAN_XIN' and contract != _quality_contract(kind, count, 0):
+            raise ValueError('Han Xin quality replay requires the frozen producer18/profile5 contract')
         # Hash consistency alone cannot authenticate a replacement recipe or pixel bank.
         recipe_checked = subtype_recipes and (
             report.get('schema_version') == 4 or kind in frozen or kind in (*_MIXED_FAMILIES, 'GS1_DATABAR'))
@@ -1630,8 +1698,9 @@ def _replay_report_inputs(report, requests, counts, *, mode):
                 from barry_testdata import load
                 from barry_testdata._profiles import resolve_profile
 
+                profile = _HAN_XIN_PROFILE if kind == 'HAN_XIN' else resolve_profile(None)['input']
                 if (test_support.canonical(contract['generation_profile']['input'])
-                        != test_support.canonical(resolve_profile(None)['input'])
+                        != test_support.canonical(profile)
                         or len(load(dataset)) != count or test_support.file_hash(path) != item['manifest_sha256']):
                     raise ValueError(f'quality report recipe or manifest changed: {dataset}')
         for index, entry in enumerate(manifest['entries']):
@@ -1650,11 +1719,12 @@ def _replay_report_inputs(report, requests, counts, *, mode):
 
 def replay_report(path, sha256, *, mode):
     """Replay current reports or authenticate literal historical reports."""
-    if mode not in ('current', 'subtypes-raw9', 'itf-raw8', 'ean-upc-raw7'):
+    if mode not in ('current', 'linked-component-raw10', 'subtypes-raw9', 'itf-raw8', 'ean-upc-raw7'):
         raise ValueError('select an explicit quality replay mode')
     retained_ean = mode == 'ean-upc-raw7'
     retained_itf = mode == 'itf-raw8'
     retained_subtypes = mode == 'subtypes-raw9'
+    retained_linked = mode == 'linked-component-raw10'
     path = _unlinked_absolute(str(Path(path).absolute()))
     data = path.read_bytes()
     if type(sha256) is not str or not _HEX.fullmatch(sha256) or hashlib.sha256(data).hexdigest() != sha256:
@@ -1669,6 +1739,8 @@ def replay_report(path, sha256, *, mode):
             or (retained_ean or retained_itf) and report.get('complete') is not True):
         raise ValueError('invalid quality report for the explicit replay mode')
     masks, requests, counts = _report_schedule(report, mode=mode)
+    if 'HAN_XIN' in counts and report['schema_version'] != 4:
+        raise ValueError('Han Xin quality requires schema4 input custody')
     settings = report['settings']
     if report['schema_version'] == 4:
         storage = settings.get('input_storage')
@@ -1682,7 +1754,9 @@ def replay_report(path, sha256, *, mode):
     if memory:
         if 'cache_root' in settings or settings['frozen_nonretail'] is not None:
             raise ValueError('memory report cannot refer to a dataset cache')
-        contracts, planned = _plan_memory(counts, requests)
+        frozen_memory = ({item['symbology']: item['contract_sha256'] for item in report['manifests']}
+                         if retained_linked or retained_subtypes else None)
+        contracts, planned = _plan_memory(counts, requests, historical_manifests=frozen_memory)
         _authenticate_memory_manifest_scope(contracts, report['manifests'])
     else:
         planned = _replay_report_inputs(report, requests, counts, mode=mode)
@@ -1691,15 +1765,38 @@ def replay_report(path, sha256, *, mode):
         raise ValueError('unexpected quality journal path')
     journal = _unlinked_absolute(str(path.parent / outcome['path']))
     execution = report['ordinary_execution']
-    if memory:
-        dispatched = execution.get('dispatched')
+    serial = 'HAN_XIN' in counts
+    dispatched = execution.get('dispatched')
+    if serial:
+        requested = settings.get('requested_jobs')
+        resolved = settings.get('resolved_jobs')
+        peak = execution.get('peak_outstanding')
+        if (type(peak) is not int or peak != int(bool(dispatched)) or type(resolved) is not int or resolved != 1
+                or requested is not None and (type(requested) is not int or requested != 1)
+                or any(type(execution.get(key)) is not int or not 0 <= execution[key] <= 1
+                       for key in ('owners_initialized', 'owners_closed'))
+                or dispatched and execution['owners_initialized'] != 1):
+            raise ValueError('Han Xin quality replay requires serial image admission')
+    if memory or serial:
         if type(dispatched) is not int or not 0 <= dispatched <= len(planned):
             raise ValueError('invalid ordinary admission count')
+    if memory:
         checked = Outcomes(planned, None, None, memory=True)
         facts = _replay_ordinary(journal, outcome['sha256'], planned,
                                  allocation=settings.get('per_owner_allocation'), retained_subtypes=retained_subtypes,
+                                 retained_linked=retained_linked,
                                  replayed=checked, dispatched=dispatched)
         manifests = _memory_manifests(contracts, checked.entries)
+        if frozen_memory is not None:
+            # A retained receipt authenticates old source stamps, not the current
+            # contract bytes. Each observed member above was still regenerated
+            # and graded against its frozen identity and exact request.
+            for item, declared in zip(manifests, report['manifests'], strict=True):
+                contract, fingerprint = contracts[item['symbology']]
+                if item['manifest_sha256'] is not None and test_support.digest(contract) != fingerprint:
+                    if declared['manifest_sha256'] is None:
+                        raise ValueError('missing completed historical memory manifest fingerprint')
+                    item['manifest_sha256'] = declared['manifest_sha256']
         if (test_support.canonical(manifests) != test_support.canonical(report['manifests'])
                 or _completed_fingerprint(manifests) != report['input_fingerprint']
                 or any(error not in report['errors'] for error in checked.integrity_errors)):
@@ -1707,7 +1804,8 @@ def replay_report(path, sha256, *, mode):
     else:
         facts = _replay_ordinary(journal, outcome['sha256'], planned, retained_ean=retained_ean,
                                  retained_itf=retained_itf, retained_subtypes=retained_subtypes,
-                                 allocation=settings.get('per_owner_allocation'))
+                                 retained_linked=retained_linked,
+                                 allocation=settings.get('per_owner_allocation'), dispatched=dispatched)
     statuses = Counter()
     for tally in facts.values():
         statuses.update(tally['counts_by_status'])
@@ -1728,7 +1826,7 @@ def replay_report(path, sha256, *, mode):
         report['special'], output_root=path.parent, expected_types=list(counts),
         expected_calls=[('rust', op) for op in operations],
         masks_by_type=masks, retained_ean=retained_ean, retained_itf=retained_itf,
-        retained_subtypes=retained_subtypes, input_storage=storage)
+        retained_subtypes=retained_subtypes, retained_linked=retained_linked, input_storage=storage)
     verdict = _verdict(facts, special, report['errors'])
     if verdict != (report['complete'], report['passed'], report['exit_code']):
         raise ValueError('quality report verdict differs from replay')
@@ -1743,7 +1841,8 @@ if __name__ == '__main__':
 
     parser = ArgumentParser(description='Independently replay a frozen quality report without launching a consumer.')
     parser.add_argument('--replay', type=Path, required=True)
-    parser.add_argument('--mode', choices=('current', 'subtypes-raw9', 'itf-raw8', 'ean-upc-raw7'), required=True)
+    parser.add_argument('--mode', choices=('current', 'linked-component-raw10', 'subtypes-raw9',
+                                           'itf-raw8', 'ean-upc-raw7'), required=True)
     parser.add_argument('--sha256', required=True, help='expected receipt hash of results.json')
     args = parser.parse_args()
     print(json.dumps(replay_report(args.replay, args.sha256, mode=args.mode), sort_keys=True))

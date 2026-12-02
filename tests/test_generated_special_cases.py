@@ -136,8 +136,7 @@ class SpecialCaseGateTests(unittest.TestCase):
         return summary, owner, factory
 
     def replay(self, bundle, summary, *, calls=(("rust", "scan"),), **policy):
-        with mock.patch.object(gate, "_authenticate_bundle", side_effect=lambda value: value), \
-                mock.patch.object(gate, "_dataset", return_value=(bundle["datasets"][0], bundle["cases"])):
+        with mock.patch.object(gate, "_dataset", return_value=(bundle["datasets"][0], bundle["cases"])):
             return gate.authenticate_special_cases(summary, output_root=bundle["output_root"],
                                                    expected_types=bundle["selected_types"], expected_calls=calls,
                                                    **policy)
@@ -560,6 +559,57 @@ class SpecialCaseGateTests(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 gate.check_special_result({**complete, "regions": [{"corners": quad, "text": ""} for quad in locations],
                                            "barcodes": []}, case, "find_regions")
+
+    def test_han_xin_named_geometry_does_not_imply_a_reading(self):
+        body = [20, 20, 100, 20, 100, 100, 20, 100]
+        excluded = [120, 20, 200, 20, 200, 100, 120, 100]
+        physical = {"version": 7, "level": 2, "mask": 3, "gs1": False, "eci_controls": []}
+        truth = {"image": {"width": 220, "height": 120, "normalized_sha256": "pixels"},
+                 "objects": [{"value": "汉字", "payload_bytes_hex": "babad7d6",
+                              "corners": body, "han_xin_info": physical}],
+                 "decode_corners": [body, excluded], "localization_corners": [body, excluded],
+                 "required_metadata": {}}
+        case = gate._case_truth("HAN_XIN", truth, "pixels")
+        barcode = {"symbology": "HAN_XIN", "text": "汉字", "corners": body, "votes": 1, "scanlines": 0,
+                   "han_xin_info": {**physical, "payload_bytes": [0xba, 0xba, 0xd7, 0xd6],
+                                   "has_text": True, "corrected_codewords": 0}}
+        complete = {"complete": True, "stop_reason": "complete", "localization_ms": 0.,
+                    "elapsed_ms": 3., "outer_elapsed_ms": 4.}
+        for operation in ("scan", "decode_regions"):
+            gate.check_special_result({**complete, "barcodes": [barcode]}, case, operation, symbology_mask=0x80000)
+            for barcodes in ([barcode, {**barcode, "corners": excluded}],
+                             [{**barcode, "han_xin_info": {**barcode["han_xin_info"],
+                                                           "payload_bytes": list("汉字".encode())}}]):
+                with self.subTest(operation=operation, barcodes=barcodes), self.assertRaises(AssertionError):
+                    gate.check_special_result({**complete, "barcodes": barcodes}, case, operation)
+        regions = [{"corners": quad} for quad in (excluded, body)]
+        gate.check_special_result({**complete, "regions": regions}, case, "find_regions")
+        for wrong in (regions[:1], [{**regions[0], "han_xin_info": None}, regions[1]]):
+            with self.assertRaises(AssertionError):
+                gate.check_special_result({**complete, "regions": wrong}, case, "find_regions")
+        negative = gate._case_truth("HAN_XIN", {**truth, "objects": [], "decode_corners": [excluded],
+                                               "localization_corners": []}, "pixels")
+        gate.check_special_result({**complete, "barcodes": []}, negative, "decode_regions")
+        gate.check_special_result({**complete, "regions": []}, negative, "find_regions")
+
+    def test_han_xin_named_registry_authenticates_the_bwipp_gs1_control(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bundle = gate.prepare_special_cases_memory(Path(directory), ("HAN_XIN",))
+            scheduled = next(case for case in bundle["cases"] if case["case_id"] == "hanxin-gs1-bwipp-02")
+            named, _ = gate._memory_artifact(scheduled)
+        regions = gate.control_regions(named["control"])
+        self.assertEqual(len(regions), 1)
+        corners = list(regions[0].corners)
+        barcode = {"symbology": "HAN_XIN", "text": "ABC\x1d123", "votes": 1, "scanlines": 0,
+                   "corners": corners, "han_xin_info": {"version": 1, "level": 2, "mask": 1,
+                       "gs1": True, "eci_controls": [], "payload_bytes": list(b"ABC\x1d123"),
+                       "has_text": True, "corrected_codewords": 0}}
+        result = {"complete": True, "stop_reason": "complete", "localization_ms": 0.,
+                  "elapsed_ms": 3., "outer_elapsed_ms": 4., "barcodes": [barcode]}
+        gate.check_special_result(result, named, "decode_regions")
+        barcode["han_xin_info"]["gs1"] = False
+        with self.assertRaises(AssertionError):
+            gate.check_special_result(result, named, "decode_regions")
 
     def test_retail_policy_grades_exact_digits_type_multiplicity_and_footprint(self):
         primary_bit = 0x20000
@@ -1348,8 +1398,8 @@ class SpecialCaseGateTests(unittest.TestCase):
         with mock.patch("builtins.__import__", side_effect=guarded):
             gate.check_special_result(special_result(), case, "scan")
             active = gate.select_types()
-            self.assertEqual(len(active), 12)
-            self.assertEqual(active[-6:], ["AZTEC", "MAXICODE", "GS1_DATABAR", "DOTCODE", "EAN_UPC", "ITF"])
+            self.assertEqual(len(active), 13)
+            self.assertEqual(active[-7:], ["AZTEC", "MAXICODE", "GS1_DATABAR", "DOTCODE", "EAN_UPC", "ITF", "HAN_XIN"])
             # An explicit historical selection never acquires the new case on replay.
             self.assertEqual(gate.select_types(active[:-1]), active[:-1])
 

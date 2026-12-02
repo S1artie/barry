@@ -69,7 +69,8 @@ async function exercise(browser, directory, isolated, threads, failure, missing)
     assert(message.startsWith('BARRY_FLUTTER_PASS '), message + '\n' + errors.join('\n'));
     const actual = JSON.parse(message.slice('BARRY_FLUTTER_PASS '.length));
     assert.deepEqual(actual, {abi: 'web', dart2wasm: wasm === 'wasm', threads, initializationFailure: failure,
-      ...(!failure && {ean: '4006381333931', dotcode: '00ff4100', dataBarLinkage: ['ccA', 'linkedUnread', 'ccA']})});
+      ...(!failure && {ean: '4006381333931', dotcode: '00ff4100', dataBarLinkage: ['ccA', 'linkedUnread', 'ccA'],
+        hanXinPayloads: ['00ff1d', 'e6b189c3a9', '4142431d3132333435363738', '']})});
     assert.equal(await page.evaluate(() => crossOriginIsolated), isolated);
     const requests = site.requests.filter(r => r.pathname?.includes(packageAssets));
     const selected = requests.filter(r => r.pathname.endsWith('barry_wasm_bg.wasm'));

@@ -36,7 +36,7 @@ external int barry_owner_destroy(ffi.Pointer<BarryOwner> owner);
     >,
   )
 >()
-external ffi.Pointer<BarryOwner> barry_owner_open_abi15(
+external ffi.Pointer<BarryOwner> barry_owner_open_abi16(
   ffi.Pointer<BarryOwnerCore> core,
   int max_participants,
   ffi.Pointer<

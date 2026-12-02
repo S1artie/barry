@@ -75,9 +75,12 @@ ITF also uses one family ID. `itf_info` reports `STANDARD`, `IATA_2_OF_5` or
 QR results name `MODEL_1`, `MODEL_2` or `MICRO_QR`; Micro QR M1 reports
 `DETECTION_ONLY`. Full, Compact and Micro PDF417 share the `PDF417` family ID;
 their `pdf417_info.variant` remains distinct.
+Han Xin Code reports exact payload bytes and ordered ECI alongside version,
+level, mask, correction count and GS1 framing. A byte-only result reports no
+text and includes a hex presentation.
 
 Both entrypoints require exactly one IMAGE argument (usage/exit2 otherwise).
-They probe ABI15/options6/all twelve families, normalize before constructing
+They probe ABI16/options6/all thirteen families, normalize before constructing
 the scanner, heap-allocate 32 records, create automatic participants, and call
 `barry_scan_gray` once with budget 0, `barry_symbology_selection_default()`,
 original entry 0 and capacity 32. Errors exit 1; successful partial

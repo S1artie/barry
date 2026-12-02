@@ -32,7 +32,8 @@ public class BridgeBoundaryTest {
                 final String macroFileId, final int[] aztec, final byte[] sequenceId,
                 final int[] maxicode, final String postalCode, final String countryCode,
                 final String serviceClass, final int[] dataBar, final byte[] dataBarBytes,
-                final int[] dotcode, final int eanUpcSubtype, final int eanUpcSupplementLength,
+                final int[] dotcode, final int[] hanXin, final int eanUpcSubtype,
+                final int eanUpcSupplementLength,
                 final int itfSubtype) { }
         /**
          * Ignores localization records in this transport-control sink; transport-boundary tests use
@@ -49,7 +50,7 @@ public class BridgeBoundaryTest {
     static void decode(final long handle, final Object pixels, final boolean direct, final int offset, final int length,
             final long entry, final NativeBridge.ResultSink sink) {
         NativeBridge.process(handle, pixels, direct, offset, length, 5, 2, 6,
-                2, 0, 0x7ee70, 0xf, 0, 7, 0, -1, 7, 3, 127, 1,
+                2, 0, 0xfee70, 0xf, 0, 7, 0, -1, 7, 3, 127, 1,
                 128, new double[0], 0, entry, sink);
     }
 
@@ -59,10 +60,10 @@ public class BridgeBoundaryTest {
      */
     @Test public void invalidNativeWindowsDoNotPoisonAndStaleHandlesNeverDereferencePointers() {
         NativeLibrary.load();
-        assertEquals(15, NativeBridge.abiVersion());
-        assertEquals(11, NativeBridge.bridgeVersion());
+        assertEquals(16, NativeBridge.abiVersion());
+        assertEquals(12, NativeBridge.bridgeVersion());
         assertEquals(6, NativeBridge.optionsContractVersion());
-        assertEquals(0x7ee70, NativeBridge.supportedSymbologyMask());
+        assertEquals(0xfee70, NativeBridge.supportedSymbologyMask());
         final long handle = NativeBridge.create(false, 0);
         try {
             final long owner = handle;
@@ -152,7 +153,7 @@ public class BridgeBoundaryTest {
                     {0x100, 0xf, 0, 7, 0, -1, 7, 3, 127},
                     {0x1000, 0xf, 0, 7, 0, -1, 7, 3, 127},
                     {0x7fe70, 0xf, 0, 7, 0, -1, 7, 3, 127},
-                    {0x80000, 0xf, 0, 7, 0, -1, 7, 3, 127},
+                    {0x100000, 0xf, 0, 7, 0, -1, 7, 3, 127},
                     {0x20000, 0x10, 0, 7, 0, -1, 7, 3, 127},
                     {0, -1, 0, 7, 0, -1, 7, 3, 127},
                     {0, 0xf, 5, 7, 0, -1, 7, 3, 127},
@@ -192,8 +193,9 @@ public class BridgeBoundaryTest {
                     {0x10000, 0xf, 0, 7, 0, -1, 7, 3, 127},
                     {0x20000, 0, 4, 7, 0, -1, 7, 3, 127},
                     {0x20000, 0xf, 1, 7, 0, -1, 7, 3, 127},
-                    {0x7ee70, 0xf, 0, 7, 0, -1, 7, 3, 127},
-                    {0x7ee70, 0xf, 0, 7, 0, -1, 3, 2, 63},
+                    {0x80000, 0xf, 0, 7, 0, -1, 7, 3, 127},
+                    {0xfee70, 0xf, 0, 7, 0, -1, 7, 3, 127},
+                    {0xfee70, 0xf, 0, 7, 0, -1, 3, 2, 63},
                     {0x40000, 0xf, 0, 2, 5, 5, 7, 3, 127},
                     {0x40000, 0xf, 0, 0, 0, -1, 7, 3, 127},
                     {0x40000, 0xf, 0, 7, 0, 0, 7, 3, 127},

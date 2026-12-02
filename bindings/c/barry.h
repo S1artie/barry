@@ -3,7 +3,7 @@
 // Copyright (c) 2026 Barry contributors
 /**
  * @file
- * Synchronous ABI15 transport for the native twelve-family scanner.
+ * Synchronous ABI16 transport for the native thirteen-family scanner.
  * Records contain values, never borrowed pointers. The shared processing contract
  * below defines pointer validity, original-deadline accounting and error clearing;
  * it applies equally to scan, localization and supplied-region decoding.
@@ -237,10 +237,30 @@ typedef struct BarryItfInfo {
     uint8_t subtype; /**< One BARRY_ITF_* subtype ID above. */
 } BarryItfInfo;
 
+/** ECI assignment at a byte offset; equal and trailing offsets are permitted. */
+typedef struct BarryHanXinECI {
+    uint16_t offset;
+    uint32_t assignment; /**< ECI assignment 0..999999. */
+} BarryHanXinECI;
+
+/** Counted Han Xin interoperability-profile evidence; array tails are zero. */
+typedef struct BarryHanXinInfo {
+    uint8_t payload[7827]; /**< Exact payload octets. */
+    uint32_t payload_length,
+        has_text, /**< Boolean strict text availability, even for empty text. */
+        version, /**< 1..84. */
+        level, /**< 1..4. */
+        mask, /**< 0..3. */
+        corrected_codewords, /**< Number of changed payload-block codewords. */
+        gs1, /**< Boolean GS1 framing; no ECI controls in GS1. */
+        eci_count; /**< Counted ECI entries, at most 2176. */
+    BarryHanXinECI eci_controls[2176];
+} BarryHanXinInfo;
+
 /** Independent decoded record. No member aliases scanner scratch or input pixels. */
 typedef struct BarryBarcode {
-    char text[8193]; /**< Counted UTF-8 plus zero tail; may contain interior NUL. */
-    uint32_t text_length; /**< UTF-8 byte count 0..8192, not strlen or codepoints. */
+    char text[13057]; /**< Counted UTF-8 plus zero tail; may contain interior NUL. */
+    uint32_t text_length; /**< UTF-8 byte count up to 13056 for Han Xin; other family limits are unchanged. */
     uint32_t symbology; /**< Exact BARRY_* format ID, not a format bitmask. */
     uint32_t left, /**< Clipped inclusive left pixel coordinate. */
         top, /**< Clipped inclusive top pixel coordinate. */
@@ -262,6 +282,7 @@ typedef struct BarryBarcode {
         BarryDotCodeInfo dotcode_info; /**< Active only for BARRY_DOTCODE. */
         BarryEanUpcInfo ean_upc_info; /**< Active only for BARRY_EAN_UPC. */
         BarryItfInfo itf_info; /**< Active only for BARRY_ITF. */
+        BarryHanXinInfo han_xin_info; /**< Active only for BARRY_HAN_XIN. */
     };
 } BarryBarcode;
 
@@ -296,7 +317,8 @@ enum {
     BARRY_GS1_DATABAR=16, /**< GS1 DataBar and its linked CC-A/CC-B components. */
     BARRY_DOTCODE=17, /**< AIM DotCode, including GS1 mode. */
     BARRY_EAN_UPC=18, /**< EAN-13, EAN-8, UPC-A and UPC-E; see BarryEanUpcInfo. */
-    BARRY_ITF=19 /**< Standard ITF, IATA 2 of 5 and ITF-14; see BarryItfInfo. */
+    BARRY_ITF=19, /**< Standard ITF, IATA 2 of 5 and ITF-14; see BarryItfInfo. */
+    BARRY_HAN_XIN=20 /**< Han Xin Code interoperability profile. */
 };
 
 /** By-value request selection. All ten words are validated before processing. */
@@ -313,11 +335,16 @@ typedef struct BarrySymbologySelection {
     uint32_t databar_read_linked_component; /**< 1 reads linked payloads; 0 keeps the primary only. */
 } BarrySymbologySelection;
 
-/** All twelve families and their subtypes; read linked components; no supplement search or digit bounds. */
+/** All thirteen families and their subtypes; read linked components; no supplement search or digit bounds. */
 static inline BarrySymbologySelection barry_symbology_selection_default(void) {
-    const BarrySymbologySelection selection = {0x7ee70u, 0xfu, BARRY_EAN_UPC_IGNORE, 0x7u, 0, -1, 0x7u, 0x3u, 0x7fu, 1u};
+    const BarrySymbologySelection selection = {0xfee70u, 0xfu, BARRY_EAN_UPC_IGNORE, 0x7u, 0, -1, 0x7u, 0x3u, 0x7fu, 1u};
     return selection;
 }
+
+/** Borrow validated Han Xin evidence, or return NULL for a foreign tag or malformed record.
+ * Verify the runtime ABI first. Keep the record alive and unchanged while borrowing.
+ */
+const BarryHanXinInfo *barry_barcode_han_xin(const BarryBarcode *record);
 
 /** Typed selection for consumers that cannot address anonymous union members. */
 static inline const BarryPdf417Info *barry_barcode_pdf417(const BarryBarcode *record) {
@@ -411,13 +438,13 @@ enum { BARRY_OK=0, /**< Successful operation, possibly partial; inspect stop rea
     BARRY_UNSUPPORTED_SYMBOLOGY=4 /**< Known but unavailable requested format. */
 };
 
-/** Check version 15, options6 and supported families before processing.
- * ABI15 appends one word to the by-value selection; record layouts are unchanged.
+/** Check version 16, options6 and supported families before processing.
+ * ABI16 extends the record; the by-value options layout is unchanged.
  */
 uint32_t barry_abi_version(void);
 /** Return options contract 6; probe before interpreting option values. */
 uint32_t barry_options_contract_version(void);
-/** Return family mask 0x7ee70. IDs 1..4, 8..9 and 13 are retired. */
+/** Return family mask 0xfee70. IDs 1..4, 8..9 and 13 are retired. */
 uint32_t barry_supported_symbologies(void);
 
 /** Monotonic seconds in the processing exports' original-entry clock domain. */
@@ -452,7 +479,7 @@ int32_t barry_scanner_execution_info(const BarryScanner *scanner,
  * budget_ms is uint64 milliseconds: 0 is Unlimited, all positive representable
  * values are finite durations, including values above 1000; never narrowed.
  * Scan/localization max_regions is 1..128.
- * selection.enabled uses family bit (ID-1): 0x7ee70 selects all twelve
+ * selection.enabled uses family bit (ID-1): 0xfee70 selects all thirteen
  * families, 0 is empty (validate, clear live state, no search). Bits for IDs
  * 1..4, 8..9 and 13 are retired and invalid. selection.ean_upc_subtypes selects
  * retail subtypes (bit (subtype ID-1); 0xf = all), with supplement_policy
@@ -509,8 +536,9 @@ int32_t barry_scanner_execution_info(const BarryScanner *scanner,
  * reuse/destruction. Bounds are image-clipped, with exclusive right/bottom.
  * Corners remain finite and unclipped, ordered clockwise in x-right/y-down
  * image coordinates starting at minimum (y,x). Pixel centers are (x+.5,y+.5).
- * Barcode text[0..text_length) is counted UTF-8, at most 8192 bytes;
- * interior NUL and controls are data, and text[text_length..8193) is zero.
+ * Barcode text[0..text_length) is counted UTF-8, at most 13056 bytes for Han Xin
+ * and at most 8192 for other families; controls and interior NUL are data,
+ * and text[text_length..13057) is zero.
  * EAN_UPC text is exactly 13/8/12/8 ASCII primary digits for EAN-13/EAN-8/
  * UPC-A/UPC-E respectively, followed immediately by 0, 2 or 5 supplement
  * digits. The active ean_upc_info supplies subtype and supplement_length.
@@ -588,6 +616,11 @@ int32_t barry_scanner_execution_info(const BarryScanner *scanner,
  * secondary_offset is zero for standalone or linked-unread; a verified empty
  * secondary has offset equal to text_length. Additional ]e1/]e2 transmissions
  * are separate exact counted bytes; no scanner identifiers occur in text.
+ * HAN_XIN uses votes=1, scanlines=0 and absent QR/Data Matrix details.
+ * The active han_xin_info retains exact octets even if strict text is absent.
+ * GS1 framing is separate from the payload and cannot accompany ECI; data
+ * separators are retained as 0x1D, not interpreted as application identifiers.
+ * ECI changes are in arrival order, with equal and trailing offsets allowed.
  * fit_error is a finite nonnegative dimensionless source-recognition residual,
  * not a probability or a QR corrected-codeword count.
  *

@@ -7,7 +7,7 @@
  * node tools/browser_process_consumer.mjs --product /absolute/products/wasm
  *   --execution serial|threads [--engine chromium|firefox|webkit] [--ready]
  * Operations: default scan, --localize, or --decode-regions. Input is the existing
- * sixteen-field protocol10 (supplied decoding adds the absolute quads JSON path).
+ * sixteen-field protocol11 (supplied decoding adds the absolute quads JSON path).
  * --describe-runtime launches the real browser without importing/scanning Barry.
  * --self-test / --self-test-localization execute public APIs, not protocol mocks.
  * All diagnostics/lifecycle facts go to stderr; stdout is only the raw protocol.
@@ -21,14 +21,14 @@ import childProcess from 'node:child_process';
 import os from 'node:os';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {once} from 'node:events';
-import {validateDataBarInfo, validateQrInfo, validatePdf417Info, isGeometryOnly} from '../src/wasm/js/databar-result.mjs';
+import {validateDataBarInfo, validateHanXinInfo, validateQrInfo, validatePdf417Info, isGeometryOnly} from '../src/wasm/js/databar-result.mjs';
 import {validateDotCodeInfo} from '../src/wasm/js/dotcode-result.mjs';
 import {familySubtypeNames, symbologyBit, supportedSymbologies as SYMBOLOGIES,
   supportedSymbologyMask as ALL_SYMBOLOGIES} from '../src/wasm/js/symbology-selection.mjs';
 
-const RAW_PROTOCOL_VERSION = 10;
+const RAW_PROTOCOL_VERSION = 11;
 const OPTIONS_CONTRACT_VERSION = 6;
-const WORKER_PROTOCOL_VERSION = 12;
+const WORKER_PROTOCOL_VERSION = 13;
 
 const HASH = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const fail = message => { throw new Error(message); };
@@ -397,7 +397,7 @@ function validateRequestOptions(options, operation) {
       itf_max_length !== -1 && itf_min_length > itf_max_length) fail('invalid ITF selection');
 }
 /**
- * Parse one raw protocol10 request and copy only the readable image span.
+ * Parse one raw protocol11 request and copy only the readable image span.
  * @param {string} line The fifteen numeric tab fields followed by the absolute
  * pixel path. Supplied decoding adds an absolute JSON-quads path.
  * @param {string} operation scan, find_regions or decode_regions.
@@ -407,7 +407,7 @@ function validateRequestOptions(options, operation) {
  */
 async function request(line, operation) {
   const fields = line.split('\t');
-  if (fields.length !== (operation === 'decode_regions' ? 17 : 16)) fail('invalid raw protocol10 field count');
+  if (fields.length !== (operation === 'decode_regions' ? 17 : 16)) fail('invalid raw protocol11 field count');
   const [width, height, stride, budgetMs, enabledMask, eanUpcSubtypes, supplementPolicy, itfSubtypes] =
     fields.slice(0, 8).map(numberField);
   const itfMinLength = itfBound(fields[8]), itfMaxLength = itfBound(fields[9]);
@@ -596,6 +596,7 @@ function barcode(value, selection) {
   if (!(selection.enabled_mask & symbologyBit(value.symbology))) fail('barcode is outside the original selection');
   const databar = validateDataBarInfo(value, selection.databar_subtypes, selection.databar_read_linked_component);
   const dotcode = validateDotCodeInfo(value, true);
+  const hanXin = validateHanXinInfo(value, true);
   const qr = validateQrInfo(value, selection.qr_subtypes);
   const pdf = pdfInfo(value, selection.pdf417_subtypes);
   const dm = value.dataMatrixInfo;
@@ -637,7 +638,7 @@ function barcode(value, selection) {
         qr || dm || pdf || aztec || maxi || databar || dotcode) fail('invalid retail metadata or counted digits');
   } else if (retail !== null) fail('missing retail result arm or inappropriate retail metadata');
   if ((value.symbology === 'DATA_MATRIX') !== (dm != null)) fail('missing or inappropriate matrix metadata');
-  const matrix = qr || dm || pdf || aztec || maxi || dotcode;
+  const matrix = qr || dm || pdf || aztec || maxi || dotcode || hanXin;
   if (matrix && (value.votes !== 1 || value.scanlines !== 0)) fail('invalid matrix/stacked evidence');
   if (!matrix && (value.votes < 2 || value.votes > value.scanlines)) fail('invalid linear evidence');
   if (dm) {
@@ -676,6 +677,9 @@ function barcode(value, selection) {
       gs1: dotcode.gs1, reader_programming: dotcode.readerProgramming, macro_format: dotcode.macroFormat,
       eci_controls: dotcode.eciControls.map(({offset, assignment}) => [offset, assignment]),
       sequence_index: dotcode.sequenceIndex, sequence_count: dotcode.sequenceCount},
+    han_xin_info: hanXin === null ? null : {payload_bytes: [...hanXin.payloadBytes], has_text: hanXin.hasText,
+      version: hanXin.version, level: hanXin.level, mask: hanXin.mask, corrected_codewords: hanXin.correctedCodewords,
+      gs1: hanXin.gs1, eci_controls: hanXin.eciControls.map(({offset, assignment}) => [offset, assignment])},
     ean_upc_info: retail === null ? null : {subtype: retail.subtype, supplement: retail.supplement},
     itf_info: itf === null ? null : {subtype: itf.subtype}};
 }
@@ -1062,12 +1066,12 @@ async function main(config) {
       };
     });
     await page.goto(origin, {waitUntil: 'load', timeout: 45000});
-    const allocation = await page.evaluate(async ({execution, maxParticipants, symbologies, optionsVersion, workerVersion}) => {
+    const allocation = await page.evaluate(async ({execution, maxParticipants, symbologies, optionsVersion, workerVersion, rawVersion}) => {
       const api = await import('/index.mjs');
       const matches = names => Array.isArray(names) && names.length === symbologies.length &&
         symbologies.every((name, index) => names[index] === name);
       if (api.optionsContractVersion !== optionsVersion || api.workerProtocolVersion !== workerVersion || !matches(api.supportedSymbologies)) {
-        throw new Error(`incompatible Barry browser package; raw protocol10 requires worker${workerVersion}/options${optionsVersion}`);
+        throw new Error(`incompatible Barry browser package; raw protocol${rawVersion} requires worker${workerVersion}/options${optionsVersion}`);
       }
       const transport = await import('/worker-client.mjs');
       globalThis.__barryOwner = await transport.createProcessScanner({execution, maxParticipants});
@@ -1077,9 +1081,10 @@ async function main(config) {
         throw new Error('incompatible Barry browser worker capability');
       }
       if ((execution === 'threads') !== globalThis.crossOriginIsolated) throw new Error('browser isolation/mode mismatch');
+      globalThis.__barryRawProtocolVersion = rawVersion;
       return globalThis.__barryOwner.execution;
     }, {execution: config.execution, maxParticipants: config.participants, symbologies: SYMBOLOGIES,
-      optionsVersion: OPTIONS_CONTRACT_VERSION, workerVersion: WORKER_PROTOCOL_VERSION});
+      optionsVersion: OPTIONS_CONTRACT_VERSION, workerVersion: WORKER_PROTOCOL_VERSION, rawVersion: RAW_PROTOCOL_VERSION});
     rememberOwned(await processTable(startupDeadline, config.observerPython));
     clearTimeout(startupWatchdog);
     lifecycle('ready');
@@ -1134,6 +1139,7 @@ async function main(config) {
           60000, 'GS1 DataBar browser selftest watchdog expired');
         await bounded(dotCodeSelfTest(page, config.execution, allocation.participantLimit),
           60000, 'DotCode browser selftest watchdog expired');
+        await bounded(hanXinSelfTest(page), 60000, 'Han Xin browser selftest watchdog expired');
         await eanUpcSelfTest(page, config.execution, allocation.participantLimit);
         await bounded(itfSelfTest(page, config.execution, allocation.participantLimit),
           60000, 'ITF browser selftest watchdog expired');
@@ -1225,7 +1231,8 @@ async function runRequest(args) {
       observation.timing.finishedAt < observation.timing.startedAt) throw new Error('missing public browser wrapper clock');
   // Clone counted bytes explicitly before Playwright serialization; Uint8Array
   // otherwise becomes an object with numeric keys, not a protocol byte array.
-  if (result.barcodes) for (const barcode of result.barcodes) {
+  if (result.barcodes) for (let i = 0; i < result.barcodes.length; i++) {
+    const barcode = result.barcodes[i];
     if (barcode.dataMatrixInfo) barcode.dataMatrixInfo.payloadBytes = Array.from(barcode.dataMatrixInfo.payloadBytes);
     if (barcode.pdf417Info) barcode.pdf417Info.payloadBytes = Array.from(barcode.pdf417Info.payloadBytes);
     if (barcode.aztecInfo) {
@@ -1246,10 +1253,15 @@ async function runRequest(args) {
       if (!(payloadBytes instanceof Uint8Array)) throw new Error('invalid DotCode byte array');
       barcode.dotcodeInfo.payloadBytes = Array.from(payloadBytes);
     }
+    if (barcode.hanXinInfo) {
+      const {payloadBytes} = barcode.hanXinInfo;
+      if (!(payloadBytes instanceof Uint8Array)) throw new Error('invalid Han Xin byte array');
+      result.barcodes[i] = {...barcode, hanXinInfo: {...barcode.hanXinInfo, payloadBytes: Array.from(payloadBytes)}};
+    }
   }
   return {result, outerElapsedMs: observation.timing.finishedAt - observation.timing.startedAt,
     pixelSha256: digest,
-    requestOptions: {protocol_version: 10, options_contract: observation.optionsVersion,
+    requestOptions: {protocol_version: globalThis.__barryRawProtocolVersion, options_contract: observation.optionsVersion,
       budget_ms: observation.selection.budgetMs, enabled_mask: observation.selection.symbologyMask,
       ean_upc_subtypes: observation.selection.subtypeMask, supplement_policy: observation.selection.supplementPolicy,
       itf_subtypes: observation.selection.itfSubtypeMask, itf_min_length: observation.selection.itfMinLength,
@@ -1469,7 +1481,7 @@ async function familySubtypeSelfTest(page, execution, maxParticipants) {
   const args = {witnesses, execution, maxParticipants};
   await worker.evaluate(exerciseFamilySubtypes, {...args, direct: true});
   await page.evaluate(exerciseFamilySubtypes, {...args, direct: false});
-  process.stderr.write('QR/PDF417 subtype selftest: raw10, direct and worker selection/evidence passed\n');
+  process.stderr.write('QR/PDF417 subtype selftest: raw11, direct and worker selection/evidence passed\n');
 }
 
 async function exerciseFamilySubtypes({witnesses, execution, maxParticipants, direct}) {
@@ -1815,6 +1827,65 @@ async function exerciseDotCode({ordinary, opaque, execution, maxParticipants, di
   if (!detailsMatch(retained, opaque.details) || !detailsMatch(ordinaryInfo, ordinary.details)) {
     throw new Error('DotCode result changed after reuse, growth or close');
   }
+}
+
+/** Drive the real worker and raw11 conversion with the pinned writer matrices. */
+async function hanXinSelfTest(page) {
+  const {witnesses} = JSON.parse(await fsp.readFile(path.join(ROOT, 'tests/fixtures/hanxin_app_witnesses.json'), 'utf8'));
+  const {rows} = JSON.parse(await fsp.readFile(path.join(ROOT, 'tests/barry_testdata/hanxin-bwipp.json'), 'utf8'));
+  for (const row of rows.filter(r => ['gs1-bwipp-04', 'gs1-bwipp-14'].includes(r.id))) {
+    witnesses.push({...row, case_id: row.id, dimension: 2 * row.version + 21, inverted: false,
+      text: Buffer.from(row.payload_hex, 'hex').toString('ascii'), gs1: true, eci_controls: []});
+  }
+  const symbologies = {enabled: ['HAN_XIN']};
+  for (const {case_id, dimension, inverted, matrix_hex, modules_sha256, matrix, matrix_sha256, text, payload_hex,
+    version, level, mask, gs1, eci_controls} of witnesses) {
+    let modules;
+    if (matrix !== undefined) {
+      if (matrix.length !== dimension ** 2 || HASH(matrix) !== matrix_sha256) fail(`changed BWIPP matrix: ${case_id}`);
+      modules = Uint8Array.from(matrix, Number);
+    } else {
+      const packed = Buffer.from(matrix_hex, 'hex');
+      modules = Uint8Array.from({length: dimension ** 2}, (_, i) => (packed[i >> 3] >> (7 - (i & 7))) & 1);
+      if (HASH(modules) !== modules_sha256) fail(`changed Zint matrix: ${case_id}`);
+    }
+    const pitch = 6, near = 3 * pitch, far = near + dimension * pitch;
+    const width = far + near, stride = width + 5;
+    const raster = Buffer.alloc((width - 1) * stride + width, inverted ? 0 : 255);
+    for (let y = 0; y < dimension; y++) for (let x = 0; x < dimension; x++) {
+      if (!modules[y * dimension + x]) continue;
+      for (let dy = 0; dy < pitch; dy++) {
+        const start = (near + y * pitch + dy) * stride + near + x * pitch;
+        raster.fill(inverted ? 255 : 0, start, start + pitch);
+      }
+    }
+    const args = {pixels: raster.toString('base64'), width, height: width, stride, budgetMs: 0, maxRegions: 32, symbologies};
+    const corners = [near, near, far, near, far, far, near, far];
+    const sameBody = actual => [0, 2, 4, 6].every(i => [0, 2, 4, 6].some(j =>
+      Math.hypot(actual[i] - corners[j], actual[i + 1] - corners[j + 1]) <= 5));
+    const call = async (operation, overrides = {}) =>
+      dto(await page.evaluate(runRequest, {...args, operation, ...overrides}), operation);
+    const localized = await call('find_regions');
+    if (!localized.complete || localized.regions.length !== 1 || !sameBody(localized.regions[0].corners)) {
+      fail(`Han Xin localization differs from body truth: ${case_id}`);
+    }
+    const expected = {payload_bytes: [...Buffer.from(payload_hex, 'hex')], has_text: text !== null,
+      version, level, mask, corrected_codewords: 0, gs1, eci_controls};
+    const scan = await call('scan');
+    const decoded = await call('decode_regions', {regions: [{corners}]});
+    for (const result of [scan, decoded]) {
+      const [barcode] = result.barcodes;
+      if (!result.complete || result.barcodes.length !== 1 || barcode.symbology !== 'HAN_XIN' ||
+          barcode.text !== (text ?? '') || !sameBody(barcode.corners) ||
+          canonical(barcode.han_xin_info) !== canonical(expected)) fail(`Han Xin result differs from writer truth: ${case_id}`);
+    }
+    if (decoded.localization_ms !== 0) fail('Han Xin supplied decoding performed localization');
+    const previousAll = await call('scan', {symbologies: {enabled: SYMBOLOGIES.filter(name => name !== 'HAN_XIN')}});
+    if (!previousAll.complete || previousAll.barcodes.some(b => b.symbology === 'HAN_XIN')) {
+      fail('explicit previous-all selection enabled Han Xin');
+    }
+  }
+  process.stderr.write('Han Xin selftest: raw11 scan, supplied decode and independent geometry passed\n');
 }
 
 /** Independent EAN-13 and extension modules, using the native consumer's 9X-gap control geometry. */

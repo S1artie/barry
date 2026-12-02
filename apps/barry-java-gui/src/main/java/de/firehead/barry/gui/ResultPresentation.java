@@ -16,6 +16,7 @@ import de.firehead.barry.output.DecodingResult;
 import de.firehead.barry.output.DotCodeDetails;
 import de.firehead.barry.output.EanUpcDetails;
 import de.firehead.barry.output.ExactPayloadDetails;
+import de.firehead.barry.output.HanXinDetails;
 import de.firehead.barry.output.ItfDetails;
 import de.firehead.barry.output.LinearDetails;
 import de.firehead.barry.output.MaxiCodeDetails;
@@ -81,6 +82,7 @@ final class ResultPresentation {
             case MAXICODE: return "MaxiCode";
             case GS1_DATABAR: return "GS1 DataBar";
             case DOTCODE: return "DotCode";
+            case HAN_XIN: return "Han Xin Code";
             case EAN_UPC: return "EAN/UPC";
             case QR_CODE: return "QR Code";
             default: return format.name();
@@ -124,7 +126,7 @@ final class ResultPresentation {
                     if (details instanceof DataBarDetails) {
                         out.append("Text (visible):\n").append(value.replace("\u001d", "<GS>")).append('\n');
                         copyableTexts.add(new CopyableText(i, label, value));
-                    } else if (details instanceof DotCodeDetails) {
+                    } else if (details instanceof DotCodeDetails || details instanceof HanXinDetails) {
                         out.append("Text (visible): ")
                             .append(escaped(value.replace("\u001d", "<GS>"))).append('\n');
                         copyableTexts.add(new CopyableText(i, label, value));
@@ -264,6 +266,16 @@ final class ResultPresentation {
                     }
                     for (final AztecDetails.EciControl e : dotcode.getEciControls()) {
                         out.append("ECI byte offset/assignment: ").append(e.getOffset())
+                            .append('/').append(e.getAssignment()).append('\n');
+                    }
+                } else if (details instanceof HanXinDetails) {
+                    final HanXinDetails hanXin = (HanXinDetails) details;
+                    out.append("\nHan Xin version/level: ").append(hanXin.getVersion()).append('/')
+                        .append(hanXin.getLevel()).append("; mask: ").append(hanXin.getMask())
+                        .append("; corrected codewords: ").append(hanXin.getCorrectedCodewords())
+                        .append("\nGS1: ").append(hanXin.isGs1()).append('\n');
+                    for (final HanXinDetails.EciControl e : hanXin.getEciControls()) {
+                        out.append("ECI byte offset/assignment: ").append(e.getByteOffset())
                             .append('/').append(e.getAssignment()).append('\n');
                     }
                 }

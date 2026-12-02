@@ -29,6 +29,7 @@ ABIS = dict(zip(ANDROID_PLATFORMS, ("arm64-v8a", "x86_64")))
 _ENUMS = ("Symbology", "EanUpcSubtype", "ItfSubtype", "QrSubtype", "Pdf417Subtype", "DataBarSubtype")
 _FAMILY_OPTIONS = ("AztecOptions", "Code128Options", "Code39Options", "Code93Options",
                       "DataBarOptions", "DataMatrixOptions", "DotCodeOptions", "EanUpcOptions",
+                      "HanXinOptions",
                       "ItfOptions", "MaxiCodeOptions", "Pdf417Options", "QrOptions",
                       "SubtypeSelection", "SymbologyOptions")
 _RETIRED_INPUT = ("EanUpcOptions", "ItfOptions", "SupplementPolicy")
@@ -79,7 +80,8 @@ def class_inputs(classes: Path) -> dict[str, bytes]:
                 "de/firehead/barry/output/MaxiCodeDetails.class", "de/firehead/barry/output/DataBarDetails.class"}
     required.update(f"de/firehead/barry/{name}.class" for name in
                     ("Scanner", "RegionDecoder", *ANDROID_CLASSES, "output/ExactPayloadDetails"))
-    required.update(f"de/firehead/barry/output/{name}Details.class" for name in ("DotCode", "EanUpc", "Itf", "QR", "Pdf417"))
+    required.update(f"de/firehead/barry/output/{name}Details.class" for name in
+                    ("DotCode", "EanUpc", "HanXin", "Itf", "QR", "Pdf417"))
     required.update(f"de/firehead/barry/symbologies/{name}.class" for name in _ENUMS)
     required.update(f"de/firehead/barry/input/symbologies/{name}.class" for name in _FAMILY_OPTIONS)
     required.add("de/firehead/barry/input/symbologies/EanUpcOptions$SupplementPolicy.class")
@@ -87,7 +89,7 @@ def class_inputs(classes: Path) -> dict[str, bytes]:
     retired.update(f"de/firehead/barry/input/{name}" for name in _RETIRED_INPUT)
     if not required <= result.keys() or any(
             name.removesuffix(".class").split("$", 1)[0] in retired for name in result):
-        raise ValueError("--classes must contain the current JNI11 Barry library and typed Java API")
+        raise ValueError("--classes must contain the current JNI12 Barry library and typed Java API")
     return result
 
 

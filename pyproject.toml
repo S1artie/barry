@@ -19,7 +19,7 @@ license-files = [
   "LICENSE", "THIRD-PARTY-NOTICES.md", "LICENSE-ASSETS.json",
   "src/rust/LICENSE-Code128", "src/rust/NOTICE-Code128",
   "src/rust/NOTICE-LinearFormats", "src/rust/NOTICE-MaxiCode", "src/rust/NOTICE-PDF417",
-  "src/rust/NOTICE-DotCode",
+  "src/rust/NOTICE-DotCode", "src/rust/NOTICE-HanXin",
 ]
 
 [project.optional-dependencies]

@@ -34,6 +34,8 @@ pub enum Symbology {
     EanUpc = 18,
     /// ITF family: Standard, IATA 2 of 5 and ITF-14.
     Itf = 19,
+    /// Han Xin Code interoperability profile (ordinary modes, ECI and GS1).
+    HanXin = 20,
 }
 
 impl Symbology {
@@ -49,6 +51,7 @@ impl Symbology {
             Self::Gs1DataBar => "GS1_DATABAR",
             Self::DotCode => "DOTCODE",
             Self::EanUpc => "EAN_UPC",
+            Self::HanXin => "HAN_XIN",
         }
     }
 
@@ -64,6 +67,7 @@ impl Symbology {
             "GS1_DATABAR" => Self::Gs1DataBar,
             "DOTCODE" => Self::DotCode,
             "EAN_UPC" => Self::EanUpc,
+            "HAN_XIN" => Self::HanXin,
             _ => return None,
         })
     }
@@ -74,10 +78,11 @@ const FAMILIES: &[Symbology] = &[
     Symbology::Code128, Symbology::Code39, Symbology::Code93, Symbology::QrCode,
     Symbology::DataMatrix, Symbology::Pdf417, Symbology::Aztec, Symbology::MaxiCode,
     Symbology::Gs1DataBar, Symbology::DotCode, Symbology::EanUpc, Symbology::Itf,
+    Symbology::HanXin,
 ];
 
 /// An exact set, not an algorithm selector. An empty set searches nothing.
-/// `ALL` names all twelve known families, not a deployment-dependent default.
+/// `ALL` names all thirteen known families, not a deployment-dependent default.
 /// Options with `symbologies: None` request all actually supported families.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SymbologySet(u32);
@@ -85,7 +90,7 @@ pub struct SymbologySet(u32);
 impl SymbologySet {
 /// No requested formats; validation still runs.
     pub const EMPTY: Self = Self(0);
-    /// All twelve known families; IDs 1–4, 8–9 and 13 are retired.
+    /// All thirteen known families; IDs 1–4, 8–9 and 13 are retired.
     pub const ALL: Self = {
         let mut set = Self::EMPTY;
         let mut i = 0;
@@ -146,6 +151,8 @@ impl SymbologySet {
     pub const fn has_databar(self) -> bool { self.contains(Symbology::Gs1DataBar) }
 /// Tests AIM DotCode membership, independently of other matrix formats.
     pub const fn has_dotcode(self) -> bool { self.contains(Symbology::DotCode) }
+    /// Tests Han Xin Code membership.
+    pub const fn has_han_xin(self) -> bool { self.contains(Symbology::HanXin) }
 /// Maps pattern families 0=EAN/UPC, 1=Code128, 2=Code39, 3=Code93 and
 /// 4=ITF to admitted formats. Panics for other family IDs.
     pub const fn pattern_family(self, family: i64) -> bool {
@@ -748,7 +755,9 @@ mod tests {
         assert!(mixed.is_subset_of(SymbologySet::ALL));
         assert!(mixed.has_pdf417());
         assert!(!mixed.allows_name("MICROPDF417"));
-        assert_eq!(SymbologySet::ALL.bits(), 0x7ee70);
+        assert_eq!(SymbologySet::ALL.bits(), 0xfee70);
+        assert!(!SymbologySet::from_bits(0x7ee70).unwrap().has_han_xin());
+        assert!(SymbologySet::from_bits(0x100000).is_none());
         assert!(SymbologySet::from_bits(0x1000).is_none());
         assert!(SymbologySet::from_bits(mixed.bits()).unwrap() == mixed);
         assert!(SymbologySet::from_bits(1 << 31).is_none());

@@ -6,7 +6,7 @@ package de.firehead.barry.internal;
 /**
  * Provides the unsupported, versioned JNI transport used by the public owners.
  *
- * <p>{@link de.firehead.barry.NativeLibrary} exclusively owns loading and ABI15/JNI11/options6
+ * <p>{@link de.firehead.barry.NativeLibrary} exclusively owns loading and ABI16/JNI12/options6
  * negotiation. Callers serialize processing and shutdown for each live handle. Callbacks run
  * synchronously; borrowed pixels remain valid until return and never escape through a result.
  */
@@ -16,14 +16,14 @@ public final class NativeBridge {
     /**
      * Returns the loaded core ABI version.
      *
-     * @return native core ABI version, required to be {@code 15}
+     * @return native core ABI version, required to be {@code 16}
      */
     public static native int abiVersion();
 
     /**
      * Returns the loaded JNI transport version.
      *
-     * @return JNI transport version, required to be {@code 11}
+     * @return JNI transport version, required to be {@code 12}
      */
     public static native int bridgeVersion();
 
@@ -134,7 +134,8 @@ public final class NativeBridge {
          * @param qr copied ten-int QR metadata packet with the physical subtype ID last,
          *     empty when absent
          * @param dm copied Data Matrix metadata packet, empty when absent
-         * @param payload copied Data Matrix, PDF, Aztec, MaxiCode or DotCode bytes, empty otherwise
+         * @param payload copied Data Matrix, PDF, Aztec, MaxiCode, DotCode or Han Xin bytes,
+         *     empty otherwise
          * @param pdf null or thirteen-int PDF header, then ECI triples and Macro raw words
          * @param macroFileId Macro file identity, null when Macro metadata is absent
          * @param aztec null or an eleven-word Aztec header: text, compact, layers, data words,
@@ -153,6 +154,8 @@ public final class NativeBridge {
          * @param dotcode null or an eleven-word DotCode header: text, rows, columns, mask,
          *     corrections, GS1, reader programming, two ASCII macro digits (both zero if absent),
          *     one-based append index and count (both zero if absent); then ordered ECI pairs
+         * @param hanXin null or a six-word Han Xin header: text, version, level, mask,
+         *     payload corrections, GS1; then ordered ECI offset/assignment pairs
          * @param eanUpcSubtype retail subtype ID, zero for other formats
          * @param eanUpcSupplementLength counted retail suffix digits, zero when absent
          * @param itfSubtype physical ITF subtype ID, zero for other formats
@@ -164,6 +167,7 @@ public final class NativeBridge {
                 final int[] aztec, final byte[] sequenceId, final int[] maxicode,
                 final String postalCode, final String countryCode, final String serviceClass,
                 final int[] dataBar, final byte[] dataBarBytes, final int[] dotcode,
+                final int[] hanXin,
                 final int eanUpcSubtype, final int eanUpcSupplementLength, final int itfSubtype);
 
         /**

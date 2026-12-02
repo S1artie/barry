@@ -9,14 +9,15 @@ One maintained Rust implementation owns recognition and coordination. Bindings v
 | `src/rust/src/cnn` | Selected binary32 CNN and bounded reusable activation arena |
 | `src/rust/src/{execution,pipeline}` | Shared caller-inclusive pool, family actors, original deadlines, deterministic retirement |
 | `src/rust/src/assets` | Immutable parameters/tables; bracket-only array fragments are data |
-| `src/rust/src/{lib,options,ffi,jni}.rs` | Independent Rust records and options, C ABI15 and JNI11 boundaries |
+| `src/rust/src/{lib,options,ffi,jni}.rs` | Independent Rust records and options, C ABI16 and JNI12 boundaries |
 | `src/rust/src/databar` | Borrowed grayscale DataBar fits, primary/row assembly and linked Composite association |
 | `src/rust/src/dotcode` | Original-pixel alternating dot lattice, grid/priming validation and payload grammar |
+| `src/rust/src/hanxin` | Han Xin Code finder geometry and source-backed interoperability decoding |
 | `src/rust/src/prime_rs.rs` | Shared shortened prime-field error/erasure correction for PDF417 and DotCode |
 | `bindings/c/barry.h` | C/C++ allocation, buffer and result contract |
 | `src/java` | Java8 public facade and authenticated packaged native loading |
 | `src/wasm` | SIMD Wasm, ESM/types and explicit serial/threaded workers |
-| `src/flutter` | Dart API, ABI15 bindings, native thread-owner and code-asset hook, browser worker integration |
+| `src/flutter` | Dart API, ABI16 bindings, native thread-owner and code-asset hook, browser worker integration |
 | `src/python/src/barry` | ML-free runtime package under the standard `src/python/src` setuptools package root |
 | `tests/barry_testdata` | Source-only deterministic random generators and authenticated named deviations in `special_cases` |
 | `tools/developer/barry_developer` | Source-only optional offline checkpoint/training support, never production decoding |

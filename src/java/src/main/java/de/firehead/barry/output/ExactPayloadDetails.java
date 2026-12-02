@@ -6,7 +6,7 @@ package de.firehead.barry.output;
 
 /**
  * Format evidence containing the exact decoded message bytes, independent of text availability.
- * Data Matrix, PDF417, Aztec, MaxiCode and DotCode provide this evidence. MaxiCode carrier
+ * Data Matrix, PDF417, Aztec, MaxiCode, DotCode and Han Xin provide this evidence. MaxiCode carrier
  * fields remain separate. QR text does not recover the original segment bytes, and DataBar
  * additional packets are separate transmissions, not a single message payload.
  */

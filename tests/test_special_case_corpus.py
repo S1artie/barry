@@ -87,6 +87,11 @@ EXPECTED_CASES = {
     "ITF": ITF_CASE_IDS, "QR_CODE": QR_CASE_IDS, "DATA_MATRIX": (CASE_ID,),
     "PDF417": PDF417_CASE_IDS, "AZTEC": (AZTEC_CASE_ID,), "MAXICODE": (MAXICODE_CASE_ID,),
     "GS1_DATABAR": DATABAR_CASE_IDS, "DOTCODE": DOTCODE_CASE_IDS,
+    "HAN_XIN": ("hanxin-numeric-leading-zero", "hanxin-mixed-text", "hanxin-opaque-binary",
+                "hanxin-utf8-eci", "hanxin-native-gb18030", "hanxin-max-version",
+                *(f"hanxin-gs1-bwipp-{i:02d}" for i in range(1, 16)),
+                "hanxin-invalid-initial-tag", "hanxin-invalid-tag-after-prefix-near-valid",
+                "hanxin-gs1-eci-rejected"),
 }
 
 

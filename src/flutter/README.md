@@ -63,6 +63,15 @@ on the `SymbologySelection` for a decode call to read only a valid primary. A li
 then reports `DataBarLinkage.linkedUnread`, with no secondary offset or extra packets. This
 does not change the admitted DataBar subtypes or geometry-only localization.
 
+Select `Symbology.hanXin` to read only Han Xin Code, or omit the selection
+to include it with all other families. `Barcode.hanXinInfo` owns exact bytes,
+version, correction level, mask, correction count, GS1 flag and ordered ECI
+transitions. `Barcode.text` is null when strict text is unavailable. This is
+an interoperability profile, not full ISO/IEC 20830:2021 support: adaptive
+Unicode and compacted URI are not decoded, and GS1 framing does not validate
+application identifiers. Find Regions can locate symbols with unsupported
+payload modes without returning a decoded result.
+
 ## Application targets
 
 - **Android:** arm64, API 24+. Set the app Gradle ABI filter to `arm64-v8a` and build with `--target-platform android-arm64` for APK or app bundle. Both native code assets support 16 KiB pages.

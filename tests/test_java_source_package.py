@@ -38,7 +38,7 @@ CLASSES = "de/firehead/barry/"
 ENUMS = ("Symbology", "EanUpcSubtype", "ItfSubtype", "QrSubtype", "Pdf417Subtype", "DataBarSubtype")
 OPTIONS = ("AztecOptions", "Code128Options", "Code39Options", "Code93Options",
                    "DataBarOptions", "DataMatrixOptions", "DotCodeOptions", "EanUpcOptions",
-                   "ItfOptions", "MaxiCodeOptions", "Pdf417Options", "QrOptions",
+                   "HanXinOptions", "ItfOptions", "MaxiCodeOptions", "Pdf417Options", "QrOptions",
                    "SubtypeSelection", "SymbologyOptions")
 AWT = ("ScannerAWT", "RegionDecoderAWT", "AwtGrayInput")
 ANDROID = ("ScannerAndroid", "RegionDecoderAndroid", "AndroidGrayInput")
@@ -171,7 +171,8 @@ class JavaSourcePackageTests(unittest.TestCase):
                                  "symbologies/package-summary.html", "input/symbologies/package-summary.html"):
                         self.assertIn(CLASSES + name, members)
                     for name in ("Scanner", "RegionDecoder", "NativeLibrary", *AWT[:2], *ANDROID[:2],
-                                 "output/ExactPayloadDetails", "output/AztecDetails", "output/MaxiCodeDetails"):
+                                 "output/ExactPayloadDetails", "output/AztecDetails", "output/MaxiCodeDetails",
+                                 "output/HanXinDetails", "output/HanXinDetails.EciControl"):
                         self.assertIn(CLASSES + name + ".html", members)
 
     def test_variant_bytes_and_notice_closure_match_native_receipts(self):
@@ -205,6 +206,7 @@ class JavaSourcePackageTests(unittest.TestCase):
         self.assertIn(CLASSES + "output/MaxiCodeDetails.class", classes)
         self.assertIn(CLASSES + "output/DataBarDetails.class", classes)
         self.assertIn(CLASSES + "output/DotCodeDetails.class", classes)
+        self.assertIn(CLASSES + "output/HanXinDetails.class", classes)
         for variant, runtime in self.variants.items():
             with self.subTest(variant=variant), zipfile.ZipFile(runtime) as archive:
                 members = file_names(archive)
@@ -219,8 +221,8 @@ class JavaSourcePackageTests(unittest.TestCase):
                                 if line and not line.startswith("#"))
                 self.assertEqual(",".join(available), metadata.pop("platforms"))
                 self.assertEqual(manifest["source_identity"], metadata.pop("source_identity"))
-                for field, value in (("schema", "2"), ("abi", "15"), ("jni", "11"),
-                                     ("options_contract", "6"), ("supported_symbologies", "519792")):
+                for field, value in (("schema", "2"), ("abi", "16"), ("jni", "12"),
+                                     ("options_contract", "6"), ("supported_symbologies", "1044080")):
                     self.assertEqual(value, metadata.pop(field))
                 for key in available:
                     facts = manifest["artifacts"][key]

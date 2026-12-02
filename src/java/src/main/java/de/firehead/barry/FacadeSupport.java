@@ -35,7 +35,7 @@ final class FacadeSupport {
     static Set<Symbology> supported(final int mask) {
         if (mask != SelectionWords.ALL_FAMILIES)
             throw new UnsatisfiedLinkError(
-                    "expected twelve-family JNI capability (519792), got " + mask);
+                    "expected JNI capability mask " + SelectionWords.ALL_FAMILIES + ", got " + mask);
         return SUPPORTED;
     }
 

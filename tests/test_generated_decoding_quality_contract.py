@@ -804,7 +804,7 @@ def _owned_barcode():
             'right': 100, 'bottom': 100, 'votes': 2, 'scanlines': 3, 'fit_error': .01,
             'qr_info': None, 'data_matrix_info': None, 'pdf417_info': None,
             'aztec_info': None, 'maxicode_info': None, 'data_bar_info': None,
-            'dotcode_info': None, 'ean_upc_info': None, 'itf_info': None}
+            'dotcode_info': None, 'ean_upc_info': None, 'itf_info': None, 'han_xin_info': None}
 
 
 class ConstantChildSession:

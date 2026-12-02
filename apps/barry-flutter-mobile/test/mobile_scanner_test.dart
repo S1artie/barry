@@ -300,6 +300,14 @@ void main() {
     }
   });
 
+  test('saved explicit pre-Han Xin formats stay exact while fresh settings include Han Xin', () {
+    final oldFamilies = Symbology.values.where((family) => family != Symbology.hanXin).toSet();
+    final legacy = MobileSettings(formats: SymbologySelection(enabled: oldFamilies));
+    final restored = MobileSettings.decode(legacy.encode(), deviceCpus: 4);
+    expect(restored.formats.enabled, oldFamilies);
+    expect(MobileSettings().formats.enabled, contains(Symbology.hanXin));
+  });
+
   testWidgets('camera deadline and linked-component draft are used only after Done', (tester) async {
     const store = MobileSettingsStore();
     final malformed = jsonDecode(MobileSettings().encode()) as Map<String, dynamic>;

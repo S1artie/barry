@@ -33,6 +33,8 @@ import signal
 import threading
 import time
 
+from itertools import chain
+
 if os.name == "nt":
     import _winapi
     import msvcrt
@@ -87,26 +89,37 @@ if os.name == "nt":
 
 # Retired retail/ITF IDs and the old MicroPDF417 ID are not requestable bits.
 OPERATIONS = {"scan": None, "find_regions": "--localize", "decode_regions": "--decode-regions"}
-PROTOCOL_VERSION = 10
+PROTOCOL_VERSION = 11
 OPTIONS_CONTRACT_VERSION = 6
 RAW_STDIN_TRANSPORT = "raw-stdin-v1"
 _MAX_RAW_HEADER = 512
 _MAX_RAW_QUADS = 64 * 1024
 _MAX_RAW_EXTENT = 100_000_000
-SYMBOLOGY_IDS = {
+# The raw8 registry still had a separate MicroPDF417 family; raw9 and raw10
+# share the subsequent registry, independently of any live additions.
+_RAW8_SYMBOLOGY_IDS = {
     5: "CODE_128", 6: "CODE_39", 7: "CODE_93",
-    10: "QR_CODE", 11: "DATA_MATRIX", 12: "PDF417", 14: "AZTEC",
+    10: "QR_CODE", 11: "DATA_MATRIX", 12: "PDF417", 13: "MICROPDF417", 14: "AZTEC",
     15: "MAXICODE", 16: "GS1_DATABAR", 17: "DOTCODE", 18: "EAN_UPC", 19: "ITF",
 }
+_RAW9_10_SYMBOLOGY_IDS = {i: name for i, name in _RAW8_SYMBOLOGY_IDS.items() if i != 13}
+SYMBOLOGY_IDS = {**_RAW9_10_SYMBOLOGY_IDS, 20: "HAN_XIN"}
 SYMBOLOGY_NAMES = tuple(SYMBOLOGY_IDS.values())
-_FAMILY_IDS = {name: identifier for identifier, name in SYMBOLOGY_IDS.items()}
 ALL_FAMILIES = sum(1 << (identifier - 1) for identifier in SYMBOLOGY_IDS)
 RETAINED_ITF_ALL_FAMILIES = 0x7fe70
-_RETAINED_ITF_FAMILY_BITS = {
-    "CODE_128": 0x10, "CODE_39": 0x20, "CODE_93": 0x40, "QR_CODE": 0x200, "DATA_MATRIX": 0x400,
-    "PDF417": 0x800, "MICROPDF417": 0x1000, "AZTEC": 0x2000, "MAXICODE": 0x4000, "GS1_DATABAR": 0x8000,
-    "DOTCODE": 0x10000, "EAN_UPC": 0x20000, "ITF": 0x40000,
+RETAINED_SUBTYPE_ALL_FAMILIES = 0x7ee70
+RETAINED_LINKED_COMPONENT_ALL_FAMILIES = 0x7ee70
+_RAW_CAPABILITIES = {
+    8: RETAINED_ITF_ALL_FAMILIES,
+    9: RETAINED_SUBTYPE_ALL_FAMILIES,
+    10: RETAINED_LINKED_COMPONENT_ALL_FAMILIES,
+    11: ALL_FAMILIES,
 }
+_RAW_SYMBOLOGY_IDS = {
+    8: _RAW8_SYMBOLOGY_IDS, 9: _RAW9_10_SYMBOLOGY_IDS, 10: _RAW9_10_SYMBOLOGY_IDS, 11: SYMBOLOGY_IDS,
+}
+_RAW_FAMILY_IDS = {epoch: {name: i for i, name in ids.items()}
+                   for epoch, ids in _RAW_SYMBOLOGY_IDS.items()}
 RETAIL_SUBTYPES = ("EAN_13", "EAN_8", "UPC_A", "UPC_E")
 RETAIL_WIDTHS = dict(zip(RETAIL_SUBTYPES, (13, 8, 12, 8)))
 SUPPLEMENT_POLICIES = ("IGNORE", "READ_IF_FOUND", "REQUIRE_2", "REQUIRE_5", "REQUIRE_2_OR_5")
@@ -131,27 +144,37 @@ EXECUTION_FIELDS = {"available_cpus", "participant_limit", "pool_helpers",
                     "participants_used", "peak_participants"}
 
 
-def supported_mask(target):
-    """Return the common twelve-family capability of maintained deployment targets."""
-    return ALL_FAMILIES
+def supported_mask(target, *, protocol_version=PROTOCOL_VERSION):
+    """Return the common deployment capability for the specified raw epoch."""
+    if type(protocol_version) is not int or protocol_version not in _RAW_CAPABILITIES:
+        raise ValueError("unknown raw protocol version")
+    return _RAW_CAPABILITIES[protocol_version]
 
 
-def symbology_names(mask):
-    """Map exact integer bits to ordered names, rejecting bools and unknown bits."""
-    if type(mask) is not int or mask < 0 or mask & ~ALL_FAMILIES:
-        raise ValueError("unknown symbology mask bits")
-    return tuple(name for identifier, name in SYMBOLOGY_IDS.items() if mask & (1 << (identifier - 1)))
+def _validate_family_mask(mask, protocol_version):
+    allowed = supported_mask(None, protocol_version=protocol_version)
+    if type(mask) is not int or mask < 0 or mask & ~allowed:
+        raise ValueError(f"unknown symbology mask bits for raw{protocol_version}")
 
 
-def single_symbology_mask(name):
-    """Return the wire bit for one canonical name; unknown names raise ValueError."""
-    return 1 << (symbology_id(name) - 1)
+def symbology_names(mask, *, protocol_version=PROTOCOL_VERSION):
+    """Map exact integer bits to ordered names in the specified raw epoch."""
+    _validate_family_mask(mask, protocol_version)
+    return tuple(name for identifier, name in _RAW_SYMBOLOGY_IDS[protocol_version].items()
+                 if mask & (1 << (identifier - 1)))
 
 
-def symbology_id(name):
-    """Map one canonical family to its explicit wire identifier."""
+def single_symbology_mask(name, *, protocol_version=PROTOCOL_VERSION):
+    """Return the wire bit for one canonical name in the specified raw epoch."""
+    return 1 << (symbology_id(name, protocol_version=protocol_version) - 1)
+
+
+def symbology_id(name, *, protocol_version=PROTOCOL_VERSION):
+    """Map one canonical family to its explicit wire identifier for this raw epoch."""
+    if type(protocol_version) is not int or protocol_version not in _RAW_FAMILY_IDS:
+        raise ValueError("unknown raw protocol version")
     try:
-        return _FAMILY_IDS[name]
+        return _RAW_FAMILY_IDS[protocol_version][name]
     except (KeyError, TypeError) as error:
         raise ValueError("unknown symbology name") from error
 
@@ -161,11 +184,32 @@ def request_options(budget_ms, enabled_mask, ean_upc_subtypes, supplement_policy
                     qr_subtypes=7, pdf417_subtypes=3, databar_subtypes=127,
                     databar_read_linked_component=1):
     """Return the ten selection words and call context, preserving disabled-parent choices."""
+    return _linked_component_request_options(
+        PROTOCOL_VERSION, OPTIONS_CONTRACT_VERSION, budget_ms, enabled_mask, ean_upc_subtypes,
+        supplement_policy, max_regions, itf_subtypes, itf_min_length, itf_max_length,
+        qr_subtypes, pdf417_subtypes, databar_subtypes, databar_read_linked_component)
+
+
+def retained_linked_component_request_options(
+        budget_ms, enabled_mask, ean_upc_subtypes, supplement_policy, max_regions, *,
+        itf_subtypes=7, itf_min_length=0, itf_max_length=-1,
+        qr_subtypes=7, pdf417_subtypes=3, databar_subtypes=127, databar_read_linked_component=1):
+    """Build the literal raw10/options6 envelope for read-only historical replay."""
+    return _linked_component_request_options(
+        10, 6, budget_ms, enabled_mask, ean_upc_subtypes, supplement_policy, max_regions,
+        itf_subtypes, itf_min_length, itf_max_length, qr_subtypes, pdf417_subtypes,
+        databar_subtypes, databar_read_linked_component)
+
+
+def _linked_component_request_options(protocol_version, options_contract, budget_ms, enabled_mask,
+                                      ean_upc_subtypes, supplement_policy, max_regions, itf_subtypes,
+                                      itf_min_length, itf_max_length, qr_subtypes, pdf417_subtypes,
+                                      databar_subtypes, databar_read_linked_component):
     _validate_linked_component_word(databar_read_linked_component)
-    return {**_subtype_request_fields(budget_ms, enabled_mask, ean_upc_subtypes, supplement_policy,
-                                      max_regions, itf_subtypes, itf_min_length, itf_max_length,
-                                      qr_subtypes, pdf417_subtypes, databar_subtypes),
-            "protocol_version": PROTOCOL_VERSION, "options_contract": OPTIONS_CONTRACT_VERSION,
+    return {**_subtype_request_fields(protocol_version, budget_ms, enabled_mask, ean_upc_subtypes,
+                                      supplement_policy, max_regions, itf_subtypes, itf_min_length,
+                                      itf_max_length, qr_subtypes, pdf417_subtypes, databar_subtypes),
+            "protocol_version": protocol_version, "options_contract": options_contract,
             _LINKED_COMPONENT_FIELD: databar_read_linked_component}
 
 
@@ -173,7 +217,7 @@ def retained_subtype_request_options(budget_ms, enabled_mask, ean_upc_subtypes, 
                                      max_regions, *, itf_subtypes=7, itf_min_length=0, itf_max_length=-1,
                                      qr_subtypes=7, pdf417_subtypes=3, databar_subtypes=127):
     """Build the literal raw9/options5 envelope for read-only historical replay."""
-    return {**_subtype_request_fields(budget_ms, enabled_mask, ean_upc_subtypes, supplement_policy,
+    return {**_subtype_request_fields(9, budget_ms, enabled_mask, ean_upc_subtypes, supplement_policy,
                                       max_regions, itf_subtypes, itf_min_length, itf_max_length,
                                       qr_subtypes, pdf417_subtypes, databar_subtypes),
             "protocol_version": 9, "options_contract": 5}
@@ -184,10 +228,10 @@ def _validate_linked_component_word(word):
         raise ValueError("invalid DataBar linked-component selection")
 
 
-def _subtype_request_fields(budget_ms, enabled_mask, ean_upc_subtypes, supplement_policy,
-                            max_regions, itf_subtypes, itf_min_length, itf_max_length,
-                            qr_subtypes, pdf417_subtypes, databar_subtypes):
-    symbology_names(enabled_mask)
+def _subtype_request_fields(protocol_version, budget_ms, enabled_mask, ean_upc_subtypes,
+                            supplement_policy, max_regions, itf_subtypes, itf_min_length,
+                            itf_max_length, qr_subtypes, pdf417_subtypes, databar_subtypes):
+    _validate_family_mask(enabled_mask, protocol_version)
     for value, subtypes, name in ((qr_subtypes, QR_SUBTYPES, "QR"),
                                   (pdf417_subtypes, PDF417_SUBTYPES, "PDF417"),
                                   (databar_subtypes, DATABAR_SUBTYPES, "DataBar")):
@@ -203,8 +247,7 @@ def _subtype_request_fields(budget_ms, enabled_mask, ean_upc_subtypes, supplemen
 def retained_itf_request_options(budget_ms, enabled_mask, ean_upc_subtypes, supplement_policy,
                                  max_regions, *, itf_subtypes=7, itf_min_length=0, itf_max_length=-1):
     """Build the literal raw8/options4 envelope for read-only historical replay."""
-    if type(enabled_mask) is not int or enabled_mask < 0 or enabled_mask & ~RETAINED_ITF_ALL_FAMILIES:
-        raise ValueError("unknown retained raw8 symbology mask bits")
+    _validate_family_mask(enabled_mask, 8)
     return {"protocol_version": 8, "options_contract": 4, "budget_ms": budget_ms,
             "enabled_mask": enabled_mask,
             **_retail_and_itf_selection(ean_upc_subtypes, supplement_policy,
@@ -259,14 +302,24 @@ def validate_execution(value, allocation=None):
 
 
 def validate_ready(value, operation, target=None, *, raw_stdin=False):
-    """Accept only live raw10/options6 readiness, with ABI15/JNI11 for Java."""
+    """Accept only live raw11/options6 readiness, with ABI16/JNI12 for Java."""
     return _validate_ready(value, operation, target, raw_stdin,
-                           PROTOCOL_VERSION, OPTIONS_CONTRACT_VERSION, 15, 11)
+                           PROTOCOL_VERSION, OPTIONS_CONTRACT_VERSION, 16, 12)
+
+
+def validate_retained_linked_component_ready(value, operation, target=None, *, raw_stdin=False):
+    """Authenticate a literal raw10/options6 readiness record in offline replay only."""
+    return _validate_ready(value, operation, target, raw_stdin, 10, 6, 15, 11)
 
 
 def validate_retained_subtype_ready(value, operation, target=None, *, raw_stdin=False):
     """Authenticate a literal raw9/options5 readiness record in offline replay only."""
     return _validate_ready(value, operation, target, raw_stdin, 9, 5, 14, 10)
+
+
+def validate_retained_itf_ready(value, operation, target=None, *, raw_stdin=False):
+    """Authenticate a literal raw8/options4 readiness record in offline replay only."""
+    return _validate_ready(value, operation, target, raw_stdin, 8, 4, 13, 9)
 
 
 def _validate_ready(value, operation, target, raw_stdin, protocol, options, abi, bridge):
@@ -282,8 +335,7 @@ def _validate_ready(value, operation, target, raw_stdin, protocol, options, abi,
             or type(value.get("protocol_version")) is not int or value["protocol_version"] != protocol
             or type(value.get("options_contract")) is not int or value["options_contract"] != options
             or type(value.get("supported_symbologies")) is not int
-            or value["supported_symbologies"] != ALL_FAMILIES
-            or target is not None and value["supported_symbologies"] != supported_mask(target)):
+            or value["supported_symbologies"] != supported_mask(target, protocol_version=protocol)):
         raise ValueError(f"invalid raw{protocol} readiness acknowledgment")
     validate_execution(value.get("execution"))
     if value["execution"]["participants_used"] != 0 or value["execution"]["peak_participants"] != 0:
@@ -898,29 +950,157 @@ def validate_dotcode_info(barcode: dict) -> None:
         raise ValueError("invalid DotCode text projection")
 
 
+# (Total codewords, parity codewords at levels 1–4), one tuple per version.
+# Zint hx_total_codewords/hx_data_codewords:
+# https://github.com/zint/zint/blob/4896136bdbebb1a0908a5cc419513efa5bf4bf70/backend/hanxin.h#L38-L471
+# Cross-checked against BWIPP hanxin.metrics:
+# https://github.com/bwipp/postscriptbarcode/blob/3f2f6f316c6647411614caf34ce2893725f553eb/src/hanxin.ps.src#L183-L521
+_HAN_XIN_CAPACITY = (
+    (25, 4, 8, 12, 16), (37, 6, 12, 18, 22), (50, 8, 16, 24, 30),
+    (54, 8, 16, 24, 32), (69, 12, 20, 32, 42), (84, 14, 26, 38, 50),
+    (100, 16, 30, 46, 60), (117, 18, 36, 54, 70), (136, 22, 40, 62, 82),
+    (155, 24, 46, 72, 94), (161, 26, 48, 74, 96), (181, 28, 54, 84, 108),
+    (203, 32, 60, 94, 122), (225, 36, 68, 104, 136), (249, 40, 74, 114, 150),
+    (273, 44, 82, 126, 164), (299, 48, 90, 138, 180), (325, 52, 98, 150, 196),
+    (353, 56, 106, 162, 212), (381, 60, 114, 176, 228), (411, 66, 124, 190, 246),
+    (422, 68, 126, 194, 254), (453, 72, 136, 208, 272), (485, 78, 146, 224, 290),
+    (518, 82, 156, 238, 310), (552, 88, 166, 254, 332), (587, 94, 176, 270, 352),
+    (623, 100, 186, 286, 372), (660, 106, 198, 302, 396), (698, 112, 210, 322, 418),
+    (737, 118, 222, 340, 442), (754, 120, 226, 346, 452), (794, 128, 238, 366, 476),
+    (836, 134, 250, 384, 502), (878, 140, 264, 404, 526), (922, 148, 276, 424, 554),
+    (966, 154, 290, 444, 580), (1011, 162, 304, 466, 606), (1058, 170, 318, 486, 634),
+    (1105, 176, 332, 508, 664), (1126, 180, 338, 518, 676), (1175, 188, 352, 540, 706),
+    (1224, 196, 368, 564, 734), (1275, 204, 382, 586, 766), (1327, 212, 398, 610, 796),
+    (1380, 220, 414, 634, 828), (1434, 230, 430, 660, 860), (1489, 238, 446, 684, 894),
+    (1513, 242, 454, 696, 908), (1569, 252, 470, 722, 942), (1628, 260, 488, 748, 976),
+    (1686, 270, 506, 776, 1012), (1745, 280, 524, 802, 1048), (1805, 288, 542, 830, 1084),
+    (1867, 298, 560, 858, 1120), (1929, 308, 578, 888, 1158), (1992, 318, 598, 916, 1196),
+    (2021, 324, 606, 930, 1212), (2086, 334, 626, 960, 1252), (2151, 344, 646, 990, 1290),
+    (2218, 354, 666, 1020, 1326), (2286, 366, 686, 1052, 1372), (2355, 376, 706, 1084, 1414),
+    (2425, 388, 728, 1116, 1456), (2496, 400, 748, 1148, 1498), (2528, 404, 758, 1162, 1516),
+    (2600, 416, 780, 1196, 1560), (2673, 428, 802, 1230, 1604), (2749, 440, 824, 1264, 1650),
+    (2824, 452, 848, 1300, 1694), (2900, 464, 870, 1334, 1740), (2977, 476, 894, 1370, 1786),
+    (3056, 488, 916, 1406, 1834), (3135, 502, 940, 1442, 1882), (3171, 508, 952, 1458, 1902),
+    (3252, 520, 976, 1496, 1952), (3334, 534, 1000, 1534, 2000), (3416, 546, 1024, 1572, 2050),
+    (3500, 560, 1050, 1610, 2100), (3585, 574, 1076, 1650, 2152), (3671, 588, 1102, 1688, 2202),
+    (3758, 602, 1128, 1728, 2254), (3798, 608, 1140, 1748, 2278), (3886, 622, 1166, 1788, 2332),
+)
+
+# Pinned Zint ECI assignment table:
+# https://github.com/zint/zint/blob/4896136bdbebb1a0908a5cc419513efa5bf4bf70/docs/manual.pmd
+# Barry's immutable codec mappings use Python standard codecs (docs/licensing.md).
+_HAN_XIN_ECI_CODECS = {
+    0: "cp437", 1: "latin-1", 2: "cp437", 3: "latin-1",
+    **{i: f"iso8859-{i - 2}" for i in (*range(4, 14), *range(15, 19))},
+    20: "shift_jis", 21: "cp1250", 22: "cp1251", 23: "cp1252", 24: "cp1256",
+    25: "utf-16-be", 26: "utf-8", 27: "ascii", 28: "big5", 29: "gb2312",
+    30: "euc_kr", 31: "gbk", 32: "gb18030", 33: "utf-16-le", 34: "utf-32-be", 35: "utf-32-le",
+    170: "invariant",
+}
+_ISO646_NONINVARIANT = b"#$@[\\]^`{|}~"
+_HAN_XIN_FIELDS = {"payload_bytes", "has_text", "version", "level", "mask",
+                   "corrected_codewords", "gs1", "eci_controls"}
+
+
+def validate_han_xin_info(barcode: dict) -> None:
+    """Validate the tagged raw11 Han Xin snapshot without changing the received record."""
+    if type(barcode) is not dict or "han_xin_info" not in barcode:
+        raise ValueError("barcode requires nullable han_xin_info")
+    info = barcode["han_xin_info"]
+    if barcode.get("symbology") != "HAN_XIN":
+        if info is not None:
+            raise ValueError("non-Han Xin barcode cannot carry Han Xin metadata")
+        return
+    if (type(info) is not dict or set(info) != _HAN_XIN_FIELDS
+            or any(type(info[key]) is not bool for key in ("has_text", "gs1"))
+            or any(type(info[key]) is not int for key in ("version", "level", "mask", "corrected_codewords"))):
+        raise ValueError("Han Xin barcode requires complete han_xin_info")
+    version, level = info["version"], info["level"]
+    if not (1 <= version <= len(_HAN_XIN_CAPACITY) and 1 <= level <= 4 and 0 <= info["mask"] <= 3):
+        raise ValueError("invalid Han Xin version, level or mask")
+    capacity = _HAN_XIN_CAPACITY[version - 1]
+    parity = capacity[level]
+    if not 0 <= info["corrected_codewords"] <= parity:
+        raise ValueError("invalid Han Xin correction count")
+    payload, controls, gs1 = info["payload_bytes"], info["eci_controls"], info["gs1"]
+    # BWIPP 3f2f6f3 `hanxin.ind`, `termlen`, `addeci`: numeric is densest
+    # (three bytes per ten bits, with 14 framing bits); even an extra mode
+    # needs >=10 bits to contribute a byte. ECI takes >=12 bits per control.
+    # At 84/L1 the 3264 data words bound these banks by 7827 and 2176.
+    bits = 8 * (capacity[0] - parity)
+    if (type(payload) is not list or len(payload) > (bits - 14) // 10 * 3
+            or any(type(byte) is not int or not 0 <= byte <= 255 for byte in payload)
+            or type(controls) is not list or len(controls) > bits // 12
+            or gs1 and controls or not (gs1 or payload or controls)):
+        raise ValueError("invalid Han Xin counted data")
+    previous, control_bits = 0, 16 if gs1 else 0
+    for pair in controls:
+        if (type(pair) is not list or len(pair) != 2 or any(type(value) is not int for value in pair)
+                or not previous <= pair[0] <= len(payload) or not 0 <= pair[1] <= 999999):
+            raise ValueError("invalid Han Xin ECI offset or assignment")
+        previous, assignment = pair
+        control_bits += 12 if assignment < 128 else 20 if assignment < 16384 else 28
+    if control_bits + (10 * len(payload) + 2) // 3 > bits:
+        raise ValueError("Han Xin payload and controls exceed symbol capacity")
+    text = barcode.get("text")
+    if (type(text) is not str or type(barcode.get("votes")) is not int or barcode["votes"] != 1
+            or type(barcode.get("scanlines")) is not int or barcode["scanlines"] != 0
+            or any(barcode.get(field) is not None for field in (
+                "qr_info", "data_matrix_info", "pdf417_info", "aztec_info", "maxicode_info",
+                "data_bar_info", "dotcode_info", "ean_upc_info", "itf_info"))):
+        raise ValueError("invalid Han Xin result evidence")
+    if not _valid_han_xin_text(payload, controls, text, info["has_text"], bits // 2):
+        raise ValueError("invalid Han Xin text projection")
+
+
+def _valid_han_xin_text(payload, controls, text, has_text, maximum):
+    if (not has_text and text) or len(text) > maximum:
+        return False
+    data = bytes(payload)
+    # Raw11 does not retain source modes. Untagged ASCII is deterministic;
+    # untagged high bytes can either be native GB18030 or ambiguous binary.
+    # An asserted text view must match GB18030 for this portion, but absence
+    # cannot be rejected from the octets alone when that ambiguity is present.
+    if not has_text:
+        untagged_end = controls[0][0] if controls else len(data)
+        if not data[:untagged_end].isascii():
+            return True
+    try:
+        if 4 * len(text) > maximum and len(text.encode("utf-8")) > maximum:
+            return False
+        start, codec, text_offset = 0, "gb18030", 0
+        for end, assignment in chain(controls, ((len(data), 0),)):
+            if end != start:
+                segment = data[start:end]
+                if codec is None or codec == "invariant" and any(v in _ISO646_NONINVARIANT for v in segment):
+                    return not has_text
+                projected = segment.decode("ascii" if codec == "invariant" else codec)
+                if has_text and not text.startswith(projected, text_offset):
+                    return False
+                text_offset += len(projected)
+            start = end
+            codec = _HAN_XIN_ECI_CODECS.get(assignment)
+    except UnicodeError:
+        return not has_text
+    return has_text and text_offset == len(text)
+
 
 def validate_ean_upc_info(barcode, request):
     """Verify owned, counted ASCII metadata against the actual submitted selection."""
-    _validate_ean_upc_info(barcode, request, retained=False)
+    _validate_ean_upc_info(barcode, request, protocol_version=PROTOCOL_VERSION)
 
 
 def validate_retained_ean_upc_info(barcode, request):
     """Verify historical retail evidence without retiring the then-live MicroPDF417 family."""
-    _validate_ean_upc_info(barcode, request, retained=True)
+    _validate_ean_upc_info(barcode, request, protocol_version=8)
 
 
-def _validate_ean_upc_info(barcode, request, *, retained):
+def _validate_ean_upc_info(barcode, request, *, protocol_version):
     if type(barcode) is not dict or "ean_upc_info" not in barcode:
         raise ValueError("missing retail result arm")
     info = barcode["ean_upc_info"]
     family = barcode.get("symbology")
-    if retained:
-        try:
-            family_bit = _RETAINED_ITF_FAMILY_BITS[family]
-        except (KeyError, TypeError) as error:
-            raise ValueError("unknown retained symbology name") from error
-    else:
-        family_bit = single_symbology_mask(family)
+    family_bit = single_symbology_mask(family, protocol_version=protocol_version)
     if not request["enabled_mask"] & family_bit:
         raise ValueError("barcode is outside the original selection")
     if family != "EAN_UPC":
@@ -1140,32 +1320,48 @@ def manifest_entry(name: str, data: bytes, width: int, height: int, stride: int,
 
 def validate_result_barcode(barcode, request):
     """Validate a live record against its submitted family and selection words."""
-    _validate_result_barcode(barcode, request, retained=False)
+    _validate_expected_request(request, (PROTOCOL_VERSION, OPTIONS_CONTRACT_VERSION), _REQUEST_FIELDS)
+    _validate_result_barcode(barcode, request, protocol_version=PROTOCOL_VERSION)
 
 
-def _validate_result_barcode(barcode, request, *, retained):
+def validate_retained_linked_component_result_barcode(barcode, request):
+    """Validate one raw10 record without allowing the raw11 result arm or family."""
+    _validate_expected_request(request, (10, 6), _REQUEST_FIELDS)
+    _validate_result_barcode(barcode, request, protocol_version=10)
+
+
+def _validate_result_barcode(barcode, request, *, protocol_version):
     if type(barcode) is not dict:
         raise ValueError("invalid consumer barcode record")
+    if protocol_version != 11 and "han_xin_info" in barcode:
+        raise ValueError(f"raw{protocol_version} barcode cannot carry han_xin_info")
     validate_aztec_info(barcode)
     validate_maxicode_info(barcode)
-    validate_data_bar_info(barcode, None if retained else request)
+    validate_data_bar_info(barcode, None if protocol_version == 8 else request)
     validate_dotcode_info(barcode)
-    _validate_ean_upc_info(barcode, request, retained=retained)
+    _validate_ean_upc_info(barcode, request, protocol_version=protocol_version)
     validate_itf_info(barcode, request)
-    # Retained transports left these matrix metadata checks to the archived grader.
-    if not retained:
+    # Raw8 left these matrix metadata checks to the archived grader.
+    if protocol_version != 8:
         for arm in ("qr_info", "data_matrix_info", "pdf417_info"):
             if arm not in barcode:
                 raise ValueError(f"barcode requires nullable {arm}")
         validate_qr_info(barcode, request)
         validate_data_matrix_info(barcode)
         validate_pdf417_info(barcode, request)
+    if protocol_version == 11:
+        validate_han_xin_info(barcode)
 
 
 def validate_result(value, operation, expected_request, allocation=None):
     """Validate a live response and its exact original request echo; return it unchanged."""
     return _validate_result(value, operation, expected_request, allocation,
                             versions=(PROTOCOL_VERSION, OPTIONS_CONTRACT_VERSION), fields=_REQUEST_FIELDS)
+
+
+def validate_retained_linked_component_result(value, operation, expected_request, allocation=None):
+    """Apply raw10/options6 ingress checks without accepting Han Xin records or selections."""
+    return _validate_result(value, operation, expected_request, allocation, versions=(10, 6), fields=_REQUEST_FIELDS)
 
 
 def validate_retained_subtype_result(value, operation, expected_request, allocation=None):
@@ -1180,15 +1376,20 @@ def validate_retained_itf_result(value, operation, expected_request, allocation=
                             versions=(8, 4), fields=_ITF_REQUEST_FIELDS)
 
 
-def _validate_result(value, operation, expected_request, allocation, *, versions, fields):
-    if operation not in OPERATIONS:
-        raise ValueError("unknown consumer operation")
+def _validate_expected_request(expected_request, versions, fields):
     if (type(expected_request) is not dict or set(expected_request) != fields
             or any(type(word) is not int for word in expected_request.values())
             or (expected_request["protocol_version"], expected_request["options_contract"]) != versions):
         raise ValueError("invalid expected request identity")
+    _validate_family_mask(expected_request["enabled_mask"], versions[0])
     if _LINKED_COMPONENT_FIELD in fields:
         _validate_linked_component_word(expected_request[_LINKED_COMPONENT_FIELD])
+
+
+def _validate_result(value, operation, expected_request, allocation, *, versions, fields):
+    if operation not in OPERATIONS:
+        raise ValueError("unknown consumer operation")
+    _validate_expected_request(expected_request, versions, fields)
     if not isinstance(value, dict):
         raise RuntimeError("invalid consumer response")
     if "error" in value:
@@ -1209,7 +1410,7 @@ def _validate_result(value, operation, expected_request, allocation, *, versions
         if type(value["barcodes"]) is not list:
             raise RuntimeError("invalid consumer barcode list")
         for barcode in value["barcodes"]:
-            _validate_result_barcode(barcode, expected_request, retained=fields is _ITF_REQUEST_FIELDS)
+            _validate_result_barcode(barcode, expected_request, protocol_version=versions[0])
     validate_execution(value.get("execution"), allocation)
     return value
 

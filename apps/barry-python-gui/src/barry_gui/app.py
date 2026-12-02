@@ -26,10 +26,10 @@ from barry.reference import reference_payload_display
 from barry import (DATABAR_SUBTYPES, EAN_UPC_SUBTYPES, ITF_SUBTYPES, PDF417_SUBTYPES,
                    QR_SUBTYPES, SUPPLEMENT_POLICIES, SUPPORTED_SYMBOLOGIES,
                    DecodedBarcode, EanUpcOptions, ItfOptions, SymbologySelection)
-from barry.results import barcode_payload_display, dotcode_detail_display
+from barry.results import barcode_payload_display, dotcode_detail_display, han_xin_detail_display
 
 _FORMAT_LABELS = {"MAXICODE": "MaxiCode", "GS1_DATABAR": "GS1 DataBar", "DOTCODE": "DotCode",
-                  "EAN_UPC": "EAN/UPC", "QR_CODE": "QR Code"}
+                  "EAN_UPC": "EAN/UPC", "QR_CODE": "QR Code", "HAN_XIN": "Han Xin Code"}
 _SUBTYPE_LABELS = {"EAN_13": "EAN-13", "EAN_8": "EAN-8", "UPC_A": "UPC-A", "UPC_E": "UPC-E"}
 _ITF_SUBTYPE_LABELS = {"STANDARD": "Standard ITF", "IATA_2_OF_5": "IATA 2 of 5", "ITF_14": "ITF-14"}
 _QR_SUBTYPE_LABELS = {"MODEL_1": "Model 1", "MODEL_2": "Model 2", "MICRO_QR": "Micro QR"}
@@ -107,6 +107,8 @@ def _decoded_display(row):
     info = row.data_bar_info
     if row.dotcode_info is not None:
         return f"{dotcode_detail_display(row.dotcode_info)}: {payload}"
+    if row.han_xin_info is not None:
+        return f"{han_xin_detail_display(row.han_xin_info)}: {payload}"
     if info is None:
         label = _qr_pdf_label(row)
         return f"{label}: {payload}" if label is not None else payload
@@ -534,6 +536,7 @@ class BarryWindow(QMainWindow):
             region = row.region if reference else row
             databar = None if reference else getattr(row, "data_bar_info", None)
             dotcode = None if reference else getattr(row, "dotcode_info", None)
+            han_xin = None if reference else getattr(row, "han_xin_info", None)
             retail = None if reference else getattr(row, "ean_upc_info", None)
             itf = None if reference else getattr(row, "itf_info", None)
             label = getattr(row, "symbology", None) or ("Unknown" if reference else "Region")
@@ -548,6 +551,8 @@ class BarryWindow(QMainWindow):
                     payload = payload.replace("\x1d", "<GS>")
                 elif dotcode is not None:
                     label = dotcode_detail_display(dotcode)
+                elif han_xin is not None:
+                    label = han_xin_detail_display(han_xin)
                 elif retail is not None:
                     label = f"EAN/UPC ({_SUBTYPE_LABELS[retail.subtype]})"
                 elif itf is not None:

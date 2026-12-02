@@ -36,7 +36,7 @@ import uuid
 import rust_build_proof as proof
 from build_clean import CleanError, build_lock, clean, clean_all
 import build_feedback as feedback
-from release_version import PYTHON_ARCHIVE_STEM, check_versions
+from release_version import PYTHON_ARCHIVE_STEM, check_versions, java_api_baseline_name
 
 ROOT = proof.ROOT
 
@@ -550,8 +550,9 @@ class Build:
     def check_java_api(self, jar: Path, lane: str) -> None:
         """Compare the compiled delivery surface with its checked-in release contract."""
         pom = ROOT / "src/java/pom.xml"
+        baseline = ROOT / "src/java/api" / java_api_baseline_name(self.library_version)
         self.run([sys.executable, ROOT / "tools/java_api_baseline.py", "check",
-                  "--jar", jar, "--pom", pom, "--baseline", ROOT / f"src/java/api/{self.library_version}.txt",
+                  "--jar", jar, "--pom", pom, "--baseline", baseline,
                   "--javap", proof.java_home() / "bin/javap"],
                  self.python_environment(), "api-baseline.log", lane=lane, purpose="verify")
 
@@ -986,7 +987,7 @@ class Build:
         flat_products = {
             "rust": {"barry-consumer", "barry-c-static", "barry-c-shared", "barry-cpp-smoke", "barry.h",
                      "libbarry.rlib", "libbarry.a", "libbarry.so", "libbarry.dylib", "LICENSE-Code128",
-                     "NOTICE-LinearFormats", "NOTICE-MaxiCode", "NOTICE-PDF417", "NOTICE-DotCode",
+                     "NOTICE-LinearFormats", "NOTICE-MaxiCode", "NOTICE-PDF417", "NOTICE-DotCode", "NOTICE-HanXin",
                      "link-settings.json", "binary-audits.json", "notices-rust"},
             "java": {"barry.jar", "barry-sources.jar", "barry-javadoc.jar", "barry-consumers.jar",
                      "barry-examples.jar"},

@@ -7,7 +7,7 @@
   "main": "./index.mjs",
   "module": "./index.mjs",
   "types": "./index.d.ts",
-  "barry": {"requiredWasmFeatures": ["simd128"], "optionsContractVersion": 6, "workerProtocolVersion": 12, "supportedSymbologies": 519792, "executionProfile": "shared-pool-v2"},
+  "barry": {"requiredWasmFeatures": ["simd128"], "optionsContractVersion": 6, "workerProtocolVersion": 13, "supportedSymbologies": 1044080, "executionProfile": "shared-pool-v2"},
   "exports": {
     ".": {"types": "./index.d.ts", "import": "./index.mjs"},
     "./worker-entry.mjs": "./worker-entry.mjs",

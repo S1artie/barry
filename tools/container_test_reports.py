@@ -24,7 +24,7 @@ REPORT_MEMBERS = (
 )
 _PYTHON_PASS = frozenset(("passed", "skipped", "expected_failure"))
 _PYTHON_FAIL = frozenset(("failed", "error", "unexpected_success", "subtest_failure", "subtest_error", "blocked"))
-_SMOKE_COLLECTIONS = ("outcomes", "cpp_witnesses", "raw10", "browser_selftests", "errors")
+_SMOKE_COLLECTIONS = ("outcomes", "cpp_witnesses", "raw10", "raw11", "browser_selftests", "errors")
 
 
 def _document(path, *, schema):
@@ -147,7 +147,7 @@ def _validate_small_smoke(report, special, named):
             or named != {(*scope, SMALL_FAMILY, SMALL_NAMED_CASE, None) for scope in scopes}):
         raise ValueError("small smoke must replay the fixed named case on every deployment and operation")
     for collection, targets in (
-            ("cpp_witnesses", {"cpp"}), ("raw10", set(DEPLOYMENTS) - {"ctypes"}),
+            ("cpp_witnesses", {"cpp"}), ("raw11", set(DEPLOYMENTS) - {"ctypes"}),
             ("browser_selftests", {"wasm", "wasm-threads"})):
         rows = report.get(collection, [])
         if len(rows) != len(targets) or {row.get("target") for row in rows} != targets:

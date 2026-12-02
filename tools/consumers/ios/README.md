@@ -7,10 +7,10 @@ The XCFramework retains its grant and the notices for bundled components.
 
 `BarrySmoke.swift` imports the actual packaged C module with `import Barry`.
 There is no Swift decoder wrapper, downloaded library, or alternate
-implementation. It requires ABI **15**, options contract **6**, and
-native capability mask **519792** (`0x7ee70`, twelve families), shared by JNI11 Java and
-serial/threaded Wasm worker/helper protocol 12. The 40-byte ten-word selection,
-40-byte QR detail and 34,056-byte record stride are checked before layout-dependent calls.
+implementation. It requires ABI **16**, options contract **6**, and
+native capability mask `0xfee70` (thirteen families), shared by JNI12 Java and
+serial/threaded Wasm worker/helper protocol 13. The 40-byte ten-word selection,
+40-byte QR detail and 42,632-byte record stride are checked before layout-dependent calls.
 
 This maintained regression harness lives under `tools/consumers/ios`. The
 independent teaching image-picker app is documented in
@@ -26,7 +26,7 @@ provisioning profile, entitlements and signing.
 ## Prepare generated controls
 
 Run from the public project root with the [dev-extra wheel installation](../../../README.md#setup-and-complete-build).
-The twelve families use authenticated zint-bindings 1.2.2 (Apache-2.0), with bundled
+The thirteen families use authenticated zint-bindings 1.2.2 (Apache-2.0), with bundled
 libzint2.15.0 (BSD-3-Clause); no separate Zint CLI, writer environment variables
 or Segno is required. Use the shared generator authority rather than an
 example-local copy:
@@ -181,9 +181,10 @@ IoU/coverage or photographic quality qualification.
 Two create/free cycles preserve earlier copied Swift counted-byte snapshots across
 output reuse and scanner destruction. A copied EAN plane additionally exercises a
 padded stride with no final-row padding. Explicit sparse subsets exclude
-MaxiCode, GS1 DataBar and DotCode; their one-bit masks select each family.
+MaxiCode, GS1 DataBar, DotCode and Han Xin. Han Xin Code additionally preserves
+strict text availability, version, level, mask, GS1 and ordered ECI controls.
 The C probe rejects the retired ITF bits, former MicroPDF417 bit `0x1000`,
-and unknown bit `0x80000`. With unchanged pixels and supplied geometry, the
+and unknown bit `0x100000`. With unchanged pixels and supplied geometry, the
 named Micro QR M1 `12345`, Compact PDF417 `BARRY-417`, and standalone DataBar
 Omnidirectional controls exercise matching, nonmatching and empty subtype masks
 in scan, localization and supplied decode. DataBar still reports the ambiguous

@@ -7,10 +7,10 @@ package de.firehead.barry.internal;
 import de.firehead.barry.input.SymbologySelection;
 import java.util.Objects;
 
-/** Unsupported Java transport for the ten validated JNI11 selection words. */
+/** Unsupported Java transport for the ten validated JNI12 selection words. */
 public final class SelectionWords {
     /** All maintained family bits. */
-    public static final int ALL_FAMILIES = 0x7ee70;
+    public static final int ALL_FAMILIES = 0xfee70;
     /** All EAN/UPC subtype bits. */
     public static final int ALL_EAN_UPC = 15;
     /** All ITF subtype bits. */
@@ -161,7 +161,7 @@ public final class SelectionWords {
     }
 
     /**
-     * Validates raw10 words and retains their exact record as the compiled projection.
+     * Validates raw11 words and retains their exact record as the compiled projection.
      * @param enabledMask family bits
      * @param eanUpcSubtypes EAN/UPC subtype bits
      * @param supplementPolicy stable supplement policy ID

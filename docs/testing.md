@@ -44,7 +44,7 @@ PYTHONPATH="$PWD/tests" .venv/bin/python -m barry_testdata \
 
 Special-only generation rejects explicit `--count`, `--seed`, `--workers` and
 `--profile`: these cannot reduce named membership. Separate manifests live at
-`special-cases/<family-in-lowercase>/<contract-sha256>/`. All twelve families
+`special-cases/<family-in-lowercase>/<contract-sha256>/`. All thirteen families
 have explicit inventories, including authenticated empty inventories. Data
 Matrix contains `dm-12x12-missing-fixed-diagonal` (independent
 `9751220` bytes, 12×12 geometry and zero codeword corrections). Aztec contains
@@ -177,7 +177,7 @@ Choose one functional suite (`rust`, `unit`, `generated`, `integration`,
 [quality selectors](#current-generated-quality-lane) with spaces or repeated
 `--suite` in the same mask mode. `all` runs unit, generated and integration
 once, including generated Rust/C/ctypes/Java and serial/threaded browser scans,
-all twelve families and mandatory named cases. `all-small` keeps the same tests
+all thirteen families and mandatory named cases. `all-small` keeps the same tests
 except for the [reduced decoder smoke](#generated-smoke-contract). `developer`
 alone adds its [optional dependencies](#optional-developer-tests) during online
 preparation. Neither developer nor quality runs as part of `all` or `all-small`. Runner
@@ -543,7 +543,7 @@ Detect again, then re-enable it and Detect. The text and overlay must switch to
 primary only and back, without displaying a result from the earlier selection.
 
 For a reusable image rather than a raw plane, generate the named Micro QR M1
-control and pass its PNG to the CLI with a matching ABI15 host library:
+control and pass its PNG to the CLI with a matching ABI16 host library:
 
 ```sh
 run=$(mktemp -d)
@@ -603,7 +603,7 @@ Choose the cohort and enabled formats:
   --frozen-nonretail /path/to/prior/results.json
 ```
 
-`quality` selects all twelve cohorts. `quality-<slug>` selects one; slugs are
+`quality` selects all thirteen cohorts. `quality-<slug>` selects one; slugs are
 the family names lowercased with underscores removed (`EAN_UPC` → `eanupc`).
 `quality-eanupc` requests only bit `0x20000`; `quality-eanupc-allEnabled` searches
 all twelve families (`0x7ee70`) on the same retail inputs. EAN-13, EAN-8, UPC-A
@@ -644,8 +644,8 @@ authenticates selected seed-zero producer14/default-profile nonretail manifests
 from the named prior report, without regenerating or modifying them. EAN/UPC,
 ITF, QR and PDF417 always use their current recipes.
 
-The full ordinary lane scans **13,000 images**: one
-**2,000-image** EAN/UPC cohort, and **1,000** images each for the other eleven
+The full ordinary lane scans **14,000 images**: one
+**2,000-image** EAN/UPC cohort, and **1,000** images each for the other twelve
 families, seed 0, packaged default profile. There are no count, profile,
 threshold or backend switches.
 
@@ -664,7 +664,7 @@ are quality-only. Jobs do not set generator process counts or change each scanne
 automatic `min(2, available CPUs)` participant limit. Extra owners consume
 resources and can oversubscribe CPUs.
 
-The Rust owner must support all twelve families. Unsuffixed selectors request
+The Rust owner must support all thirteen families. Unsuffixed selectors request
 only the cohort family; `-allEnabled` requests every supported family, not just
 the selected cohorts. Ordinary calls request **500 ms** for selected-family
 searches and **1,000 ms** for all-enabled searches, always with max 32 regions.
@@ -677,6 +677,11 @@ neighbor. That keeps exact structural multiplicity checkable without counting
 untyped linear proposals as physical subtype observations. Named scan and
 supplied decode retain the selected/all-enabled scope except for explicit
 negative controls. The ordinary quality requests are unchanged.
+
+Run `quality-hanxin` and `quality-hanxin-allEnabled` separately with `--jobs 1`
+on the same frozen profile5 producer18 Han Xin cohort. Each needs 900/1,000
+strict successes; the 500 ms and 1,000 ms gates do not include the named
+Unlimited GS1 and exclusion controls. Do not run competing image or build work.
 
 Every ordinary EAN/UPC call and every ordinary all-enabled call enables all four
 retail subtypes with **Read if found**, independent of the input's truth.
@@ -967,13 +972,13 @@ not inferred from filenames or the newest directory. Every selected product and
 its actual runtime is prepared/authenticated **before generation or scanning**.
 A Rust proof also supplies the already compiled C-static and C-shared consumers
 and the ctypes library, without another builder. Every maintained deployment,
-including Java and both Wasm modes, is in scope for all twelve supported families.
+including Java and both Wasm modes, is in scope for all thirteen supported families.
 Default-all scans do not derive a mask from expected truth. Separate format
 selection and geometry controls exercise explicit masks.
 
 The current C-static, C-shared, Rust, Java and browser process consumers use
-[raw protocol 10](../tools/raw_protocol.py) with options contract 6 and capability
-`0x7ee70`. Scan and Find Regions requests are 16 TAB-separated fields:
+[raw protocol 11](../tools/raw_protocol.py) with options contract 6 and capability
+`0xfee70`. Scan and Find Regions requests are 16 TAB-separated fields:
 `width`, `height`, `stride`, `budget_ms`, `enabled_mask`, `ean_upc_subtypes`,
 `supplement_policy`, `itf_subtypes`, `itf_min_length`, `itf_max_length`,
 `qr_subtypes`, `pdf417_subtypes`, `databar_subtypes`, `databar_read_linked_component`,
@@ -985,9 +990,9 @@ word must be `1` (read, the typed default) or `0` (skip) even with the DataBar
 family disabled. Responses echo the submitted selection, including all three
 child masks and the linked-component word, not an effective mask recomputed after
 dropping empty children. Decoded records carry nullable `qr_info`,
-`pdf417_info` and `data_bar_info` arms for the observed QR subtype, PDF417
-variant and DataBar layout respectively. Prior wire versions are retained
-only for explicit historical replay.
+`pdf417_info`, `data_bar_info` and `han_xin_info` arms for their corresponding
+families. The Han Xin arm is non-null only for decoded Han Xin records. Prior
+wire versions retain their own schemas, selections and schedules for historical replay.
 
 Each consumer executes one image at a time with separate full-scan and
 supplied-independent-geometry sessions. Finished outputs must contain exactly one

@@ -26,7 +26,8 @@
   <fieldset><legend>Still image</legend>
     <label>Image <input id="file" type="file" accept="image/*"></label>
     <label>Formats <select id="formats"><option value="all">All supported</option><option value="none">None</option>
-      <option value="retail">EAN/UPC</option><option value="micro">MicroPDF417 only</option></select></label>
+      <option value="retail">EAN/UPC</option><option value="micro">MicroPDF417 only</option>
+      <option value="hanxin">Han Xin Code</option></select></label>
     <label>Still-image budget (ms; 0 = unlimited) <input id="budget" type="number" min="0" step="1" value="0" required></label>
     <p>Scan locates and reads. Find returns only geometry. Decode reuses Find's proposals on this image, or uses your external corners. Each click has its own budget.</p>
     <label>External corners (optional; eight pixel coordinates in perimeter order)

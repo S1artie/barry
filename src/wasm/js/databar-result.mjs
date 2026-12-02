@@ -12,6 +12,7 @@ const detailKey = new Map([
   ['QR_CODE', 'qrInfo'], ['DATA_MATRIX', 'dataMatrixInfo'], ['PDF417', 'pdf417Info'],
   ['AZTEC', 'aztecInfo'], ['MAXICODE', 'maxicodeInfo'], ['GS1_DATABAR', 'dataBarInfo'],
   ['DOTCODE', 'dotcodeInfo'], ['EAN_UPC', 'eanUpcInfo'], ['ITF', 'itfInfo'],
+  ['HAN_XIN', 'hanXinInfo'],
 ]);
 
 /** Narrow a decoded record without inferring missing evidence from its text or selection. */
@@ -266,6 +267,95 @@ function validateItfInfo(barcode, {itfSubtypeMask, itfMinLength, itfMaxLength}) 
   }
 }
 
+// Total minus data codewords, by version and level. These parity limits were
+// cross-checked across Zint hx_total_codewords/hx_data_codewords and BWIPP hanxin.metrics.
+// https://github.com/zint/zint/blob/4896136bdbebb1a0908a5cc419513efa5bf4bf70/backend/hanxin.h#L38-L91
+// https://github.com/bwipp/postscriptbarcode/blob/3f2f6f316c6647411614caf34ce2893725f553eb/src/hanxin.ps.src#L183-L521
+const hanXinParity = [
+  [4, 8, 12, 16], [6, 12, 18, 22], [8, 16, 24, 30],
+  [8, 16, 24, 32], [12, 20, 32, 42], [14, 26, 38, 50],
+  [16, 30, 46, 60], [18, 36, 54, 70], [22, 40, 62, 82],
+  [24, 46, 72, 94], [26, 48, 74, 96], [28, 54, 84, 108],
+  [32, 60, 94, 122], [36, 68, 104, 136], [40, 74, 114, 150],
+  [44, 82, 126, 164], [48, 90, 138, 180], [52, 98, 150, 196],
+  [56, 106, 162, 212], [60, 114, 176, 228], [66, 124, 190, 246],
+  [68, 126, 194, 254], [72, 136, 208, 272], [78, 146, 224, 290],
+  [82, 156, 238, 310], [88, 166, 254, 332], [94, 176, 270, 352],
+  [100, 186, 286, 372], [106, 198, 302, 396], [112, 210, 322, 418],
+  [118, 222, 340, 442], [120, 226, 346, 452], [128, 238, 366, 476],
+  [134, 250, 384, 502], [140, 264, 404, 526], [148, 276, 424, 554],
+  [154, 290, 444, 580], [162, 304, 466, 606], [170, 318, 486, 634],
+  [176, 332, 508, 664], [180, 338, 518, 676], [188, 352, 540, 706],
+  [196, 368, 564, 734], [204, 382, 586, 766], [212, 398, 610, 796],
+  [220, 414, 634, 828], [230, 430, 660, 860], [238, 446, 684, 894],
+  [242, 454, 696, 908], [252, 470, 722, 942], [260, 488, 748, 976],
+  [270, 506, 776, 1012], [280, 524, 802, 1048], [288, 542, 830, 1084],
+  [298, 560, 858, 1120], [308, 578, 888, 1158], [318, 598, 916, 1196],
+  [324, 606, 930, 1212], [334, 626, 960, 1252], [344, 646, 990, 1290],
+  [354, 666, 1020, 1326], [366, 686, 1052, 1372], [376, 706, 1084, 1414],
+  [388, 728, 1116, 1456], [400, 748, 1148, 1498], [404, 758, 1162, 1516],
+  [416, 780, 1196, 1560], [428, 802, 1230, 1604], [440, 824, 1264, 1650],
+  [452, 848, 1300, 1694], [464, 870, 1334, 1740], [476, 894, 1370, 1786],
+  [488, 916, 1406, 1834], [502, 940, 1442, 1882], [508, 952, 1458, 1902],
+  [520, 976, 1496, 1952], [534, 1000, 1534, 2000], [546, 1024, 1572, 2050],
+  [560, 1050, 1610, 2100], [574, 1076, 1650, 2152], [588, 1102, 1688, 2202],
+  [602, 1128, 1728, 2254], [608, 1140, 1748, 2278], [622, 1166, 1788, 2332],
+];
+
+function countedHanXinText(text) {
+  const maxBytes = 13056;
+  if (typeof text !== 'string' || text.length > maxBytes) return false;
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const word = text.charCodeAt(i);
+    if (word < 0x80) bytes += 1;
+    else if (word < 0x800) bytes += 2;
+    else if (word < 0xd800 || word >= 0xe000) bytes += 3;
+    else {
+      if (word >= 0xdc00 || !integer(text.charCodeAt(++i), 0xdc00, 0xdfff)) return false;
+      bytes += 4;
+    }
+    if (bytes > maxBytes) return false;
+  }
+  return true;
+}
+
+/** Validate the active arm, or its Playwright-serialized byte-array representation.
+ * The payload does not retain mode boundaries, so do not reproject its text here. */
+export function validateHanXinInfo(barcode, serialized = false) {
+  const fail = () => { throw new Error('invalid Han Xin metadata, text or evidence'); };
+  if (!Object.hasOwn(barcode, 'hanXinInfo')) fail();
+  const {hanXinInfo: info, text} = barcode;
+  if (barcode.symbology !== 'HAN_XIN') {
+    if (info !== null) fail();
+    return null;
+  }
+  for (const [family, key] of detailKey) {
+    if (family !== 'HAN_XIN' && barcode[key] !== null) fail();
+  }
+  if (barcode.votes !== 1 || barcode.scanlines !== 0 ||
+      !Number.isFinite(barcode.fitError) || barcode.fitError < 0 ||
+      !fields(info, ['payloadBytes', 'hasText', 'version', 'level', 'mask', 'correctedCodewords', 'gs1', 'eciControls'])) fail();
+  const {payloadBytes, hasText, version, level, mask, correctedCodewords, gs1, eciControls} = info;
+  if (!integer(version, 1, 84) || !integer(level, 1, 4) || !integer(mask, 0, 3) ||
+      !integer(correctedCodewords, 0, hanXinParity[version - 1][level - 1]) ||
+      typeof hasText !== 'boolean' || typeof gs1 !== 'boolean' ||
+      !(hasText ? countedHanXinText(text) : text === '') ||
+      !(serialized ? Array.isArray(payloadBytes) : payloadBytes instanceof Uint8Array &&
+        payloadBytes.buffer instanceof ArrayBuffer && payloadBytes.byteOffset === 0 &&
+        payloadBytes.byteLength === payloadBytes.buffer.byteLength) ||
+      payloadBytes.length > 7827 || !Array.isArray(eciControls) || eciControls.length > 2176 ||
+      (gs1 && eciControls.length !== 0)) fail();
+  if (serialized) for (const byte of payloadBytes) if (!integer(byte, 0, 255)) fail();
+  let offset = 0;
+  for (const control of eciControls) {
+    if (!fields(control, ['offset', 'assignment']) || !integer(control.offset, offset, payloadBytes.length) ||
+        !integer(control.assignment, 0, 999999)) fail();
+    offset = control.offset;
+  }
+  return info;
+}
+
 function derivedPdf417Subtype() {
   return this.variant === 'micro' ? 'MICROPDF417' : 'STANDARD';
 }
@@ -280,6 +370,13 @@ export function ownBarcodeResults(result, selection) {
     validateItfInfo(barcode, selection);
     validateEanUpcInfo(barcode, selection);
     validateDotCodeInfo(barcode);
+    const hanXin = validateHanXinInfo(barcode);
+    if (hanXin !== null) {
+      for (const control of hanXin.eciControls) Object.freeze(control);
+      Object.freeze(hanXin.eciControls);
+      Object.freeze(hanXin);
+    }
+    Object.defineProperty(barcode, 'hanXinInfo', {writable: false, configurable: false});
     const info = validateDataBarInfo(barcode, selection.dataBarSubtypeMask, selection.dataBarReadLinkedComponent);
     const qr = validateQrInfo(barcode, selection.qrSubtypeMask);
     const pdf = validatePdf417Info(barcode, selection.pdf417SubtypeMask);

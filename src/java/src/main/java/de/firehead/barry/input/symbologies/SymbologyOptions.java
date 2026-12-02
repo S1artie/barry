@@ -52,6 +52,7 @@ public interface SymbologyOptions {
             case MAXICODE: return MaxiCodeOptions.defaults();
             case GS1_DATABAR: return DataBarOptions.defaults();
             case DOTCODE: return DotCodeOptions.defaults();
+            case HAN_XIN: return HanXinOptions.defaults();
             case EAN_UPC: return EanUpcOptions.defaults();
             case ITF: return ItfOptions.defaults();
             default: throw new AssertionError(family);

@@ -66,8 +66,8 @@ def _mock_smoke(products, owner, *, controls=_ordinary_manifest, authenticate=No
         source_bundle["selected_types"] = selected
         return source_bundle
 
-    def dataset(root, name, path, *, write_raw):
-        assert not write_raw
+    def dataset(root, name, path, *, write_raw, historical=False):
+        assert not write_raw and not historical
         declared = next(item for item in source_bundle["datasets"] if item["symbology"] == name)
         return declared, [case for case in source_bundle["cases"] if case["symbology"] == name]
 
@@ -153,7 +153,7 @@ class FunctionalGradingTests(unittest.TestCase):
             self.assertTrue(all(witness is control for _, witness, _ in checks))
             options = [(label, opts) for label, _, opts in checks]
             self.assertEqual([opts["symbology_mask"] for label, opts in options if label == "dotcode-unknown-bit"],
-                             [0x80000, 0x90000])
+                             [0x100000, 0x110000])
             self.assertEqual(options[-5:], [
                 ("dotcode-deadline", {"symbology_mask": 0x10000, "budget_ms": 1}),
                 ("dotcode-only", {"symbology_mask": 0x10000}),
@@ -232,7 +232,7 @@ class FunctionalGradingTests(unittest.TestCase):
     def test_named_composites_reuse_owners_and_replay_the_submitted_preference(self):
         import generated_special_cases as gate
         from barry_testdata.special_cases import _DATABAR_DEFINITIONS
-        from raw_protocol import request_options, retained_subtype_request_options
+        from raw_protocol import request_options, retained_subtype_request_options, supported_mask
         from test_generated_special_cases import retail_region, special_fixture
 
         # Represent the distinct full/primary polygons without requiring a scanner
@@ -346,18 +346,20 @@ class FunctionalGradingTests(unittest.TestCase):
 
                 # Replay the predecessor schedule with exactly the nine old words.
                 original = [row for row in rows if row.get("selection") in (None, "pdf-empty")]
+                supported_raw9 = supported_mask("rust", protocol_version=9)
                 for row in original:
                     request = row["request_options"]
                     options = retained_subtype_request_options(
-                        0, request["enabled_mask"], 15, 0, request["max_regions"], pdf417_subtypes=request["pdf417_subtypes"])
+                        0, request["enabled_mask"] & supported_raw9, 15, 0, request["max_regions"],
+                        pdf417_subtypes=request["pdf417_subtypes"])
                     row["request_options"] = row["result"]["request_options"] = options
                     self.assertNotIn(word, options)
                 old = gate._summarize(bundle, calls, original, summary["outcomes_path"], "raw9", retained_subtypes=True)
                 self.assertTrue(old["passed"])
                 self.assertEqual(old["scheduled"], 12)
 
-    def test_raw10_probe_preserves_exact_wire_order_and_rejects_stale_ready(self):
-        from generated_smoke import _raw10_witness
+    def test_raw11_probe_preserves_exact_wire_order_and_rejects_stale_ready(self):
+        from generated_smoke import _raw11_witness
         from raw_protocol import request_options
 
         control = {"role": "qr-micro-m1-12345", "file": "qr-micro-m1-12345.gray",
@@ -371,8 +373,8 @@ class FunctionalGradingTests(unittest.TestCase):
                                    databar_read_linked_component=0)
         allocation = {"available_cpus": 1, "participant_limit": 1, "pool_helpers": 0,
                       "participants_used": 0, "peak_participants": 0}
-        ready = {"ready": True, "operation": "scan", "protocol_version": 10, "options_contract": 6,
-                 "supported_symbologies": 0x7ee70, "execution": allocation}
+        ready = {"ready": True, "operation": "scan", "protocol_version": 11, "options_contract": 6,
+                 "supported_symbologies": 0xfee70, "execution": allocation}
         errors = [{"error": value} for value in (
             "field count", "field count", "field count", "invalid selection", "invalid selection",
             "invalid selection", "invalid selection", "invalid unsigned field", "invalid selection",
@@ -393,7 +395,7 @@ class FunctionalGradingTests(unittest.TestCase):
 
             reply(ready, result)
             outcome = {}
-            _raw10_witness("rust", ["owner", "--ready"], cases, directory, outcome)
+            _raw11_witness("rust", ["owner", "--ready"], cases, directory, outcome)
             frame = [line.split("\t") for line in run.call_args.kwargs["input"].decode("utf-8").splitlines()]
             self.assertEqual([len(row) for row in frame], [9, 12, 15, *([16] * 12)])
             self.assertTrue(all(row[-1] == str(directory / "invalid-request-must-not-open.gray") for row in frame[:-1]))
@@ -406,13 +408,13 @@ class FunctionalGradingTests(unittest.TestCase):
             self.assertEqual(outcome["request_options"], [expected])
             grade.assert_called_once_with(result, control, "scan", **options)
 
-            reply({**ready, "protocol_version": 9, "options_contract": 5}, result)
+            reply({**ready, "protocol_version": 10, "supported_symbologies": 0x7ee70}, result)
             with self.assertRaisesRegex(ValueError, "readiness"):
-                _raw10_witness("rust", ["owner", "--ready"], cases, directory, {})
+                _raw11_witness("rust", ["owner", "--ready"], cases, directory, {})
 
             reply(ready, {**result, "request_options": {**expected, "databar_read_linked_component": 1}})
             with self.assertRaisesRegex(RuntimeError, "options identity"):
-                _raw10_witness("rust", ["owner", "--ready"], cases, directory, {})
+                _raw11_witness("rust", ["owner", "--ready"], cases, directory, {})
 
     def test_prepared_browser_selftest_requires_matching_serial_or_threaded_ack(self):
         from generated_smoke import _browser_selftest
@@ -537,7 +539,7 @@ class FunctionalGradingTests(unittest.TestCase):
             for target in ("wasm", "wasm-threads"):
                 products[target]["commands"]["selftest_commands"] = {target: [target + "-selftest"]}
             with (_mock_smoke(products, Owner, fixture=fixture) as full_corpus,
-                  mock.patch.object(smoke, "_cpp_witness"), mock.patch.object(smoke, "_raw10_witness"),
+                  mock.patch.object(smoke, "_cpp_witness"), mock.patch.object(smoke, "_raw11_witness"),
                   mock.patch.object(smoke, "_browser_selftest")):
                 self.assertTrue(smoke.run_smoke({key: Path(key) for key in products}, output, workers=4, small=True))
             full_corpus.assert_not_called()
@@ -886,7 +888,7 @@ class FunctionalGradingTests(unittest.TestCase):
             return manifest
 
         def witnesses(controls, negatives, operation):
-            yield "aztec-unknown-bit", controls[0], {"symbology_mask": 0x80000}
+            yield "aztec-unknown-bit", controls[0], {"symbology_mask": 0x100000}
             yield "aztec-all-enabled", controls[0], {"budget_ms": 1000}
 
         def authenticate(*args):
@@ -921,7 +923,7 @@ class FunctionalGradingTests(unittest.TestCase):
                 budget = options.get("budget_ms", 0)
                 mask = options.get("symbology_mask")
                 self.assertEqual(capacities.exclusive, bool(budget))
-                if mask == 0x80000:
+                if mask == 0x100000:
                     traces[owner.key].append("invalid")
                     raise ValueError("unknown selection word")
                 if budget:

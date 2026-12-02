@@ -107,6 +107,7 @@ final class ImageViewController: UIViewController, UIDocumentPickerDelegate {
             family("GS1 DataBar", BARRY_GS1_DATABAR, dataBarSubtypes, dataBarSwitches,
                    extra: [switchRow("Read linked component", dataBarReadLinkedComponent), explanation]),
             family("DotCode", BARRY_DOTCODE),
+            family("Han Xin Code", BARRY_HAN_XIN),
             family("EAN/UPC", BARRY_EAN_UPC, retailSubtypes, subtypeSwitches, extra: [supplement]),
             family("ITF", BARRY_ITF, itfSubtypes, itfSwitches, extra: [bounds])])
         updateFormatControls()

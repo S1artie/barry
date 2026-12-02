@@ -26,9 +26,9 @@ python "$SAMPLES/live_frames.py" --mode batch
 `--library` on the sample, like `NativeScanner(path=...)`, overrides the
 environment. An invalid explicit selection fails, without trying another
 library or loading a camera. The backend diagnostic checks the absolute path,
-process key, ABI 15, options 6 and mask `0x7ee70`, without allocating a scanner.
-The [family table](../../README.md#formats) lists all twelve supported parents.
-MicroPDF417 belongs to `PDF417`; it is not a thirteenth family.
+process key, ABI 16, options 6 and mask `0xfee70`, without allocating a scanner.
+The [family table](../../README.md#formats) lists all thirteen supported parents.
+MicroPDF417 is a `PDF417` subtype, not another family.
 
 ## Asyncio: preview differs from batch
 

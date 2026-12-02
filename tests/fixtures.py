@@ -1,14 +1,58 @@
 # MIT License - see LICENSE file in the project root for details.
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Barry contributors
-"""Independent test-only EAN-13 renderer. Encoding follows ISO EAN tables."""
+"""Independent test-only symbol rendering and geometry fixtures."""
 from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
 from PIL import Image, ImageFilter
 
 L = ("0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011")
 G = ("0100111", "0110011", "0011011", "0100001", "0011101", "0111001", "0000101", "0010001", "0001001", "0010111")
 R = ("1110010", "1100110", "1101100", "1000010", "1011100", "1001110", "1010000", "1000100", "1001000", "1110100")
 PARITY = (0x00, 0x0B, 0x0D, 0x0E, 0x13, 0x19, 0x1C, 0x15, 0x16, 0x1A)
+
+
+def hanxin_app_witnesses(*case_ids):
+    """Render authenticated Zint/BWIPP matrices without a scanner or writer dependency."""
+    spec = Path(__file__).with_name("fixtures") / "hanxin_app_witnesses.json"
+
+    def banks():
+        for witness in json.loads(spec.read_text(encoding="utf-8"))["witnesses"]:
+            if case_ids and witness["case_id"] not in case_ids:
+                continue
+            size = witness["dimension"]
+            packed = bytes.fromhex(witness["matrix_hex"])
+            modules = bytes((packed[i // 8] >> (7 - i % 8)) & 1 for i in range(size * size))
+            if hashlib.sha256(modules).hexdigest() != witness["modules_sha256"]:
+                raise ValueError(f"changed Han Xin writer matrix: {witness['case_id']}")
+            yield witness, size, modules
+        bwipp_ids = ("gs1-bwipp-04", "gs1-bwipp-14")
+        if case_ids and not set(case_ids).intersection(bwipp_ids):
+            return
+        oracle = Path(__file__).with_name("barry_testdata") / "hanxin-bwipp.json"
+        for row in json.loads(oracle.read_text(encoding="utf-8"))["rows"]:
+            if row["id"] not in bwipp_ids or case_ids and row["id"] not in case_ids:
+                continue
+            size = row["version"] * 2 + 21
+            matrix = row["matrix"].encode("ascii")
+            if len(matrix) != size * size or hashlib.sha256(matrix).hexdigest() != row["matrix_sha256"]:
+                raise ValueError(f"changed Han Xin writer matrix: {row['id']}")
+            yield {**row, "case_id": row["id"], "inverted": False}, size, bytes(m - 48 for m in matrix)
+
+    for witness, size, modules in banks():
+        pitch, quiet = 6, 3
+        edge, far = quiet * pitch, (quiet + size) * pitch
+        frame_size = far + edge
+        background, foreground = (0, 255) if witness["inverted"] else (255, 0)
+        with Image.frombytes("L", (size, size), modules.translate(bytes([background, foreground]) + bytes(254))) as matrix:
+            with matrix.resize((size * pitch, size * pitch), Image.Resampling.NEAREST) as body:
+                frame = Image.new("L", (frame_size, frame_size), background)
+                frame.paste(body, (edge, edge))
+        yield witness, frame, [edge, edge, far, edge, far, far, edge, far]
 
 
 def encode(text: str, *, validate: bool = True) -> str:

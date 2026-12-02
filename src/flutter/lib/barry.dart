@@ -39,6 +39,7 @@ export 'src/model.dart'
         EciTransition,
         ExecutionInfo,
         GrayFrame,
+        HanXinInfo,
         ItfInfo,
         ItfOptions,
         ItfSubtype,

@@ -29,6 +29,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--llvm', required=True, type=Path, help='LLVM 23 installation prefix')
     parser.add_argument('--dart', type=Path, help='Dart executable; defaults to dart on PATH')
+    parser.add_argument('--offline', action='store_true', help='use the existing pub cache only')
     args = parser.parse_args()
     executable = args.dart or shutil.which('dart')
     if executable is None:
@@ -45,7 +46,10 @@ def main():
         (scratch / 'pubspec.yaml').write_text(PUBSPEC, encoding='utf-8')
         shutil.copyfile(HERE / 'generator.lock', scratch / 'pubspec.lock')
         shutil.copyfile(HERE / 'generate.dart', scratch / 'generate.dart')
-        subprocess.run([dart, 'pub', 'get', '--enforce-lockfile'], cwd=scratch, env=env, check=True)
+        get = [dart, 'pub', 'get', '--enforce-lockfile']
+        if args.offline:
+            get.append('--offline')
+        subprocess.run(get, cwd=scratch, env=env, check=True)
         subprocess.run([dart, 'run', 'generate.dart', str(PROJECT), str(libclang), resource_dir, sdk],
                        cwd=scratch, env=env, check=True)
 

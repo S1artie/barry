@@ -17,6 +17,7 @@ use crate::maxicode::source::{Frontend as MaxiCodeFrontend, Progress as MaxiCode
 use crate::databar::source::{Constituents as DataBarConstituents, Frontend as DataBarFrontend,
     Progress as DataBarProgress};
 use crate::dotcode::source::{DotOnly, Frontend as DotCodeFrontend, Progress as DotCodeProgress};
+use crate::hanxin::source::{Frontend as HanXinFrontend, Progress as HanXinProgress};
 use crate::pdf417::Pdf417Frontend;
 
 #[path = "parallel.rs"]
@@ -72,6 +73,11 @@ pub(crate) const DOTCODE_READY: i64 = 9;
 /// Fitted DotCode lattice, not eligible for another family decoder.
 pub(crate) const DOTCODE_ORIGIN: i64 = 7;
 
+/// Serial Han Xin source opportunity has yielded its current proposal prefix.
+pub(crate) const HAN_XIN_READY: i64 = 10;
+/// Finder/structure-supported Han Xin geometry, independent of message eligibility.
+pub(crate) const HAN_XIN_ORIGIN: i64 = 8;
+
 pub(crate) fn aztec_source_status(progress: AztecProgress) -> (bool, i64) {
     match progress {
         AztecProgress::Pending => (false, 0),
@@ -105,6 +111,15 @@ pub(crate) fn dotcode_source_status(progress: DotCodeProgress) -> (bool, i64) {
         DotCodeProgress::Done => (true, 0),
         DotCodeProgress::Deadline => (true, 1),
         DotCodeProgress::WorkLimit => (true, 3),
+    }
+}
+
+pub(crate) fn han_xin_source_status(progress: HanXinProgress) -> (bool, i64) {
+    match progress {
+        HanXinProgress::Pending => (false, 0),
+        HanXinProgress::Done => (true, 0),
+        HanXinProgress::Deadline => (true, 1),
+        HanXinProgress::WorkLimit => (true, 3),
     }
 }
 
@@ -360,6 +375,11 @@ pub struct LocalizationCoordinator {
     dotcode_count: usize,
     pub(crate) dotcode_done: bool,
     dotcode_next: bool,
+    pub(crate) han_xin: Box<HanXinFrontend>,
+    han_xin_regions: RegionSlots,
+    han_xin_count: usize,
+    pub(crate) han_xin_done: bool,
+    han_xin_next: bool,
     dot_only: DotOnly,
     dot_only_pixels: usize,
     /// QR source frontend and source classification scratch.
@@ -535,6 +555,11 @@ impl LocalizationCoordinator {
             dotcode_count: 0,
             dotcode_done: false,
             dotcode_next: true,
+            han_xin: Box::new(HanXinFrontend::new()),
+            han_xin_regions: barry_core__cnn_region_slots(records, 128),
+            han_xin_count: 0,
+            han_xin_done: false,
+            han_xin_next: true,
             matrix: __field_matrix,
             datamatrix: __field_datamatrix,
             slots: __field_slots,
@@ -607,6 +632,10 @@ impl LocalizationCoordinator {
         self.dotcode_count = 0;
         self.dotcode_done = !requested.has_dotcode();
         self.dotcode_next = !self.dotcode_done;
+        self.han_xin.reset();
+        self.han_xin_count = 0;
+        self.han_xin_done = !requested.has_han_xin();
+        self.han_xin_next = !self.han_xin_done;
         self.source_ready = None;
         self.awaiting = false;
         self.started = false;
@@ -698,6 +727,10 @@ impl LocalizationCoordinator {
         self.dotcode_count = 0;
         self.dotcode_done = !self.requested.has_dotcode();
         self.dotcode_next = !self.dotcode_done;
+        self.han_xin.reset();
+        self.han_xin_count = 0;
+        self.han_xin_done = !self.requested.has_han_xin();
+        self.han_xin_next = !self.han_xin_done;
         if self.sources.attached() {
             self.matrix.count = 0;
             self.datamatrix.count = 0;
@@ -811,6 +844,7 @@ impl LocalizationCoordinator {
             Some((self.maxicode_regions, self.maxicode_count, MATRIX_LIKE, false)),
             Some((self.databar_regions, self.databar_count, UNCERTAIN, true)),
             Some((self.dotcode_regions, self.dotcode_count, MATRIX_LIKE, false)),
+            Some((self.han_xin_regions, self.han_xin_count, MATRIX_LIKE, false)),
         ];
         for (slots, count, hint, databar) in source_banks.into_iter().flatten() {
             for index in 0..count {
@@ -1142,18 +1176,20 @@ impl LocalizationCoordinator {
             { let __barry_value = self.hint != unsafe { LINEAR_LIKE }; self.matrix_next = __barry_value; };
         }
         // Reopen bounded source work when the other serial services are exhausted.
-        if !self.aztec_next && !self.maxicode_next && !self.databar_next && !self.dotcode_next
+        if !self.aztec_next && !self.maxicode_next && !self.databar_next && !self.dotcode_next && !self.han_xin_next
             && self.linear_done && self.matrix_done && self.datamatrix_done && self.pdf417_done {
             self.aztec_next = !self.aztec_done;
             self.maxicode_next = !self.maxicode_done;
             self.databar_next = !self.databar_done;
             self.dotcode_next = !self.dotcode_done;
+            self.han_xin_next = !self.han_xin_done;
         }
-        if self.aztec_next || self.maxicode_next || self.databar_next || self.dotcode_next {
+        if self.aztec_next || self.maxicode_next || self.databar_next || self.dotcode_next || self.han_xin_next {
             let started = perf_counter();
             let opportunities = i64::from(!self.aztec_done) + i64::from(!self.maxicode_done)
                 + i64::from(!self.databar_done)
                 + i64::from(!self.dotcode_done)
+                + i64::from(!self.han_xin_done)
                 + i64::from(!self.linear_done) + i64::from(!self.matrix_done)
                 + i64::from(!self.datamatrix_done) + i64::from(!self.pdf417_done)
                 + i64::from(self.reserve_linear_work);
@@ -1191,6 +1227,23 @@ impl LocalizationCoordinator {
                     self._rebuild(records);
                 }
                 return MAXICODE_READY;
+            }
+            if self.han_xin_next && !self.databar_next && !self.dotcode_next {
+                let (done, stop) = han_xin_source_status(self.han_xin.advance(image, self.deadline, admit_until));
+                self.han_xin_done = done;
+                self.han_xin_next = false;
+                let count = self.han_xin.count();
+                for index in self.han_xin_count..count {
+                    parallel::han_xin_geometry(self.han_xin_regions.get(records, index as i64),
+                        self.han_xin.candidate(index), image);
+                }
+                self.localization_ms += (perf_counter() - started) * 1000.;
+                self._observe_stop(stop);
+                if self.han_xin_count != count {
+                    self.han_xin_count = count;
+                    self._rebuild(records);
+                }
+                return HAN_XIN_READY;
             }
             if !self.databar_next {
                 let (done, stop) = dotcode_source_status(self.dotcode.advance(image, self.deadline, admit_until));
@@ -1240,6 +1293,7 @@ impl LocalizationCoordinator {
                 self.maxicode_next = !self.maxicode_done;
                 self.databar_next = !self.databar_done;
                 self.dotcode_next = !self.dotcode_done;
+                self.han_xin_next = !self.han_xin_done;
             }
             self.localization_ms += (perf_counter() - started) * 1000.0;
             if self.pdf417_done {
@@ -1256,6 +1310,7 @@ impl LocalizationCoordinator {
                 + i64::from(!self.maxicode_done)
                 + i64::from(!self.databar_done)
                 + i64::from(!self.dotcode_done)
+                + i64::from(!self.han_xin_done)
                 + i64::from(self.reserve_linear_work);
             let admit_until = parallel::matrix_admit_until(started, self.deadline, opportunities);
             if (!self.datamatrix_done) && ((self.matrix_family_next == 0_i64) || self.matrix_done) {
@@ -1275,6 +1330,7 @@ impl LocalizationCoordinator {
                 self.maxicode_next = !self.maxicode_done;
                 self.databar_next = !self.databar_done;
                 self.dotcode_next = !self.dotcode_done;
+                self.han_xin_next = !self.han_xin_done;
                 self.localization_ms += (perf_counter() - started) * 1000.0_f64;
                 if self.datamatrix_done {
                     let mut dm_stop: i64 = self.datamatrix.stop_code.clone();
@@ -1302,6 +1358,7 @@ impl LocalizationCoordinator {
                 self.maxicode_next = !self.maxicode_done;
                 self.databar_next = !self.databar_done;
                 self.dotcode_next = !self.dotcode_done;
+                self.han_xin_next = !self.han_xin_done;
                 self.localization_ms += (perf_counter() - started) * 1000.0_f64;
                 if self.matrix_done {
                     self._observe_stop(self.matrix.stop_code.clone());
@@ -1314,9 +1371,9 @@ impl LocalizationCoordinator {
             { let __barry_value = true; self.awaiting = __barry_value; };
             return unsafe { LINEAR_VIEW };
         }
-        if !self.matrix_done || !self.datamatrix_done || !self.pdf417_done
-            || !self.aztec_done || !self.maxicode_done || !self.databar_done || !self.dotcode_done {
-            panic!("{}", "matrix opportunity was not consumed".to_string());
+        if !self.matrix_done || !self.datamatrix_done || !self.pdf417_done || !self.aztec_done
+            || !self.maxicode_done || !self.databar_done || !self.dotcode_done || !self.han_xin_done {
+            panic!("matrix opportunity was not consumed");
         }
         self.finish_status();
         return unsafe { LOCALIZATION_DONE };
@@ -1384,6 +1441,7 @@ impl LocalizationCoordinator {
                 4 => self.maxicode_done = done,
                 5 => self.databar_done = done,
                 6 => self.dotcode_done = done,
+                7 => self.han_xin_done = done,
                 _ => unreachable!(),
             }
             self._observe_stop(stop);
@@ -1398,7 +1456,8 @@ impl LocalizationCoordinator {
         let counts = self.sources.publish(records,
             [Some(self.datamatrix.regions), Some(self.matrix.regions),
                 self.pdf417.as_ref().map(|pdf| pdf.regions), Some(self.aztec_regions),
-                Some(self.maxicode_regions), Some(self.databar_regions), Some(self.dotcode_regions)],
+                Some(self.maxicode_regions), Some(self.databar_regions), Some(self.dotcode_regions),
+                Some(self.han_xin_regions)],
             &mut self.databar_constituents);
         if let Some(pdf) = self.pdf417.as_deref_mut() { self.sources.copy_pdf_candidates(pdf); }
         let changed = self.datamatrix_count != counts[0] as i64
@@ -1407,6 +1466,7 @@ impl LocalizationCoordinator {
             || self.maxicode_count != counts[4]
             || self.databar_count != counts[5]
             || self.dotcode_count != counts[6]
+            || self.han_xin_count != counts[7]
             || self.pdf417.as_ref().is_some_and(|pdf| pdf.count != previous_pdf_count);
         self.datamatrix_count = counts[0] as i64;
         self.matrix_count = counts[1] as i64;
@@ -1414,6 +1474,7 @@ impl LocalizationCoordinator {
         self.maxicode_count = counts[4];
         self.databar_count = counts[5];
         self.dotcode_count = counts[6];
+        self.han_xin_count = counts[7];
         self.datamatrix.count = counts[0] as i64;
         self.matrix.count = counts[1] as i64;
         if changed { self._rebuild(records); }

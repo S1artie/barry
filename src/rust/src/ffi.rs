@@ -1,14 +1,14 @@
 // MIT License - see LICENSE file in the project root for details.
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Barry contributors
-//! ABI15 native transport and panic/borrow containment.
+//! ABI16 native transport and panic/borrow containment.
 //! Callers own all pointed-to allocations and keep them live and exclusively
 //! available throughout the synchronous call. Numeric range checks cannot prove
 //! that arbitrary addresses are mapped, initialized or writable. All counted
 //! input/output ranges and the live handle must be pairwise disjoint, even when
 //! the caller believes an overlapping buffer will not be used. Helpers finish
 //! before borrowed image/geometry storage can be released.
-//! ABI15 and JNI11 expose twelve families. C records are detached snapshots,
+//! ABI16 exposes thirteen families. C records are detached snapshots,
 //! not pointers into reusable decoder scratch. A contained
 //! panic poisons the handle; only destruction remains supported.
 use super::*;
@@ -28,9 +28,9 @@ fn counted_dm_payload(record: &PortableBarcode) -> [u8; 4096] {
 
 /// Copy counted UTF8 bytes, including interior NUL, into a zero-filled ABI text array.
 /// Oversize generated text is an invariant panic, never silent truncation.
-fn counted_text(text: &str) -> [c_char; 8193] {
-    assert!(text.len() <= 8192, "generated barcode text exceeds ABI capacity");
-    let mut output = [0 as c_char; 8193];
+fn counted_text(text: &str) -> [c_char; hanxin::MAX_TEXT_BYTES + 1] {
+    assert!(text.len() <= hanxin::MAX_TEXT_BYTES, "generated barcode text exceeds ABI capacity");
+    let mut output = [0 as c_char; hanxin::MAX_TEXT_BYTES + 1];
     for (target, source) in output.iter_mut().zip(text.bytes()) {
         *target = source as c_char;
     }
@@ -67,6 +67,8 @@ pub const BARRY_DOTCODE: u32 = Symbology::DotCode as u32;
 pub const BARRY_EAN_UPC: u32 = Symbology::EanUpc as u32;
 /// Native symbology ID for Standard ITF, IATA 2 of 5 and ITF-14.
 pub const BARRY_ITF: u32 = Symbology::Itf as u32;
+/// Han Xin interoperability-profile family.
+pub const BARRY_HAN_XIN: u32 = Symbology::HanXin as u32;
 
 /// By-value C selection; all ten words are validated before processing.
 #[repr(C)]
@@ -490,26 +492,42 @@ const _: () = {
     assert!(std::mem::offset_of!(BarrySymbologySelection, databar_read_linked_component) == 36);
     assert!(size_of::<BarryQRInfo>() == 40 && align_of::<BarryQRInfo>() == 4);
     assert!(std::mem::offset_of!(BarryQRInfo, subtype) == 36);
-    assert!(size_of::<BarryFormatInfo>() == size_of::<BarryAztecInfo>());
-    assert!(align_of::<BarryFormatInfo>() == align_of::<BarryAztecInfo>());
-    #[cfg(target_pointer_width = "32")]
-    match align_of::<BarryBarcode>() {
-        4 => {
-            assert!(size_of::<BarryBarcode>() == 34048);
-            assert!(std::mem::offset_of!(BarryBarcode, format_info) == 12492);
-        }
-        8 => {
-            assert!(size_of::<BarryBarcode>() == 34056);
-            assert!(std::mem::offset_of!(BarryBarcode, format_info) == 12496);
-        }
+    assert!(size_of::<BarryHanXinECI>() == 8 && align_of::<BarryHanXinECI>() == 4);
+    assert!(size_of::<BarryHanXinInfo>() == 25268 && align_of::<BarryHanXinInfo>() == 4);
+    assert!(std::mem::offset_of!(BarryHanXinInfo, eci_controls) == 7860);
+    assert!(size_of::<BarryFormatInfo>() == size_of::<BarryHanXinInfo>());
+    let (size, offset) = match align_of::<BarryBarcode>() {
+        4 => (42624, 17356),
+        8 => (42632, 17360),
         _ => panic!("unexpected C record alignment"),
-    }
-    #[cfg(target_pointer_width = "64")]
-    {
-        assert!(size_of::<BarryBarcode>() == 34056 && align_of::<BarryBarcode>() == 8);
-        assert!(std::mem::offset_of!(BarryBarcode, format_info) == 12496);
-    }
+    };
+    assert!(size_of::<BarryBarcode>() == size);
+    assert!(std::mem::offset_of!(BarryBarcode, format_info) == offset);
 };
+
+/// One ECI assignment at a byte offset, including possible end of payload.
+#[repr(C)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct BarryHanXinECI {
+    pub offset: u16,
+    pub assignment: u32,
+}
+
+/// Fixed-capacity Han Xin bytes and independently counted controls.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct BarryHanXinInfo {
+    pub payload: [u8; hanxin::MAX_BYTES],
+    pub payload_length: u32,
+    pub has_text: u32,
+    pub version: u32,
+    pub level: u32,
+    pub mask: u32,
+    pub corrected_codewords: u32,
+    pub gs1: u32,
+    pub eci_count: u32,
+    pub eci_controls: [BarryHanXinECI; hanxin::MAX_ECI],
+}
 
 /// Native-aligned final union of BarryBarcode; the symbology ID selects its arm.
 #[repr(C)]
@@ -529,9 +547,31 @@ pub union BarryFormatInfo {
     pub ean_upc_info: BarryEanUpcInfo,
     /// ITF evidence for ID 19.
     pub itf_info: BarryItfInfo,
+    /// Han Xin evidence for ID 20.
+    pub han_xin_info: BarryHanXinInfo,
 }
 
 fn counted_format_info(record: &PortableBarcode) -> BarryFormatInfo {
+    if record.symbology == "HAN_XIN" {
+        let han = record.han_xin.as_deref().expect("missing validated Han Xin metadata");
+        let symbol = han.symbol.expect("missing validated Han Xin symbol");
+        let mut output: BarryFormatInfo = unsafe { std::mem::zeroed() };
+        let info = unsafe { &mut output.han_xin_info };
+        let bytes = han.payload.bytes();
+        info.payload[..bytes.len()].copy_from_slice(bytes);
+        info.payload_length = bytes.len() as u32;
+        info.has_text = u32::from(han.has_text);
+        info.version = u32::from(symbol.version);
+        info.level = u32::from(symbol.level);
+        info.mask = u32::from(symbol.mask);
+        info.corrected_codewords = u32::from(han.corrected_codewords);
+        info.gs1 = u32::from(han.payload.gs1());
+        info.eci_count = han.payload.eci().len() as u32;
+        for (target, source) in info.eci_controls.iter_mut().zip(han.payload.eci()) {
+            *target = BarryHanXinECI { offset: source.offset, assignment: source.assignment };
+        }
+        return output;
+    }
     if record.symbology == "ITF" {
         let itf = record.itf_info.expect("missing validated ITF metadata");
         let mut output: BarryFormatInfo = unsafe { std::mem::zeroed() };
@@ -649,9 +689,9 @@ fn counted_format_info(record: &PortableBarcode) -> BarryFormatInfo {
 #[derive(Clone, Copy)]
 pub struct BarryBarcode {
 /// Counted UTF-8 bytes; NUL/controls may occur before text_length.
-/// text[text_length..8193] is zero. Unavailable matrix text is empty.
-    pub text: [c_char; 8193],
-/// UTF-8 byte count, at most 8192; excludes the terminating zero.
+/// text[text_length..13057] is zero. Unavailable matrix text is empty.
+    pub text: [c_char; hanxin::MAX_TEXT_BYTES + 1],
+/// UTF-8 byte count, at most 13056 for Han Xin; other family limits are unchanged.
     pub text_length: u32,
 /// Canonical format identifier (C uses the numeric Symbology discriminant).
     pub symbology: u32,
@@ -681,6 +721,55 @@ pub struct BarryBarcode {
     pub dm_info: BarryDataMatrixInfo,
 /// Format-selected payload and control metadata.
     pub format_info: BarryFormatInfo,
+}
+
+/// Returns validated Han Xin evidence borrowed from the record, or null.
+///
+/// # Safety
+/// A nonnull aligned address must designate a readable tag. For Han Xin it
+/// must designate a live record with initialized Han Xin and common fields.
+/// The record must outlive the returned pointer and must not be mutated during use.
+#[no_mangle]
+pub unsafe extern "C" fn barry_barcode_han_xin(record: *const BarryBarcode) -> *const BarryHanXinInfo {
+    if record.is_null() || !aligned(record) || memory_range(record, 1).is_none()
+        || unsafe { (*record).symbology } != BARRY_HAN_XIN
+    {
+        return ptr::null();
+    }
+    let record = unsafe { &*record };
+    let info = unsafe { &record.format_info.han_xin_info };
+    let bytes = info.payload_length as usize;
+    let controls = info.eci_count as usize;
+    let text = record.text_length as usize;
+    if !(1..=84).contains(&info.version) || !(1..=4).contains(&info.level)
+        || info.mask > 3 || info.has_text > 1 || info.gs1 > 1
+        || (info.has_text == 0 && text != 0) || (info.gs1 != 0 && controls != 0)
+        || record.votes != 1 || record.scanlines != 0
+        || bytes > info.payload.len() || controls > info.eci_controls.len()
+        || text >= record.text.len()
+    {
+        return ptr::null();
+    }
+    let parity = hanxin::check_words(info.version as u8, info.level as u8);
+    if parity.is_none_or(|limit| info.corrected_codewords as usize > limit)
+        || record.text[text..].iter().any(|&byte| byte != 0)
+        || info.payload[bytes..].iter().any(|&byte| byte != 0)
+        || info.eci_controls[controls..].iter().any(|&eci| eci != BarryHanXinECI::default())
+    {
+        return ptr::null();
+    }
+    let mut previous = 0;
+    for eci in &info.eci_controls[..controls] {
+        if eci.offset < previous || usize::from(eci.offset) > bytes || eci.assignment > 999999 {
+            return ptr::null();
+        }
+        previous = eci.offset;
+    }
+    let utf8 = unsafe { std::slice::from_raw_parts(record.text.as_ptr().cast::<u8>(), text) };
+    if std::str::from_utf8(utf8).is_err() {
+        return ptr::null();
+    }
+    info
 }
 
 /// Returns a borrowed pointer to active EAN/UPC evidence with valid counted text.
@@ -922,10 +1011,10 @@ impl From<ExecutionInfo> for BarryExecutionInfo {
     }
 }
 
-/// Returns native C ABI version 15; no owner or image is needed.
+/// Returns native C ABI version 16; no owner or image is needed.
 #[no_mangle]
 pub extern "C" fn barry_abi_version() -> u32 {
-    15
+    16
 }
 
 /// Returns options contract version 6, independently of ABI version.
@@ -934,7 +1023,7 @@ pub extern "C" fn barry_options_contract_version() -> u32 {
     OPTIONS_CONTRACT_VERSION
 }
 
-/// Returns all twelve native C family bits.
+/// Returns all thirteen native C family bits.
 #[no_mangle]
 pub extern "C" fn barry_supported_symbologies() -> u32 {
     SymbologySet::ALL.bits()
@@ -1203,7 +1292,7 @@ unsafe fn preflight<T>(
         && ranges.iter().all(Option::is_some) && nonoverlapping(&ranges)
 }
 
-/// Synchronously scans into caller-provided records under ABI15.
+/// Synchronously scans into caller-provided records under ABI16.
 /// Dimensions/stride follow the crate grayscale contract; final-row padding is
 /// unnecessary. budget_ms=0 is unlimited; max_regions is 1–128. A zero family
 /// mask is an explicit empty request. original_entry_seconds=0 captures entry here; a
@@ -1216,7 +1305,7 @@ unsafe fn preflight<T>(
 /// Positive u64 budgets retain their full range without a 1000-ms ceiling;
 /// finite scans reserve the final 3 ms for finalization. A valid 1-ms call
 /// validates then returns OK with zero records and DEADLINE. Family bit (ID-1)
-/// selects each family (`0x7ee70`=all), with separate QR, PDF417, DataBar,
+/// selects each family (`0xfee70`=all), with separate QR, PDF417, DataBar,
 /// EAN/UPC and ITF subtype bits, supplement policy and inclusive ITF digit bounds. Unknown values or
 /// invalid bounds are INVALID_ARGUMENT even if the related family is disabled.
 /// Known unsupported families are UNSUPPORTED_SYMBOLOGY.
@@ -1517,7 +1606,7 @@ mod tests {
     }
 
     #[test]
-    fn abi15_layout_matches_the_native_aligned_c_header() {
+    fn abi16_layout_matches_the_native_aligned_c_header() {
         use std::mem::offset_of;
         assert_eq!(offset_of!(BarrySymbologySelection, enabled), 0);
         assert_eq!(offset_of!(BarrySymbologySelection, ean_upc_subtypes), 4);
@@ -1549,18 +1638,73 @@ mod tests {
         assert_eq!(offset_of!(BarryDotCodeInfo, macro_format), 3685);
         assert_eq!(offset_of!(BarryDotCodeInfo, payload_length), 3688);
         assert_eq!(offset_of!(BarryDotCodeInfo, eci_controls), 3732);
-        assert_eq!((size_of::<BarryFormatInfo>(), align_of::<BarryFormatInfo>()), (21556, 4));
+        assert_eq!((size_of::<BarryFormatInfo>(), align_of::<BarryFormatInfo>()), (25268, 4));
+        assert_eq!(offset_of!(BarryHanXinInfo, payload_length), 7828);
+        assert_eq!(offset_of!(BarryHanXinECI, assignment), 4);
+        assert_eq!(offset_of!(BarryFormatInfo, han_xin_info), 0);
         assert_eq!(offset_of!(BarryAztecInfo, payload_length), 8192);
         assert_eq!(offset_of!(BarryAztecInfo, eci_controls), 8244);
         let shift = if align_of::<f64>() == 8 { 0 } else { 4 };
-        assert_eq!(offset_of!(BarryBarcode, corners), 8224 - shift);
-        assert_eq!(offset_of!(BarryBarcode, qr_info), 8304 - shift);
-        assert_eq!(offset_of!(BarryBarcode, dm_payload), 8344 - shift);
-        assert_eq!(offset_of!(BarryBarcode, dm_info), 12444 - shift);
-        assert_eq!(offset_of!(BarryBarcode, format_info), 12496 - shift);
-        let size = if shift == 0 { 34056 } else { 34048 };
+        assert_eq!(offset_of!(BarryBarcode, corners), 13088 - shift);
+        assert_eq!(offset_of!(BarryBarcode, qr_info), 13168 - shift);
+        assert_eq!(offset_of!(BarryBarcode, dm_payload), 13208 - shift);
+        assert_eq!(offset_of!(BarryBarcode, dm_info), 17308 - shift);
+        assert_eq!(offset_of!(BarryBarcode, format_info), 17360 - shift);
+        let size = if shift == 0 { 42632 } else { 42624 };
         assert_eq!((size_of::<BarryBarcode>(), align_of::<BarryBarcode>()), (size, align_of::<f64>()));
         assert_eq!(size_of::<[BarryBarcode; 2]>(), 2 * size);
+    }
+
+    #[test]
+    fn han_xin_accessor_handles_counted_controls_and_rejects_malformed_arms() {
+        let accessor = |record| unsafe { barry_barcode_han_xin(record) };
+        assert!(accessor(ptr::null()).is_null());
+        let mut record = std::mem::MaybeUninit::<BarryBarcode>::uninit();
+        let raw = record.as_mut_ptr();
+        unsafe { ptr::addr_of_mut!((*raw).symbology).write(BARRY_ITF) };
+        assert!(accessor(raw).is_null());
+
+        let mut record = sentinel();
+        record.symbology = BARRY_HAN_XIN;
+        record.text = counted_text("");
+        record.text_length = 0;
+        record.votes = 1;
+        record.scanlines = 0;
+        let mut info: BarryHanXinInfo = unsafe { std::mem::zeroed() };
+        info.version = 4;
+        info.level = 4;
+        info.mask = 3;
+        info.payload[..3].copy_from_slice(b"\0\xff\x1d");
+        info.payload_length = 3;
+        info.eci_count = 3;
+        info.eci_controls[..3].copy_from_slice(&[
+            BarryHanXinECI { offset: 0, assignment: 26 },
+            BarryHanXinECI { offset: 0, assignment: 999999 },
+            BarryHanXinECI { offset: 3, assignment: 3 },
+        ]);
+        record.format_info = BarryFormatInfo { han_xin_info: info };
+        assert_eq!(accessor(&record), unsafe { ptr::addr_of!(record.format_info.han_xin_info) });
+        for invalidate in [
+            (|info: &mut BarryHanXinInfo| info.version = 85) as fn(&mut BarryHanXinInfo),
+            |info| info.payload_length = 7828,
+            |info| info.eci_count = 2177,
+            |info| info.eci_controls[2].offset = 4,
+            |info| info.eci_controls[1].assignment = 1000000,
+            |info| info.eci_controls[0].offset = 1,
+            |info| info.gs1 = 1,
+            |info| info.corrected_codewords = 65535,
+            |info| info.payload[3] = 1,
+            |info| info.eci_controls[3].assignment = 26,
+        ] {
+            let mut bad = info;
+            invalidate(&mut bad);
+            record.format_info = BarryFormatInfo { han_xin_info: bad };
+            assert!(accessor(&record).is_null());
+        }
+        record.format_info = BarryFormatInfo { han_xin_info: info };
+        record.text = counted_text("unexpected");
+        record.text_length = 10;
+        assert!(accessor(&record).is_null());
     }
 
     #[test]
@@ -1811,7 +1955,7 @@ mod tests {
     }
 
     fn sentinel() -> BarryBarcode {
-        BarryBarcode { text: [42; 8193], text_length: 99, symbology: 5, left: 101, top: 102,
+        BarryBarcode { text: [42; 13057], text_length: 99, symbology: 5, left: 101, top: 102,
             right: 103, bottom: 104, corners: [105.0; 8], votes: 106,
             scanlines: 107, fit_error: 108.0, qr_info: BarryQRInfo::ABSENT,
             dm_payload: [42; 4096], dm_payload_length: 99, dm_info: BarryDataMatrixInfo::ABSENT,
@@ -1924,7 +2068,7 @@ mod tests {
         for invalid in ["x".repeat(257), "ÿ".repeat(129), "😀".to_owned()] {
             assert!(catch_unwind(|| validate_text(&invalid, "CODE_128")).is_err());
         }
-        assert!(catch_unwind(|| counted_text(&"x".repeat(8193))).is_err());
+        assert!(catch_unwind(|| counted_text(&"x".repeat(13057))).is_err());
     }
 
     #[test]
@@ -2115,13 +2259,16 @@ mod tests {
 
     #[test]
     fn defaults_version_and_option_boundaries() {
-        assert_eq!(barry_abi_version(), 15);
+        assert_eq!(barry_abi_version(), 16);
         assert_eq!(barry_options_contract_version(), 6);
-        assert_eq!(barry_supported_symbologies(), 0x7ee70);
-        assert_eq!(requested_symbologies(selection(0x7ee70), SymbologySet::ALL),
+        assert_eq!(barry_supported_symbologies(), 0xfee70);
+        assert_eq!(requested_symbologies(selection(0xfee70), SymbologySet::ALL),
             Ok(SymbologySelection::default()));
         assert_eq!(BARRY_EAN_UPC, 18);
         assert_eq!(BARRY_ITF, 19);
+        assert_eq!(BARRY_HAN_XIN, 20);
+        assert_eq!(requested_symbologies(selection(0x7ee70), SymbologySet::ALL).unwrap()
+            .enabled.bits(), 0x7ee70);
         assert_eq!(requested_symbologies(selection(RETAIL_MASK), SymbologySet::default()),
             Err(BARRY_UNSUPPORTED_SYMBOLOGY));
         assert_eq!(requested_symbologies(selection(RETAIL_MASK | 1), SymbologySet::default()),
@@ -2654,7 +2801,7 @@ mod tests {
         handle.scanner.workspace.decoder.count = 19;
         for operation in 0..3 {
             for bad in [
-                selection(1 << 31), selection(0x80000), selection(1 << 12), selection(0xf), selection(0x1ffff),
+                selection(1 << 31), selection(0x100000), selection(1 << 12), selection(0xf), selection(0x1ffff),
                 selection(0x3fff0), selection(1 << 7), selection(1 << 8),
                 BarrySymbologySelection { ean_upc_subtypes: 0x10, ..selection(0) },
                 BarrySymbologySelection { ean_upc_subtypes: u32::MAX, ..selection(RETAIL_MASK) },

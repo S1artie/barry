@@ -22,12 +22,13 @@ fixed operation and transport contracts to compare the same inputs across produc
   static and shared target products. The shared control takes
   `--library ABSOLUTE_PATH` before its normal flags; use the authenticated
   same-generation library under `dist/native/<platform>/`.
-- `cpp/barry_smoke.cpp`: independent C ABI15 layout, ownership and selection
+- `cpp/barry_smoke.cpp`: independent C ABI16 layout, ownership and selection
   checks. In addition to the EAN/UPC, DataBar CC-A, DotCode and IATA controls,
   pass `--qr-micro`, `--pdf417-compact`, or `--databar-omnidirectional` with
   `WIDTH HEIGHT STRIDE PATH` for `qr-micro-m1-12345.gray`,
   `pdf417-compact-barry-417.gray`, or `databar-omnidirectional-standalone.gray`,
   respectively, to exercise subtype selection in scan, localization and supplied decode.
+  For counted Han Xin text, bytes, and ECI, pass `--han-xin-utf8` with `hanxin-utf8-eci.gray`.
 - `java/`: Java8-compatible `barry-consumers-<version>.jar`, with main class
   `de.firehead.barry.tools.consumers.BarryConsumer`. Maven copies the installed
   `de.firehead.barry:barry-all` runtime of the same version to sibling `target/lib/`;
@@ -37,9 +38,9 @@ fixed operation and transport contracts to compare the same inputs across produc
   and explicit Gradle provisioning/build/runtime drivers.
 - [`ios/`](ios/README.md): Swift C ABI smoke and exact-slice XCFramework
   compile/link/runtime driver.
-- [`../browser_process_consumer.mjs`](../browser_process_consumer.mjs): raw10
+- [`../browser_process_consumer.mjs`](../browser_process_consumer.mjs): raw11
   process driver over the delivered browser worker API. The worker/helper
-  handshake is **12**, distinct from the process protocol; do not mix these
+  handshake is **13**, distinct from the process protocol; do not mix these
   peers, glue or Wasm across product trees.
 
 From the public repository root, explicitly provision the required tool scopes,
@@ -55,8 +56,8 @@ Windows. Select by the running process's platform, not the producer.
 `tools/prepare_consumers.py` authenticates the complete selected publication
 for Rust and binds its process key, executable and native sibling identities.
 It does not compile or search PATH for a replacement consumer.
-The current consumers require options6/raw10 and support twelve families
-(`0x7ee70`; ID 13 is retired). After dimensions, stride and budget, requests
+The current consumers require options6/raw11 and support thirteen families
+(`0xfee70`; ID 13 is retired). After dimensions, stride and budget, requests
 carry the family mask, retail subtype mask and supplement policy, the ITF
 subtype mask and inclusive minimum/maximum, then the QR, PDF417 and DataBar
 subtype masks and the DataBar linked-component word. The ITF maximum is `-1`
@@ -76,7 +77,7 @@ or physical-device/UI execution evidence.
 
 ## Detached Flutter app
 
-This is a Dart application check, not a raw10 protocol consumer. Use an explicitly
+This is a Dart application check, not a raw11 protocol consumer. Use an explicitly
 provisioned Flutter SDK (3.50.0 or later, bundled Dart `>=3.14.0 <4.0.0`) and platform app tools.
 From the public root, set `FLUTTER=/absolute/flutter/bin/flutter`,
 `WORK` to an existing temporary directory outside the workspace, and

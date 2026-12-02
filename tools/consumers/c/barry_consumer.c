@@ -45,25 +45,29 @@ typedef char ArgChar;
 #define consumer_main main
 #endif
 
-enum { CONSUMER_ABI_VERSION=15, RAW_PROTOCOL_VERSION=10, OPTIONS_CONTRACT_VERSION=6, NATIVE_MASK=0x7ee70 };
+enum { CONSUMER_ABI_VERSION=16, RAW_PROTOCOL_VERSION=11, OPTIONS_CONTRACT_VERSION=6, NATIVE_MASK=0xfee70 };
 _Static_assert(sizeof(BarryDataBarInfo)==720,"DataBar ABI arm size");
 _Static_assert(sizeof(BarryDotCodeECI)==8 && sizeof(BarryDotCodeInfo)==9612,"DotCode ABI arm size");
 _Static_assert(sizeof(BarryEanUpcInfo)==2 && sizeof(BarryItfInfo)==1 && _Alignof(BarryItfInfo)==1,"linear ABI arm sizes");
+_Static_assert(sizeof(BarryHanXinInfo)==25268 && sizeof(BarryHanXinECI)==8
+    && offsetof(BarryHanXinInfo,eci_controls)==7860 && offsetof(BarryHanXinECI,assignment)==4,
+    "Han Xin ABI arm layout");
 _Static_assert(sizeof(BarrySymbologySelection)==40 && _Alignof(BarrySymbologySelection)==4
     && offsetof(BarrySymbologySelection,enabled)==0 && offsetof(BarrySymbologySelection,ean_upc_subtypes)==4
     && offsetof(BarrySymbologySelection,supplement_policy)==8 && offsetof(BarrySymbologySelection,itf_subtypes)==12
     && offsetof(BarrySymbologySelection,itf_min_length)==16 && offsetof(BarrySymbologySelection,itf_max_length)==20
     && offsetof(BarrySymbologySelection,qr_subtypes)==24 && offsetof(BarrySymbologySelection,pdf417_subtypes)==28
     && offsetof(BarrySymbologySelection,databar_subtypes)==32
-    && offsetof(BarrySymbologySelection,databar_read_linked_component)==36,"ABI15 selection layout");
+    && offsetof(BarrySymbologySelection,databar_read_linked_component)==36,"ABI16 selection layout");
 _Static_assert(sizeof(BarryQRInfo)==40 && _Alignof(BarryQRInfo)==4
-    && offsetof(BarryQRInfo,sequence_parity)==32 && offsetof(BarryQRInfo,subtype)==36,"ABI15 QR layout");
+    && offsetof(BarryQRInfo,sequence_parity)==32 && offsetof(BarryQRInfo,subtype)==36,"ABI16 QR layout");
 #if UINTPTR_MAX == UINT64_MAX
-_Static_assert(sizeof(BarryBarcode)==34056 && _Alignof(BarryBarcode)==8
-    && offsetof(BarryBarcode,qr_info)==8304 && offsetof(BarryBarcode,dm_payload)==8344
-    && offsetof(BarryBarcode,dm_info)==12444 && offsetof(BarryBarcode,pdf417_info)==12496
-    && offsetof(BarryBarcode,dotcode_info)==12496 && offsetof(BarryBarcode,ean_upc_info)==12496
-    && offsetof(BarryBarcode,itf_info)==12496,"ABI15 record stride and union offset");
+_Static_assert(sizeof(BarryBarcode)==42632 && _Alignof(BarryBarcode)==8
+    && offsetof(BarryBarcode,qr_info)==13168 && offsetof(BarryBarcode,dm_payload)==13208
+    && offsetof(BarryBarcode,dm_info)==17308 && offsetof(BarryBarcode,pdf417_info)==17360
+    && offsetof(BarryBarcode,dotcode_info)==17360 && offsetof(BarryBarcode,ean_upc_info)==17360
+    && offsetof(BarryBarcode,itf_info)==17360 && offsetof(BarryBarcode,han_xin_info)==17360,
+    "ABI16 record stride and union offset");
 #endif
 
 /* Sixteen TAB fields: width,height,stride,budget,mask,retail subtypes,policy,
@@ -87,7 +91,7 @@ typedef struct {
 } Consumer;
 static const char *stops[]={"complete","deadline","region_limit","work_limit"};
 static const char *const symbologies[]={NULL,NULL,NULL,NULL,NULL,"CODE_128","CODE_39","CODE_93",NULL,NULL,
-    "QR_CODE","DATA_MATRIX","PDF417",NULL,"AZTEC","MAXICODE","GS1_DATABAR","DOTCODE","EAN_UPC","ITF"};
+    "QR_CODE","DATA_MATRIX","PDF417",NULL,"AZTEC","MAXICODE","GS1_DATABAR","DOTCODE","EAN_UPC","ITF","HAN_XIN"};
 static const char *const ean_upc_subtypes[]={NULL,"EAN_13","EAN_8","UPC_A","UPC_E"};
 static const char *const itf_subtypes[]={NULL,"STANDARD","IATA_2_OF_5","ITF_14"};
 static const char *const qr_subtypes[]={NULL,"MODEL_1","MODEL_2","MICRO_QR"};
@@ -161,7 +165,8 @@ static int valid_path(const ArgChar *path) {
     X(barry_abi_version) X(barry_options_contract_version) X(barry_supported_symbologies) \
     X(barry_scanner_new) X(barry_scanner_free) X(barry_scanner_execution_info) \
     X(barry_scan_gray) X(barry_find_regions_gray) X(barry_decode_regions_gray) \
-    X(barry_barcode_data_bar) X(barry_barcode_dotcode) X(barry_barcode_ean_upc) X(barry_barcode_itf)
+    X(barry_barcode_data_bar) X(barry_barcode_dotcode) X(barry_barcode_ean_upc) X(barry_barcode_itf) \
+    X(barry_barcode_han_xin)
 #define DECLARE(name) static __typeof__(&name) loaded_##name;
 BARRY_CONSUMER_SYMBOLS(DECLARE)
 #undef DECLARE
@@ -209,6 +214,7 @@ static NativeLibrary open_library(const ArgChar *path,char *error) {
 #define barry_barcode_dotcode loaded_barry_barcode_dotcode
 #define barry_barcode_ean_upc loaded_barry_barcode_ean_upc
 #define barry_barcode_itf loaded_barry_barcode_itf
+#define barry_barcode_han_xin loaded_barry_barcode_han_xin
 #endif
 
 /** Parse one operation and execution allocation before scanner construction. */
@@ -240,7 +246,7 @@ static int initialize(Consumer *c,uint32_t participants,char *error) {
     memset(c,0,sizeof(*c));
     if(barry_abi_version()!=CONSUMER_ABI_VERSION || barry_options_contract_version()!=OPTIONS_CONTRACT_VERSION
        || barry_supported_symbologies()!=NATIVE_MASK)
-        return fail(error,"Barry ABI15/options6/all12 required; rebuild with .venv/bin/python tools/build.py --target rust and rebuild consumer");
+        return fail(error,"Barry ABI16/options6/all13 required; rebuild with .venv/bin/python tools/build.py --target rust and rebuild consumer");
     c->scanner=barry_scanner_new(participants);
     c->selection=barry_symbology_selection_default();
     return c->scanner!=NULL ? 1 : fail(error,"barry_scanner_new failed");
@@ -662,6 +668,21 @@ static void json_itf_info(const BarryBarcode *b) {
     putchar('}');
 }
 
+static void json_han_xin_info(const BarryBarcode *b) {
+    fputs(",\"han_xin_info\":",stdout);
+    if(b->symbology!=BARRY_HAN_XIN){fputs("null",stdout);return;}
+    const BarryHanXinInfo *h=&b->han_xin_info; /* Already validated by the collector. */
+    fputs("{\"payload_bytes\":[",stdout);
+    for(size_t i=0;i<h->payload_length;i++)printf(i?",%u":"%u",(unsigned)h->payload[i]);
+    printf("],\"has_text\":%s,\"version\":%"PRIu32",\"level\":%"PRIu32",\"mask\":%"PRIu32
+        ",\"corrected_codewords\":%"PRIu32",\"gs1\":%s,\"eci_controls\":[",
+        h->has_text?"true":"false",h->version,h->level,h->mask,h->corrected_codewords,h->gs1?"true":"false");
+    for(size_t i=0;i<h->eci_count;i++)
+        printf("%s[%u,%"PRIu32"]",i?",":"",
+            (unsigned)h->eci_controls[i].offset,h->eci_controls[i].assignment);
+    fputs("]}",stdout);
+}
+
 /** Validate format-specific QR controls independently of the selected subtype mask. */
 static int valid_qr(const BarryQRInfo *q) {
     if(q->version<1 || q->level<0 || q->level>4 || q->mask<0 || q->mask>7
@@ -696,11 +717,13 @@ static int valid_evidence(const BarryBarcode *b) {
              b->symbology==BARRY_GS1_DATABAR?barry_barcode_data_bar(b)!=NULL:
              b->symbology==BARRY_EAN_UPC?barry_barcode_ean_upc(b)!=NULL:
              b->symbology==BARRY_ITF?barry_barcode_itf(b)!=NULL:
+             b->symbology==BARRY_HAN_XIN?barry_barcode_han_xin(b)!=NULL:
              b->symbology==BARRY_MAXICODE?valid_maxicode(b):
              b->symbology==BARRY_AZTEC?valid_aztec(b):valid_pdf417(b)))return 0;
     if(b->symbology!=BARRY_QR_CODE)
         return (b->symbology==BARRY_DATA_MATRIX || b->symbology==BARRY_PDF417
-                || b->symbology==BARRY_AZTEC || b->symbology==BARRY_MAXICODE || b->symbology==BARRY_DOTCODE
+                || b->symbology==BARRY_AZTEC || b->symbology==BARRY_MAXICODE
+                || b->symbology==BARRY_DOTCODE || b->symbology==BARRY_HAN_XIN
                 ? b->votes==1 && b->scanlines==0 : b->votes>=2 && b->votes<=b->scanlines && b->scanlines<=21)
             && q->version==0 && q->level==-1 && q->mask==-1 && q->corrected_codewords==0
             && q->fnc1==0 && q->application_indicator==-1 && q->sequence_index==-1
@@ -720,7 +743,8 @@ static void json_qr_info(const BarryBarcode *b) {
 }
 /** Check counted text; typed checksum and subtype rules are checked with evidence. */
 static int valid_text(uint32_t kind,const char *text,size_t n) {
-    if(kind>=sizeof(symbologies)/sizeof(*symbologies) || !symbologies[kind] || n>8192)return 0;
+    if(kind>=sizeof(symbologies)/sizeof(*symbologies) || !symbologies[kind]
+        || n>(kind==BARRY_HAN_XIN?13056u:8192u))return 0;
     if(kind==BARRY_EAN_UPC) {
         if(n!=8 && n!=10 && n!=12 && n!=13 && n!=14 && n!=15 && n!=17 && n!=18)return 0;
         for(size_t k=0;k<n;k++)if(text[k]<'0' || text[k]>'9')return 0;
@@ -804,13 +828,12 @@ static int valid_result(const Consumer *c,Mode mode,size_t capacity,char *error)
         if(mode==LOCALIZE)corners=c->regions[i].corners;
         else {
             const BarryBarcode *b=&c->barcodes[i];
-            /* The checked DotCode accessor already validates projection and tails. */
-            if((b->symbology!=BARRY_DOTCODE && !valid_text(b->symbology,b->text,b->text_length))
-                || !valid_evidence(b))
+            if((b->symbology!=BARRY_DOTCODE && b->symbology!=BARRY_HAN_XIN
+                && !valid_text(b->symbology,b->text,b->text_length)) || !valid_evidence(b))
                 return fail(error,"invalid barcode metadata or text");
             if(!requested_barcode(b,&c->selection))return fail(error,"barcode is outside the requested selection");
-            if(b->symbology!=BARRY_DOTCODE)
-                for(size_t k=b->text_length;k<8193;k++)
+            if(b->symbology!=BARRY_DOTCODE && b->symbology!=BARRY_HAN_XIN)
+                for(size_t k=b->text_length;k<sizeof(b->text);k++)
                     if(b->text[k]!=0)return fail(error,"invalid barcode padding");
             corners=b->corners;
         }
@@ -871,6 +894,7 @@ static void json_result(const Consumer *c,Mode mode,uint64_t budget,uint32_t cap
             json_dotcode_info(b);
             json_ean_upc_info(b);
             json_itf_info(b);
+            json_han_xin_info(b);
         }
         fputs(",\"corners\":[",stdout);for(size_t k=0;k<8;k++)printf(k?",%.17g":"%.17g",q[k]);fputs("]}",stdout);
     }
@@ -1032,6 +1056,17 @@ static int same_dotcode(const BarryDotCodeInfo *a,const BarryDotCodeInfo *b) {
            || a->eci_controls[i].assignment!=b->eci_controls[i].assignment)return 0;
     return 1;
 }
+static int same_han_xin(const BarryHanXinInfo *a,const BarryHanXinInfo *b) {
+    if(a->payload_length!=b->payload_length || a->has_text!=b->has_text
+        || a->version!=b->version || a->level!=b->level || a->mask!=b->mask
+        || a->corrected_codewords!=b->corrected_codewords || a->gs1!=b->gs1
+        || a->eci_count!=b->eci_count || memcmp(a->payload,b->payload,a->payload_length))return 0;
+    for(size_t i=0;i<a->eci_count;i++)
+        if(a->eci_controls[i].offset!=b->eci_controls[i].offset
+            || a->eci_controls[i].assignment!=b->eci_controls[i].assignment)return 0;
+    return 1;
+}
+
 /** Compare semantic independent record content across reuse without relying on padding. */
 static int same_barcode(const BarryBarcode *a,const BarryBarcode *b) {
     return a->text_length==b->text_length && !memcmp(a->text,b->text,a->text_length)
@@ -1052,6 +1087,7 @@ static int same_barcode(const BarryBarcode *a,const BarryBarcode *b) {
         : a->symbology==BARRY_EAN_UPC ? a->ean_upc_info.subtype==b->ean_upc_info.subtype
             && a->ean_upc_info.supplement_length==b->ean_upc_info.supplement_length
         : a->symbology==BARRY_ITF ? a->itf_info.subtype==b->itf_info.subtype
+        : a->symbology==BARRY_HAN_XIN ? same_han_xin(&a->han_xin_info,&b->han_xin_info)
         : a->pdf417_info.has_text==b->pdf417_info.has_text
         && a->pdf417_info.variant==b->pdf417_info.variant
         && a->pdf417_info.rows==b->pdf417_info.rows && a->pdf417_info.columns==b->pdf417_info.columns
@@ -1343,7 +1379,7 @@ static int supplied_self_test(Consumer *c,char *error) {
             && BARRY_QR_CODE==10 && BARRY_DATA_MATRIX==11
             && BARRY_PDF417==12 && BARRY_AZTEC==14
             && BARRY_MAXICODE==15 && BARRY_GS1_DATABAR==16 && BARRY_DOTCODE==17
-            && BARRY_EAN_UPC==18 && BARRY_ITF==19,"ABI15 format IDs");
+            && BARRY_EAN_UPC==18 && BARRY_ITF==19 && BARRY_HAN_XIN==20,"ABI16 format IDs");
         for(size_t i=0;i<sizeof(valid)/sizeof(*valid);i++)
             REQUIRE(valid_text(valid[i].kind,valid[i].text,valid[i].length),"valid new counted text rejected");
         for(size_t i=0;i<sizeof(invalid)/sizeof(*invalid);i++)
@@ -1598,9 +1634,9 @@ static int self_test(Consumer *c,int localize,char *error) {
         REQUIRE(call(c,SCAN,pixels,640*480,640,480,640,1001,32,0,error),error);
         REQUIRE(c->count==0 && (c->stop==BARRY_LOCALIZATION_COMPLETE || c->stop==BARRY_LOCALIZATION_DEADLINE),
             "ITF-only selection did not reject the retail symbol");
-        c->selection.enabled=0x80000;
+        c->selection.enabled=0x100000;
         REQUIRE(!call(c,SCAN,pixels,640*480,640,480,640,1001,32,0,error),"unknown mask accepted");
-        c->selection.enabled=0xf8000;
+        c->selection.enabled=0x1f8000;
         REQUIRE(!call(c,SCAN,pixels,640*480,640,480,640,1001,32,0,error),"mixed known/unknown mask accepted");
         c->selection.enabled=0x1ffff;
         REQUIRE(!call(c,SCAN,pixels,640*480,640,480,640,1001,32,0,error),"previous all mask accepted");

@@ -45,6 +45,7 @@ import de.firehead.barry.output.LinearDetails;
 import de.firehead.barry.output.MaxiCodeDetails;
 import de.firehead.barry.output.DataBarDetails;
 import de.firehead.barry.output.DotCodeDetails;
+import de.firehead.barry.output.HanXinDetails;
 import de.firehead.barry.input.DecodeOptions;
 import de.firehead.barry.input.ExecutionOptions;
 import de.firehead.barry.output.ExecutionInfo;
@@ -55,7 +56,7 @@ import de.firehead.barry.input.symbologies.SymbologyOptions;
 import de.firehead.barry.internal.SelectionWords;
 
 /**
- * Line-oriented protocol-10 consumer of the installed Java/JNI library.
+ * Line-oriented protocol-11 consumer of the installed Java/JNI library.
  *
  * <p>Each UTF-8 input record contains tab-separated width, height, byte stride,
  * millisecond budget, family mask, EAN/UPC subtype mask, supplement policy,
@@ -73,9 +74,9 @@ import de.firehead.barry.internal.SelectionWords;
 public final class BarryConsumer implements AutoCloseable {
     private enum Mode { SCAN, LOCALIZE, SUPPLIED }
     private static final byte[] EMPTY_BYTES = new byte[0];
-    private static final int RAW_PROTOCOL_VERSION = 10;
+    private static final int RAW_PROTOCOL_VERSION = 11;
     private static final int OPTIONS_CONTRACT_VERSION = 6;
-    private static final int NATIVE_MASK = 0x7ee70;
+    private static final int NATIVE_MASK = 0xfee70;
     private final Mode mode;
     private final Optional<Scanner> scanner;
     private final Optional<RegionDecoder> decoder;
@@ -192,8 +193,9 @@ public final class BarryConsumer implements AutoCloseable {
         if (symbology.equals("QR_CODE") || symbology.equals("DATA_MATRIX")
                 || symbology.equals("PDF417")
                 || symbology.equals("AZTEC") || symbology.equals("MAXICODE")
-                || symbology.equals("DOTCODE")) {
-            final int limit = symbology.equals("DOTCODE") ? 7370 : 8192;
+                || symbology.equals("DOTCODE") || symbology.equals("HAN_XIN")) {
+            final int limit = symbology.equals("DOTCODE") ? 7370
+                    : symbology.equals("HAN_XIN") ? 13056 : 8192;
             int bytes = 0;
             for(int i=0;i<text.length();i++) {
                 final char c=text.charAt(i);
@@ -468,6 +470,33 @@ public final class BarryConsumer implements AutoCloseable {
         out.append('}');
     }
 
+    /** Serializes Han Xin exact bytes and ordered, possibly repeated or trailing ECI controls. */
+    private static void appendHanXinJson(final StringBuilder out, final Barcode barcode) {
+        if (!(barcode.getDetails() instanceof HanXinDetails)) {
+            require(barcode.getSymbology() != Symbology.HAN_XIN, "missing Han Xin metadata");
+            out.append("null");
+            return;
+        }
+        final HanXinDetails details = (HanXinDetails) barcode.getDetails();
+        require(barcode.getSymbology() == Symbology.HAN_XIN
+                && details.isTextAvailable() == barcode.getText().isPresent(),
+                "invalid Han Xin details tag or text");
+        appendMessageFields(out, details);
+        out.append(",\"version\":").append(details.getVersion())
+            .append(",\"level\":").append(details.getLevel())
+            .append(",\"mask\":").append(details.getMask())
+            .append(",\"corrected_codewords\":").append(details.getCorrectedCodewords())
+            .append(",\"gs1\":").append(details.isGs1())
+            .append(",\"eci_controls\":[");
+        final HanXinDetails.EciControl[] controls = details.getEciControls();
+        for (int i = 0; i < controls.length; i++) {
+            if (i != 0) out.append(',');
+            out.append('[').append(controls[i].getByteOffset())
+                .append(',').append(controls[i].getAssignment()).append(']');
+        }
+        out.append("]}");
+    }
+
     private static String nullableString(final Optional<String> value) {
         return value.isPresent() ? quote(value.get()) : "null";
     }
@@ -633,6 +662,8 @@ public final class BarryConsumer implements AutoCloseable {
             appendDataBarJson(out, b);
             out.append(",\"dotcode_info\":");
             appendDotCodeJson(out, b);
+            out.append(",\"han_xin_info\":");
+            appendHanXinJson(out, b);
             out.append(",\"ean_upc_info\":").append(eanUpcJson(b, text));
             out.append(",\"itf_info\":").append(itfJson(b, text));
             out.append('}');
@@ -741,14 +772,14 @@ public final class BarryConsumer implements AutoCloseable {
     /**
      * Validates one wire record before invoking the selected native operation.
      *
-     * @param line tab-separated protocol-10 request
+     * @param line tab-separated protocol-11 request
      * @return processed JSON response
      * @throws Exception if record validation, input reading or native processing fails
      */
     private String request(final String line) throws Exception {
         final String[] f = line.split("\t", -1);
         if (f.length != (mode == Mode.SUPPLIED ? 17 : 16))
-            throw new IllegalArgumentException("incorrect protocol10 field count");
+            throw new IllegalArgumentException("incorrect protocol11 field count");
         final int w = unsigned(f[0]);
         final int h = unsigned(f[1]);
         final int s = unsigned(f[2]);
@@ -1144,6 +1175,21 @@ public final class BarryConsumer implements AutoCloseable {
                         + "\"macro_format\":null,\"eci_controls\":[[0,899],[4,26]],"
                         + "\"sequence_index\":2,\"sequence_count\":2}"),
                 "DotCode wire bytes, text availability, matrix evidence or controls changed");
+        require(dotcodeRecord.contains("\"han_xin_info\":null"), "missing inactive Han Xin arm");
+        final HanXinDetails hanXin = HanXinDetails.builder(new byte[] {0, (byte) 255}, 4, 2, 1)
+            .textAvailable(false).correctedCodewords(3).eciControls(new HanXinDetails.EciControl[] {
+                new HanXinDetails.EciControl(2, 26), new HanXinDetails.EciControl(2, 999999)
+            }).build();
+        final Barcode han = Barcode.builder(Symbology.HAN_XIN, hanXin).corners(quad).build();
+        final String hanRecord = recordsJson(DecodingResult.builder(true,
+                Optional.of(LocalizationStop.COMPLETE),
+                ExecutionInfo.builder(1, 1).participantsUsed(1).peakParticipants(1).build())
+                .barcodes(Collections.singletonList(han)).build(), 0, Optional.empty());
+        require(hanRecord.contains("\"han_xin_info\":{\"payload_bytes\":[0,255],"
+                + "\"has_text\":false,\"version\":4,\"level\":2,\"mask\":1,"
+                + "\"corrected_codewords\":3,\"gs1\":false,"
+                + "\"eci_controls\":[[2,26],[2,999999]]}"),
+                "Han Xin wire evidence changed");
         for(final int length:new int[]{0,4096}) {
             final DataMatrixDetails emptyOrFull=DataMatrixDetails.builder(new byte[length],10,10).textAvailable(true).eci(OptionalInt.of(26)).build();
             require(Barcode.builder(Symbology.DATA_MATRIX,emptyOrFull).bounds(0,0,21,21).corners(quad).build().getText().equals(Optional.of("")),
@@ -1239,9 +1285,9 @@ public final class BarryConsumer implements AutoCloseable {
         try(final BarryConsumer owner = new BarryConsumer(localize ? Mode.LOCALIZE : Mode.SCAN, participants)) {
             for (final String[] sample : new String[][] {
                     {"1\t1\t1\t0\t0\t15\t0\t7\t0\t-1\t32\tnot-a-path",
-                        "incorrect protocol10 field count"},
+                        "incorrect protocol11 field count"},
                     {"1\t1\t1\t0\t0\t15\t0\t7\t0\t-1\t7\t3\t127\t32\tnot-a-path",
-                        "incorrect protocol10 field count"},
+                        "incorrect protocol11 field count"},
                     {"1\t1\t1\t0\t0\t15\t0\t8\t0\t-1\t7\t3\t127\t1\t32\tnot-a-path",
                         "unknown ITF subtype bits"},
                     {"1\t1\t1\t0\t0\t15\t0\t7\t5\t4\t7\t3\t127\t1\t32\tnot-a-path", "ITF bounds"},
@@ -1284,21 +1330,25 @@ public final class BarryConsumer implements AutoCloseable {
                 && budget(Long.toString(Long.MAX_VALUE)).equals(OptionalLong.of(Long.MAX_VALUE)),"protocol budget narrowed");
             rejects(()->budget("9223372036854775808"));
             require(symbologies(0).isEmpty() && symbologies(NATIVE_MASK).equals(EnumSet.allOf(Symbology.class))
-                && symbologies(0xee70).equals(EnumSet.complementOf(EnumSet.of(Symbology.DOTCODE, Symbology.EAN_UPC, Symbology.ITF)))
+                && symbologies(0xee70).equals(EnumSet.complementOf(EnumSet.of(
+                    Symbology.DOTCODE, Symbology.EAN_UPC, Symbology.ITF, Symbology.HAN_XIN)))
                 && symbologies(0x10000).equals(Collections.singleton(Symbology.DOTCODE))
                 && symbologies(0x18000).equals(EnumSet.of(Symbology.GS1_DATABAR, Symbology.DOTCODE))
                 && symbologies(0x6e70).equals(EnumSet.complementOf(
-                    EnumSet.of(Symbology.GS1_DATABAR, Symbology.DOTCODE, Symbology.EAN_UPC, Symbology.ITF)))
+                    EnumSet.of(Symbology.GS1_DATABAR, Symbology.DOTCODE, Symbology.EAN_UPC,
+                        Symbology.ITF, Symbology.HAN_XIN)))
                 && symbologies(0x8000).equals(Collections.singleton(Symbology.GS1_DATABAR))
                 && symbologies(0x2e70).equals(EnumSet.complementOf(EnumSet.of(
-                    Symbology.MAXICODE, Symbology.GS1_DATABAR, Symbology.DOTCODE, Symbology.EAN_UPC, Symbology.ITF)))
+                    Symbology.MAXICODE, Symbology.GS1_DATABAR, Symbology.DOTCODE, Symbology.EAN_UPC,
+                    Symbology.ITF, Symbology.HAN_XIN)))
                 && symbologies(0x4000).equals(Collections.singleton(Symbology.MAXICODE))
                 && !symbologies(0xe70).contains(Symbology.AZTEC)
                 && symbologies(0x2000).equals(Collections.singleton(Symbology.AZTEC))
                 && symbologies(0x20000).equals(Collections.singleton(Symbology.EAN_UPC))
                 && symbologies(0x40000).equals(Collections.singleton(Symbology.ITF))
+                && symbologies(0x80000).equals(Collections.singleton(Symbology.HAN_XIN))
                 && symbologies(512).equals(Collections.singleton(Symbology.QR_CODE)),"explicit protocol mask conversion");
-            for (final int retiredOrUnknown : new int[]{1, 0x80, 0x100, 0x1000, 0x3fff0, 0x80000})
+            for (final int retiredOrUnknown : new int[]{1, 0x80, 0x100, 0x1000, 0x3fff0, 0x100000})
                 rejects(() -> symbologies(retiredOrUnknown));
             rejects(() -> selection(0, 0x10, 0, 7, 0, -1, 7, 3, 127, 1));
             rejects(() -> selection(0, 0xf, 5, 7, 0, -1, 7, 3, 127, 1));
@@ -1410,7 +1460,7 @@ public final class BarryConsumer implements AutoCloseable {
                 final int abi = NativeBridge.abiVersion();
                 final int jni = NativeBridge.bridgeVersion();
                 final int options = NativeBridge.optionsContractVersion();
-                require(abi == 15 && jni == 11 && options == OPTIONS_CONTRACT_VERSION && supported == NATIVE_MASK
+                require(abi == 16 && jni == 12 && options == OPTIONS_CONTRACT_VERSION && supported == NATIVE_MASK
                     && supported == NativeBridge.supportedSymbologyMask(), "raw Java product mismatch");
                 if(ready) {
                     final String operation=mode==Mode.SCAN?"scan":mode==Mode.LOCALIZE?"find_regions":"decode_regions";

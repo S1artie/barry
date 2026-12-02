@@ -25,7 +25,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 from isolated_worker import IsolatedWorker
-from raw_protocol import ProcessConsumer, manifest_entry, request_options, retained_subtype_request_options
+from raw_protocol import (ProcessConsumer, manifest_entry, request_options, retained_linked_component_request_options,
+                          retained_subtype_request_options)
 from test_raw_protocol import WIRE_ECHO
 
 EXECUTION = {"available_cpus": 4, "participant_limit": 2, "pool_helpers": 3,
@@ -33,8 +34,8 @@ EXECUTION = {"available_cpus": 4, "participant_limit": 2, "pool_helpers": 3,
 
 
 def ready_info():
-    return {"ready": True, "operation": "scan", "protocol_version": 10, "options_contract": 6,
-            "supported_symbologies": 0x7ee70,
+    return {"ready": True, "operation": "scan", "protocol_version": 11, "options_contract": 6,
+            "supported_symbologies": 0xfee70,
             "execution": {**EXECUTION, "participants_used": 0, "peak_participants": 0}}
 
 
@@ -201,7 +202,7 @@ class IsolatedWorkerLifecycleTests(unittest.TestCase):
                                   "databar_read_linked_component": linked,
                                   "expected": "not-transmitted"}, 5)
             self.assertEqual(record["request_options"], {
-                "protocol_version": 10, "options_contract": 6, "budget_ms": budget,
+                "protocol_version": 11, "options_contract": 6, "budget_ms": budget,
                 "enabled_mask": mask, "max_regions": 7, "ean_upc_subtypes": subtypes,
                 "supplement_policy": policy, "itf_subtypes": itf,
                 "itf_min_length": lower, "itf_max_length": upper,
@@ -232,8 +233,7 @@ class IsolatedWorkerLifecycleTests(unittest.TestCase):
                        {"filename": "normal.png", "sha512": None,
                         **retained_subtype_request_options(500, 0x7ee70, 15, 0, 32)},
                        {"filename": "normal.png", "sha512": None,
-                        **retained_subtype_request_options(500, 0x7ee70, 15, 0, 32),
-                        "protocol_version": 10, "options_contract": 6},
+                        **retained_linked_component_request_options(500, 0x7ee70, 15, 0, 32)},
                        {"filename": "normal.png", "sha512": None,
                         **request_options(500, 0x7ee70, 15, 0, 32),
                         "expected": "must-not-enter-scanner"}):
@@ -243,7 +243,7 @@ class IsolatedWorkerLifecycleTests(unittest.TestCase):
                 worker.connection.send(packet)
                 message = worker._receive(time.monotonic() + 5)
                 self.assertEqual(message["kind"], "fatal")
-                self.assertIn("invalid protocol10 worker request", message["error"])
+                self.assertIn("invalid protocol11 worker request", message["error"])
                 worker.close(force=True)
                 self.assertFalse(worker.process.is_alive())
                 self.assertFalse((self.root / "scanned").exists())

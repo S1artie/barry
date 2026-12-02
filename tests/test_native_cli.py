@@ -140,7 +140,7 @@ assert not any(name.split('.')[0] in {'torch', 'numpy', 'PIL', 'pytra', 'barry_c
                                  "--databar-subtypes", "LIMITED")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 document = json.loads(result.stdout)
-                self.assertEqual((document["transport"], document["options_contract"]), ("ctypes-abi15", 6))
+                self.assertEqual((document["transport"], document["options_contract"]), ("ctypes-abi16", 6))
                 self.assertTrue(document["complete"])
                 self.assertEqual(document["execution"]["participant_limit"], 1)
                 self.assertLessEqual(document["execution"]["peak_participants"], 1)

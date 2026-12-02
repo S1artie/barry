@@ -26,15 +26,15 @@ import native_tools
 from native_test_fixtures import coff, elf, macho, pe
 
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 COMPILER = ("rustc 1.99.1 (fixture 2026-10-01)\ncommit-hash: fixture\n"
             "host: fixture-host\nrelease: 1.99.1\n")
 NIGHTLY_COMPILER = ("rustc 1.100.0-nightly (fixture 2026-10-23)\ncommit-hash: fixture\n"
                     "host: fixture-host\nrelease: 1.100.0-nightly\n")
 MANIFESTS = ("src/rust/Cargo.toml", "src/wasm/Cargo.toml", "tools/consumers/rust/Cargo.toml")
-RUNTIME_CONTRACT = {"flags": [], "options_contract": 6, "protocol_version": 10,
+RUNTIME_CONTRACT = {"flags": [], "options_contract": 6, "protocol_version": 11,
                     "execution_profile": "shared-pool-v2", "allocation": "caller-controlled",
-                    "auto_participants": "min(2,available-cpus)", "supported_symbologies": 519792}
+                    "auto_participants": "min(2,available-cpus)", "supported_symbologies": 1044080}
 NATIVE_TOOL_SOURCES = {"tools/native_build.py", "tools/native_tools.py", "tools/native_audit.py",
                        "tools/native-targets.json", "tools/zig_link.py", "tools/provision_native.py",
                        "tools/native-provision.json", "tools/android_ndk.py", "tools/android_host.py", "tools/build_feedback.py",
@@ -150,7 +150,8 @@ class BuildReceipt:
                         "tools/functional_workers.py"}
         self.assets = {"LICENSE", "src/rust/src/assets/CNN_PARAMETERS.rs", "src/rust/LICENSE-Code128",
                        "src/rust/NOTICE-Code128", "src/rust/NOTICE-LinearFormats",
-                       "src/rust/NOTICE-MaxiCode", "src/rust/NOTICE-PDF417", "src/rust/NOTICE-DotCode"}
+                       "src/rust/NOTICE-MaxiCode", "src/rust/NOTICE-PDF417", "src/rust/NOTICE-DotCode",
+                       "src/rust/NOTICE-HanXin"}
         self.rust_sources = {"src/rust/src/lib.rs", "src/rust/src/ffi.rs",
                              "src/rust/src/assets/CNN_PARAMETERS.rs", "src/rust/src/execution/mod.rs",
                              *("src/rust/src/execution/" + name + ".rs" for name in
@@ -180,7 +181,7 @@ class BuildReceipt:
                            ("cpp_smoke", "barry-cpp-smoke"))}
             self.roles = {role: path + (".exe" if role.startswith("windows-") and not role.endswith("/rust_rlib") else "")
                           for role, path in self.roles.items()}
-            self.runtime = {**RUNTIME_CONTRACT, "profile": "owned-rust-v10", "abi": 15}
+            self.runtime = {**RUNTIME_CONTRACT, "profile": "owned-rust-v11", "abi": 16}
             packages = ["barry", "barry-consumer"]
         elif target == "java":
             self.sources.update({"src/rust/src/ffi.rs", "src/rust/src/execution/native.rs",
@@ -189,15 +190,15 @@ class BuildReceipt:
                                  "src/java/pom.xml", "tools/consumers/java/pom.xml", "tools/stage_java_natives.py",
                                  "tools/compile_java_android.py", "tools/indexed_notices.py", "tools/package_java.py",
                                  "tools/java_product.py",
-                                 "tools/java_api_baseline.py", f"src/java/api/{VERSION}.txt",
+                                 "tools/java_api_baseline.py", "src/java/api/1.0.1-jni12.txt",
                                  *NATIVE_TOOL_SOURCES})
             self.roles = {"java_jar": "all/barry-all.jar", "java_consumer_jar": "barry-consumers.jar",
                           "java_consumer_library": f"lib/barry-all-{VERSION}.jar",
                           "java_android_jar": "android/barry-android.jar", "java_linux_jar": "linux/barry-linux.jar",
                           "java_macos_jar": "macos/barry-macos.jar", "java_windows_jar": "windows/barry-windows.jar",
                           "java_sources_jar": "common/barry-sources.jar", "java_javadoc_jar": "common/barry-javadoc.jar"}
-            self.runtime = {**RUNTIME_CONTRACT, "profile": "native-jni-v11",
-                            "warmup": False, "abi": 15, "jni": 11}
+            self.runtime = {**RUNTIME_CONTRACT, "profile": "native-jni-v12",
+                            "warmup": False, "abi": 16, "jni": 12}
             packages = ["barry"]
         else:
             mode = "threads" if target == "wasm-threads" else "serial"
@@ -209,7 +210,7 @@ class BuildReceipt:
                                  "LICENSE-ASSETS.json", "THIRD-PARTY-NOTICES.md"})
             self.roles = {"browser_entry": "wasm/index.mjs", "browser_worker": "wasm/worker-entry.mjs",
                           "browser_wasm": f"wasm/{mode}/barry_wasm_bg.wasm", "browser_package": "wasm"}
-            self.runtime = {**RUNTIME_CONTRACT, "profile": f"rust-browser-{mode}-v12", "execution": mode, "worker_protocol": 12,
+            self.runtime = {**RUNTIME_CONTRACT, "profile": f"rust-browser-{mode}-v13", "execution": mode, "worker_protocol": 13,
                             "auto_participants": "min(2,hardware-concurrency)" if mode == "threads" else "serial-one",
                             "rustflags": ["-C", "target-feature=+atomics,+bulk-memory", "-C", "link-arg=--shared-memory",
                                           "-C", "link-arg=--import-memory", "-C", "link-arg=--max-memory=4294967296",
@@ -710,7 +711,7 @@ class RustBuildProofTests(unittest.TestCase):
                 self.assertIn(helper, sources)
                 self.assertIn(fixture.project_root / "tools/java_product.py", sources)
                 self.assertIn(fixture.project_root / "tools/java_api_baseline.py", sources)
-                self.assertIn(fixture.project_root / f"src/java/api/{VERSION}.txt", sources)
+                self.assertIn(fixture.project_root / "src/java/api/1.0.1-jni12.txt", sources)
         helper.write_bytes(b"changed Android compilation")
         with self.assertRaisesRegex(ValueError, "source/assets membership or contents"):
             fixture.authenticate()
@@ -1080,7 +1081,7 @@ class RustBuildProofTests(unittest.TestCase):
             fixture.publish(value)
             with self.subTest(field=field), self.assertRaises(ValueError):
                 fixture.authenticate()
-        for field, key, replacement in (("runtime", "abi", 15.0), ("rust_build_info", "native_manifest",
+        for field, key, replacement in (("runtime", "abi", 16.0), ("rust_build_info", "native_manifest",
                                                                       {"sha256": "a" * 64, "size": True})):
             value = deepcopy(fixture.value)
             value[field][key] = replacement

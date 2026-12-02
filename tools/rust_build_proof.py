@@ -20,7 +20,7 @@ import subprocess
 import sys
 import tomllib
 
-from release_version import PYTHON_ARCHIVE_STEM, library_version, validate_version
+from release_version import PYTHON_ARCHIVE_STEM, java_api_baseline_name, library_version, validate_version
 
 ROOT = Path(__file__).resolve().parents[1]
 STABLE = "1.99.1"
@@ -300,7 +300,7 @@ def source_paths(required_targets=("rust",), *, host=None, version=None) -> tupl
                          "tools/zig_link.py", "tools/provision_native.py", "tools/native-provision.json", "tools/android_ndk.py",
                          "tools/android_host.py"))
             selected_version = library_version(ROOT) if version is None else validate_version(version)
-            paths.update((ROOT / "tools/java_api_baseline.py", ROOT / f"src/java/api/{selected_version}.txt"))
+            paths.update((ROOT / "tools/java_api_baseline.py", ROOT / "src/java/api" / java_api_baseline_name(selected_version)))
             if target == "android":
                 paths.add(ROOT / "tools/package_android.py")
             else:
@@ -345,7 +345,7 @@ def asset_paths(root: Path | None = None) -> tuple[Path, ...]:
     """Enumerate immutable assets and mandatory notices under one explicit root."""
     root = ROOT if root is None else Path(root)
     notices = ("LICENSE-Code128", "NOTICE-Code128", "NOTICE-LinearFormats", "NOTICE-MaxiCode",
-               "NOTICE-PDF417", "NOTICE-DotCode")
+               "NOTICE-PDF417", "NOTICE-DotCode", "NOTICE-HanXin")
     return (root / "LICENSE",) + files(root / "src/rust/src/assets") + tuple(root / "src/rust" / name for name in notices)
 
 
@@ -362,7 +362,7 @@ def execution_config(target: str) -> dict:
         matrix = targets()
         return {"native": {key: matrix[key] for key in FLUTTER_SHARED + FLUTTER_IOS},
                 "browser_serial": execution_config("wasm"), "browser_threads": execution_config("wasm-threads"),
-                "contracts": {"abi": 15, "options": 6, "owner_abi": 15, "worker": 12},
+                "contracts": {"abi": 16, "options": 6, "owner_abi": 16, "worker": 13},
                 "flutter_reference_sdk": "3.50.0", "asset_scope": "web-only"}
     workspace = tomllib.loads((ROOT / "Cargo.toml").read_text())
     lock = tomllib.loads((ROOT / "Cargo.lock").read_text())
@@ -721,28 +721,28 @@ def runtime_for(target: str) -> dict:
     """Declare the selected deployment contract, not discovered runtime or quality."""
     if target == "python":
         from package_python import WHEEL_TAGS
-        return {"profile": "platform-python-ctypes", "abi": 15, "options_contract": 6,
+        return {"profile": "platform-python-ctypes", "abi": 16, "options_contract": 6,
                 "requires_python": ">=3.12", "wheel_tags": [f"py3-none-{tag}" for tag in WHEEL_TAGS.values()]}
     if target == "flutter":
-        return {"profile": "flutter-native-owner-and-browser-worker", "abi": 15,
-                "options_contract": 6, "supported_symbologies": 0x7ee70,
-                "worker_protocol": 12, "default_web_execution": "serial"}
-    common = {"flags": [], "options_contract": 6, "protocol_version": 10,
+        return {"profile": "flutter-native-owner-and-browser-worker", "abi": 16,
+                "options_contract": 6, "supported_symbologies": 0xfee70,
+                "worker_protocol": 13, "default_web_execution": "serial"}
+    common = {"flags": [], "options_contract": 6, "protocol_version": 11,
               "execution_profile": "shared-pool-v2", "allocation": "caller-controlled",
-              "auto_participants": "min(2,available-cpus)", "supported_symbologies": 0x7ee70}
+              "auto_participants": "min(2,available-cpus)", "supported_symbologies": 0xfee70}
     if target in ("java", "java-gui", "android"):
-        return {**common, "profile": "native-android-v11" if target == "android" else "native-jni-v11",
-                "warmup": False, "abi": 15, "jni": 11}
+        return {**common, "profile": "native-android-v12" if target == "android" else "native-jni-v12",
+                "warmup": False, "abi": 16, "jni": 12}
     if target.startswith("wasm"):
         threaded = target.endswith("threads")
-        return {**common, "profile": "rust-browser-threads-v12" if threaded else "rust-browser-serial-v12",
-                "execution": "threads" if threaded else "serial", "worker_protocol": 12,
+        return {**common, "profile": "rust-browser-threads-v13" if threaded else "rust-browser-serial-v13",
+                "execution": "threads" if threaded else "serial", "worker_protocol": 13,
                 "auto_participants": "min(2,hardware-concurrency)" if threaded else "serial-one",
                 "rustflags": list(THREAD_FLAGS) if threaded else [],
                 "build_std": "panic_abort,std" if threaded else None,
                 "required_wasm_features": ["simd128"]}
-    return {**common, "profile": "python-native-desktop-v10" if target == "desktop" else "owned-rust-v10",
-            "abi": 15}
+    return {**common, "profile": "python-native-desktop-v11" if target == "desktop" else "owned-rust-v11",
+            "abi": 16}
 
 
 def artifact_paths(directory: Path, target: str):

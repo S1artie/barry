@@ -363,7 +363,7 @@ public class Scanner implements AutoCloseable {
 
     /**
      * Returns negotiated formats, including after close.
-     * @return immutable twelve-family capability set
+     * @return immutable set of supported families
      */
     public Set<Symbology> getSupportedSymbologies() { return FacadeSupport.supported(supportedMask); }
 

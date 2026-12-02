@@ -59,6 +59,7 @@ private struct Control: Decodable {
     let sequence_count: UInt32?
     let data_bar_info: DataBarInfo?
     let dotcode_info: DotCodeInfo?
+    let han_xin_info: HanXinMetadata?
     let retailSubtype: String?
     let retailPrimary: String?
     let retailSupplement: String?
@@ -67,7 +68,7 @@ private struct Control: Decodable {
     let sha256: String?
 }
 
-private let familyIDs: Set<UInt32> = [5, 6, 7, 10, 11, 12, 14, 15, 16, 17, 18, 19]
+private let familyIDs: Set<UInt32> = [5, 6, 7, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20]
 private let itfSubtypes = ["STANDARD", "IATA_2_OF_5", "ITF_14"]
 private let qrSubtypes = ["MODEL_1", "MODEL_2", "MICRO_QR"]
 private let qrLevels = ["L", "M", "Q", "H", "DETECTION_ONLY"]
@@ -102,6 +103,33 @@ private func validPdfLayout(_ variant: String, _ subtype: String, _ rows: Int32,
     }
     return (variant == "full" || variant == "compact") && subtype == "STANDARD"
         && (3...90).contains(rows) && (1...30).contains(columns) && rows * columns <= 928
+}
+
+private struct HanXinMetadata: Decodable, Equatable {
+    struct ECI: Decodable, Equatable {
+        let offset: UInt16
+        let assignment: UInt32
+    }
+    let version: UInt32
+    let level: UInt32
+    let mask: UInt32
+    let gs1: Bool
+    let eci_controls: [ECI]
+    let corrected_codewords: UInt32?
+
+    init(_ info: UnsafePointer<BarryHanXinInfo>) throws {
+        version = info.pointee.version
+        level = info.pointee.level
+        mask = info.pointee.mask
+        gs1 = info.pointee.gs1 == 1
+        corrected_codewords = info.pointee.corrected_codewords
+        guard let offset = MemoryLayout<BarryHanXinInfo>.offset(of: \.eci_count) else {
+            throw SmokeFailure("Swift cannot locate Han Xin controls")
+        }
+        let entries = UnsafeRawPointer(info).advanced(by: offset + 4).assumingMemoryBound(to: BarryHanXinECI.self)
+        eci_controls = UnsafeBufferPointer(start: entries, count: Int(info.pointee.eci_count))
+            .map { ECI(offset: $0.offset, assignment: $0.assignment) }
+    }
 }
 
 private struct DotCodeInfo: Decodable, Equatable {
@@ -288,7 +316,7 @@ private func loadInputs(manifest: URL, root: URL) throws -> [Input] {
         }
         let pixels = [UInt8](raw)
         try require(pixels.count == length, "raw byte length mismatch for \(c.file)")
-        let matrixPayload = [11, 12, 14, 15, 17].contains(c.symbology)
+        let matrixPayload = [11, 12, 14, 15, 17, 20].contains(c.symbology)
         try require(!matrixPayload || c.payloadHex != nil, "matrix controls require payloadHex, not text guessing")
         try require(matrixPayload || c.text != nil, "linear/QR/GS1 DataBar controls require exact text")
         if c.symbology == 18 {
@@ -346,6 +374,7 @@ private func loadInputs(manifest: URL, root: URL) throws -> [Input] {
                         && (dot.rows + dot.columns) % 2 == 1 && dot.mask <= 3
                         && expected.count <= 3685 && dot.eci_controls.count <= 735, "invalid DotCode fixture ranges")
         }
+        try require((c.han_xin_info != nil) == (c.symbology == 20), "invalid Han Xin fixture tag")
         inputs.append(Input(control: c, pixels: pixels, expected: expected))
     }
     for symbology in familyIDs.sorted() {
@@ -495,6 +524,7 @@ private struct Snapshot {
     let dataBar: DataBarInfo?
     let dotCode: DotCodeInfo?
     let dotCodeCorrections: UInt32?
+    let hanXin: HanXinMetadata?
     let retailSubtype: String?
     let retailSupplement: String?
     let itfSubtype: String?
@@ -513,13 +543,16 @@ private struct Snapshot {
     init(_ record: UnsafePointer<BarryBarcode>) throws {
         let format = record.pointee.symbology
         symbology = format
+        let nativeHanXin = barry_barcode_han_xin(record)
+        try require((format == 20) == (nativeHanXin != nil), "invalid Han Xin record tag")
+        hanXin = try nativeHanXin.map(HanXinMetadata.init)
         let base = UnsafeRawPointer(record)
         let textLength = Int(record.pointee.text_length)
-        try require(textLength <= 8192, "invalid native text length")
+        try require(textLength <= (format == 20 ? 13056 : 8192), "invalid native text length")
         let decodedText = Data(bytes: base, count: textLength)
         text = decodedText
         try require(String(data: decodedText, encoding: .utf8) != nil, "native text is not UTF-8")
-        let textTail = UnsafeRawBufferPointer(start: base.advanced(by: textLength), count: 8193 - textLength)
+        let textTail = UnsafeRawBufferPointer(start: base.advanced(by: textLength), count: 13057 - textLength)
         try require(textTail.allSatisfy { $0 == 0 }, "text tail retained stale bytes")
         let qr = record.pointee.qr_info
         if format == 10 {
@@ -661,6 +694,13 @@ private struct Snapshot {
             binaryLength = payloadLength
             limit = 3685
             available = nativeDot.pointee.has_text == 1
+        case 20:
+            guard let nativeHanXin else { throw SmokeFailure("Swift cannot locate active Han Xin payload") }
+            payloadBase = UnsafeRawPointer(nativeHanXin)
+            payloadLength = Int(nativeHanXin.pointee.payload_length)
+            binaryLength = payloadLength
+            limit = 7827
+            available = nativeHanXin.pointee.has_text == 1
         default:
             payload = decodedText
             hasText = true
@@ -709,6 +749,15 @@ private struct Snapshot {
         try require(retailSubtype == input.control.retailSubtype && retailSupplement == input.control.retailSupplement,
                     "retail subtype or supplement mismatch for \(input.control.file)")
         try require(itfSubtype == input.control.itfSubtype, "ITF subtype mismatch for \(input.control.file)")
+        if let expected = input.control.han_xin_info {
+            try require(hanXin?.version == expected.version && hanXin?.level == expected.level
+                        && hanXin?.mask == expected.mask && hanXin?.gs1 == expected.gs1
+                        && hanXin?.eci_controls == expected.eci_controls
+                        && (expected.corrected_codewords == nil || hanXin?.corrected_codewords == expected.corrected_codewords),
+                        "Han Xin metadata mismatch for \(input.control.file)")
+        } else {
+            try require(hanXin == nil, "foreign record exposed Han Xin metadata")
+        }
         if let expected = input.control.corrected_codewords {
             try require(dotCodeCorrections == expected, "DotCode correction count mismatch for \(input.control.file)")
         }
@@ -732,7 +781,7 @@ private struct Outcome {
 /// Budget 0 is unlimited; 1 is the ABI's validated empty-deadline control. Never
 /// restart the clock or convert an expired positive duration to unlimited zero.
 private func invoke(_ operation: Operation, scanner: OpaquePointer, input: Input,
-                    scratch: Scratch, mask: UInt32 = 0x7ee70, budget: UInt64 = 0,
+                    scratch: Scratch, mask: UInt32 = 0xfee70, budget: UInt64 = 0,
                     itfMask: UInt32 = 7, itfMinimum: Int32 = 0, itfMaximum: Int32 = -1,
                     qrMask: UInt32 = 7, pdfMask: UInt32 = 3, dataBarMask: UInt32 = 127,
                     expectedStatus: Int32 = 0) throws -> Outcome {
@@ -824,6 +873,13 @@ private func round(_ inputs: [Input], index: Int) throws -> [(Snapshot, Input)] 
         // Emit separate observed operation scopes, not a combined quality/timing score.
         print("round=\(index) file=\(input.control.file) scan_count=\(scanned.count) scan_complete=\(scanned.complete) scan_stop=\(scanned.stop) scan_elapsed_ms=\(scanned.elapsed) localization_regions=\(localized.count) localization_complete=\(localized.complete) localization_stop=\(localized.stop) localization_elapsed_ms=\(localized.elapsed) supplied_count=\(supplied.count) supplied_complete=\(supplied.complete) supplied_stop=\(supplied.stop) supplied_elapsed_ms=\(supplied.elapsed)")
     }
+    guard let hanXin = inputs.first(where: { $0.control.file == "hanxin-utf8-eci.gray" }) else {
+        throw SmokeFailure("missing independent Han Xin UTF-8/ECI control")
+    }
+    for operation in [Operation.scan, .supplied, .localize] {
+        let legacy = try invoke(operation, scanner: scanner, input: hanXin, scratch: scratch, mask: 0x7ee70)
+        try require(legacy.count == 0, "explicit previous default admitted Han Xin")
+    }
     let ean = inputs.first { $0.control.symbology == 18 && $0.control.text == "4006381333931" }!
     let paddedStride = ean.control.width + 7
     var padded = [UInt8](repeating: 0xA5, count: (ean.control.height - 1) * paddedStride + ean.control.width)
@@ -840,7 +896,7 @@ private func round(_ inputs: [Input], index: Int) throws -> [(Snapshot, Input)] 
         variant: nil, rows: nil, columns: nil, compact: c.compact, layers: c.layers,
         mode: nil, postal_code: nil, country_code: nil, service_class: nil, primary_corrected_codewords: nil,
         secondary_corrected_codewords: nil, eci_controls: nil, sequence_index: nil, sequence_count: nil,
-        data_bar_info: nil, dotcode_info: nil, retailSubtype: c.retailSubtype,
+        data_bar_info: nil, dotcode_info: nil, han_xin_info: nil, retailSubtype: c.retailSubtype,
         retailPrimary: c.retailPrimary, retailSupplement: c.retailSupplement, itfSubtype: nil,
         corrected_codewords: nil, sha256: nil)
     let paddedInput = Input(control: paddedControl, pixels: padded, expected: ean.expected)
@@ -880,7 +936,7 @@ private func round(_ inputs: [Input], index: Int) throws -> [(Snapshot, Input)] 
         }
     }
     _ = try invoke(.scan, scanner: scanner, input: dotBinary, scratch: scratch,
-                   mask: 0x80000, expectedStatus: Int32(BARRY_INVALID_ARGUMENT))
+                   mask: 0x100000, expectedStatus: Int32(BARRY_INVALID_ARGUMENT))
     let empty = try invoke(.scan, scanner: scanner, input: ean, scratch: scratch, mask: 0)
     try require(empty.count == 0 && empty.complete == 1 && empty.execution.participants_used == 0,
                 "empty format selection retained work/results")
@@ -971,10 +1027,14 @@ private enum BarrySmoke {
             try require(args.count == 4 && args[0] == "--manifest" && args[2] == "--inputs-root",
                         "usage: BarrySmoke --manifest /absolute/controls.json --inputs-root /absolute/raw-directory")
             try require(args[1].hasPrefix("/") && args[3].hasPrefix("/"), "input arguments must be absolute paths")
-            try require(barry_abi_version() == 15 && barry_options_contract_version() == 6
-                        && barry_supported_symbologies() == 0x7ee70
-                        && MemoryLayout<BarryBarcode>.stride == 34056 && MemoryLayout<BarryBarcode>.alignment == 8
-                        && MemoryLayout<BarryBarcode>.offset(of: \.qr_info) == 8304
+            try require(barry_abi_version() == 16 && barry_options_contract_version() == 6
+                        && barry_supported_symbologies() == 0xfee70
+                        && MemoryLayout<BarryBarcode>.stride == 42632 && MemoryLayout<BarryBarcode>.alignment == 8
+                        && MemoryLayout<BarryBarcode>.offset(of: \.qr_info) == 13168
+                        && MemoryLayout<BarryHanXinInfo>.stride == 25268
+                        && MemoryLayout<BarryHanXinInfo>.offset(of: \.eci_count) == 7856
+                        && MemoryLayout<BarryHanXinECI>.stride == 8
+                        && MemoryLayout<BarryHanXinECI>.offset(of: \.assignment) == 4
                         && MemoryLayout<BarryQRInfo>.size == 40
                         && MemoryLayout<BarryQRInfo>.offset(of: \.subtype) == 36
                         && MemoryLayout<BarrySymbologySelection>.size == 40
@@ -989,13 +1049,13 @@ private enum BarrySmoke {
                         && MemoryLayout<BarrySymbologySelection>.offset(of: \.pdf417_subtypes) == 28
                         && MemoryLayout<BarrySymbologySelection>.offset(of: \.databar_subtypes) == 32
                         && MemoryLayout<BarrySymbologySelection>.offset(of: \.databar_read_linked_component) == 36,
-                        "ABI15/options6 and matched selection/record layouts are required")
+                        "ABI16/options6 and matched selection/record layouts are required")
             let defaults = barry_symbology_selection_default()
-            try require(defaults.enabled == 0x7ee70 && defaults.ean_upc_subtypes == 15 && defaults.supplement_policy == 0
+            try require(defaults.enabled == 0xfee70 && defaults.ean_upc_subtypes == 15 && defaults.supplement_policy == 0
                         && defaults.itf_subtypes == 7 && defaults.itf_min_length == 0 && defaults.itf_max_length == -1
                         && defaults.qr_subtypes == 7 && defaults.pdf417_subtypes == 3 && defaults.databar_subtypes == 127
                         && defaults.databar_read_linked_component == 1,
-                        "invalid ABI15 default selection")
+                        "invalid ABI16 default selection")
             let inputs = try loadInputs(manifest: URL(fileURLWithPath: args[1]), root: URL(fileURLWithPath: args[3]))
             var retained: [(Snapshot, Input)] = []
             for index in 1...2 { retained += try round(inputs, index: index) }
@@ -1005,7 +1065,8 @@ private enum BarrySmoke {
             let dataBarCount = inputs.filter { $0.control.symbology == 16 }.count
             let dotCount = inputs.filter { $0.control.symbology == 17 }.count
             let itfCount = inputs.filter { $0.control.symbology == 19 }.count
-            print("Barry iOS smoke passed: ABI15/options6; two create/free cycles; \(itfCount) ITF, \(dotCount) DotCode and \(dataBarCount) GS1 DataBar controls; owned snapshots; padded final row; QR, PDF417 and DataBar same-pixel subtype controls; explicit mask and length filters; 1-ms deadline")
+            let hanXinCount = inputs.filter { $0.control.symbology == 20 }.count
+            print("Barry iOS smoke passed: ABI16/options6; two create/free cycles; \(hanXinCount) Han Xin, \(itfCount) ITF, \(dotCount) DotCode and \(dataBarCount) GS1 DataBar controls; owned snapshots; padded final row; QR, PDF417 and DataBar same-pixel subtype controls; explicit mask and length filters; 1-ms deadline")
         } catch {
             FileHandle.standardError.write(Data("Barry iOS smoke failed: \(error)\n".utf8))
             exit(1)

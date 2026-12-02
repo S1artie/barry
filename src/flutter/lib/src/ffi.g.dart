@@ -11,8 +11,8 @@ library;
 
 import 'dart:ffi' as ffi;
 
-/// Check version 15, options6 and supported families before processing.
-/// ABI15 appends one word to the by-value selection; record layouts are unchanged.
+/// Check version 16, options6 and supported families before processing.
+/// ABI16 extends the record; the by-value options layout is unchanged.
 @ffi.Native<ffi.Uint32 Function()>()
 external int barry_abi_version();
 
@@ -42,6 +42,13 @@ external ffi.Pointer<BarryDotCodeInfo> barry_barcode_dotcode(
 /// and live while using the pointer; it does not alias scanner scratch.
 @ffi.Native<ffi.Pointer<BarryEanUpcInfo> Function(ffi.Pointer<BarryBarcode>)>()
 external ffi.Pointer<BarryEanUpcInfo> barry_barcode_ean_upc(
+  ffi.Pointer<BarryBarcode> record,
+);
+
+/// Borrow validated Han Xin evidence, or return NULL for a foreign tag or malformed record.
+/// Verify the runtime ABI first. Keep the record alive and unchanged while borrowing.
+@ffi.Native<ffi.Pointer<BarryHanXinInfo> Function(ffi.Pointer<BarryBarcode>)>()
+external ffi.Pointer<BarryHanXinInfo> barry_barcode_han_xin(
   ffi.Pointer<BarryBarcode> record,
 );
 
@@ -239,7 +246,7 @@ external void barry_scanner_free(ffi.Pointer<BarryScanner> scanner);
 @ffi.Native<ffi.Pointer<BarryScanner> Function(ffi.Uint32)>()
 external ffi.Pointer<BarryScanner> barry_scanner_new(int max_participants);
 
-/// Return family mask 0x7ee70. IDs 1..4, 8..9 and 13 are retired.
+/// Return family mask 0xfee70. IDs 1..4, 8..9 and 13 are retired.
 @ffi.Native<ffi.Uint32 Function()>()
 external int barry_supported_symbologies();
 
@@ -320,6 +327,8 @@ const int BARRY_EAN_UPC_UPC_A = 3;
 const int BARRY_EAN_UPC_UPC_E = 4;
 
 const int BARRY_GS1_DATABAR = 16;
+
+const int BARRY_HAN_XIN = 20;
 
 const int BARRY_INTERNAL_ERROR = 3;
 
@@ -448,10 +457,10 @@ final class BarryAztecInfo extends ffi.Struct {
 /// Independent decoded record. No member aliases scanner scratch or input pixels.
 final class BarryBarcode extends ffi.Struct {
   /// < Counted UTF-8 plus zero tail; may contain interior NUL.
-  @ffi.Array.multi([8193])
+  @ffi.Array.multi([13057])
   external ffi.Array<ffi.Uint8> text;
 
-  /// < UTF-8 byte count 0..8192, not strlen or codepoints.
+  /// < UTF-8 byte count up to 13056 for Han Xin; other family limits are unchanged.
   @ffi.Uint32()
   external int text_length;
 
@@ -791,6 +800,65 @@ final class BarryExecutionInfo extends ffi.Struct {
     ..ref.pool_helpers = pool_helpers
     ..ref.participants_used = participants_used
     ..ref.peak_participants = peak_participants;
+}
+
+/// ECI assignment at a byte offset; equal and trailing offsets are permitted.
+final class BarryHanXinECI extends ffi.Struct {
+  @ffi.Uint16()
+  external int offset;
+
+  /// < ECI assignment 0..999999.
+  @ffi.Uint32()
+  external int assignment;
+
+  static ffi.Pointer<BarryHanXinECI> $allocate(
+    ffi.Allocator $allocator, {
+    required int offset,
+    required int assignment,
+  }) => $allocator<BarryHanXinECI>()
+    ..ref.offset = offset
+    ..ref.assignment = assignment;
+}
+
+/// Counted Han Xin interoperability-profile evidence; array tails are zero.
+final class BarryHanXinInfo extends ffi.Struct {
+  /// < Exact payload octets.
+  @ffi.Array.multi([7827])
+  external ffi.Array<ffi.Uint8> payload;
+
+  @ffi.Uint32()
+  external int payload_length;
+
+  /// < Boolean strict text availability, even for empty text.
+  @ffi.Uint32()
+  external int has_text;
+
+  /// < 1..84.
+  @ffi.Uint32()
+  external int version;
+
+  /// < 1..4.
+  @ffi.Uint32()
+  external int level;
+
+  /// < 0..3.
+  @ffi.Uint32()
+  external int mask;
+
+  /// < Number of changed payload-block codewords.
+  @ffi.Uint32()
+  external int corrected_codewords;
+
+  /// < Boolean GS1 framing; no ECI controls in GS1.
+  @ffi.Uint32()
+  external int gs1;
+
+  /// < Counted ECI entries, at most 2176.
+  @ffi.Uint32()
+  external int eci_count;
+
+  @ffi.Array.multi([2176])
+  external ffi.Array<BarryHanXinECI> eci_controls;
 }
 
 /// Exact physical ITF subtype, independent of selected subtypes and length bounds.
@@ -1168,4 +1236,7 @@ final class UnnamedUnion extends ffi.Union {
 
   /// < Active only for BARRY_ITF.
   external BarryItfInfo itf_info;
+
+  /// < Active only for BARRY_HAN_XIN.
+  external BarryHanXinInfo han_xin_info;
 }

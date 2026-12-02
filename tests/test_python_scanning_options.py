@@ -1,7 +1,7 @@
 # MIT License - see LICENSE file in the project root for details.
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Barry contributors
-"""Caller-controlled Python options, original clocks and independent ABI15 metadata."""
+"""Caller-controlled Python options, original clocks and independent ABI16 metadata."""
 import ctypes as c
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import FrozenInstanceError
@@ -40,7 +40,7 @@ class PythonOptionsTests(unittest.TestCase):
             barry_scanner_execution_info=Mock(side_effect=self.query_execution))
         for name in ("scan", "find_regions", "decode_regions"):
             setattr(self.library, f"barry_{name}_gray", Mock(side_effect=self.process(name)))
-        self.info = BackendInfo(Path("not-loaded").resolve(), "test", 15, 6, 0x7ee70)
+        self.info = BackendInfo(Path("not-loaded").resolve(), "test", 16, 6, 0xfee70)
         self.scanner = self.open_scanner()
 
     def open_scanner(self):
@@ -123,7 +123,7 @@ class PythonOptionsTests(unittest.TestCase):
             self.scanner.supported_symbologies = frozenset()
         for operation in ("scan", "find_regions", "decode_regions"):
             cases = (
-                (None, (0x7ee70, 0xf, 0, 7, 0, -1, 7, 3, 127, 1)),
+                (None, (0xfee70, 0xf, 0, 7, 0, -1, 7, 3, 127, 1)),
                 (selection((), databar_read_linked_component=False), (0, 0xf, 0, 7, 0, -1, 7, 3, 127, 0)),
                 (selection(("QR_CODE", "EAN_UPC", "QR_CODE")), (0x20200, 0xf, 0, 7, 0, -1, 7, 3, 127, 1)),
                 (selection(("QR_CODE", "PDF417", "GS1_DATABAR"), qr_subtypes=("MICRO_QR",),
@@ -252,7 +252,7 @@ class PythonOptionsTests(unittest.TestCase):
                 self.assertEqual(main(["unused.png", *flags]), 0)
                 self.assertEqual(operation.call_args.kwargs["symbologies"], expected)
                 document = json.loads(stdout.getvalue())
-                self.assertEqual((document["transport"], document["options_contract"]), ("ctypes-abi15", 6))
+                self.assertEqual((document["transport"], document["options_contract"]), ("ctypes-abi16", 6))
                 if name == "scan_gray":
                     row, = document["barcodes"]
                     self.assertEqual((row["symbology"], row["text"], row["itf_info"]),
@@ -482,8 +482,8 @@ class ActualCallerControlledTests(unittest.TestCase):
             info = scanner.backend_info
             self.assertEqual(info, inspect_backend(path))
             self.assertEqual(json.loads(output.getvalue()), {
-                "path": str(path.resolve()), "platform_key": info.platform_key, "abi_version": 15,
-                "options_contract": 6, "capability_mask": 0x7ee70})
+                "path": str(path.resolve()), "platform_key": info.platform_key, "abi_version": 16,
+                "options_contract": 6, "capability_mask": 0xfee70})
 
     def test_capability_large_empty_unsupported_and_reuse(self):
         empty = barry.SymbologySelection(())

@@ -4,7 +4,7 @@
 
 package de.firehead.barry.symbologies;
 
-/** The twelve barcode families supported by every maintained deployment. */
+/** Barcode families supported by every maintained deployment. */
 public enum Symbology {
     /** Code 128 linear symbol. */
     CODE_128(5),
@@ -29,7 +29,9 @@ public enum Symbology {
     /** EAN/UPC retail family with {@link de.firehead.barry.output.EanUpcDetails}. */
     EAN_UPC(18),
     /** ITF family with {@link de.firehead.barry.output.ItfDetails} physical subtype evidence. */
-    ITF(19);
+    ITF(19),
+    /** Han Xin interoperability profile with {@link de.firehead.barry.output.HanXinDetails}. */
+    HAN_XIN(20);
 
     private final int id;
 
@@ -37,7 +39,7 @@ public enum Symbology {
 
     /**
      * Returns the stable native identifier, not the declaration ordinal.
-     * @return native family ID, 5..19 excluding retired IDs 8, 9 and 13
+     * @return native family ID, 5..20 excluding retired IDs 8, 9 and 13
      */
     public int getId() { return id; }
 }

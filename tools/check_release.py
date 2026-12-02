@@ -106,7 +106,7 @@ PROPRIETARY_PATTERNS = (
 CREDENTIAL_NAMES = frozenset({"id_rsa", "id_ed25519", "credentials", "credentials.json",
                               "service-account.json", ".netrc", ".npmrc", ".pypirc"})
 CORE_NOTICE_NAMES = ("LICENSE-Code128", "NOTICE-Code128", "NOTICE-LinearFormats", "NOTICE-MaxiCode",
-                     "NOTICE-PDF417", "NOTICE-DotCode")
+                     "NOTICE-PDF417", "NOTICE-DotCode", "NOTICE-HanXin")
 REQUIRED_NOTICES = (
     "LICENSE", "LICENSE-ASSETS.json", "THIRD-PARTY-NOTICES.md",
     *("src/rust/" + name for name in CORE_NOTICE_NAMES), "src/python/src/barry/LICENSE-Code128",

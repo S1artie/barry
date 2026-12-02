@@ -53,7 +53,7 @@ def source_inputs(*, version=None):
     """Bind the complete maintained recipe, recognition source and immutable data."""
     # Empty SDKROOT is cargo-zigbuild 0.20.1's explicit no-SDK sentinel.
     # Removing it on macOS would instead execute xcrun SDK auto-discovery.
-    configuration = {"abi": 15, "jni": 11, "options_contract": 6, "supported_symbologies": 0x7ee70,
+    configuration = {"abi": 16, "jni": 12, "options_contract": 6, "supported_symbologies": 0xfee70,
                      "rust": proof.STABLE, "profile": "release", "panic": "unwind", "targets": targets(),
                      "apple_sdk_policy": {"macos_zigbuild_sdkroot": "", "ios_sdkroot": "absent",
                                           "xcrun": "never", "sdk_paths": "forbidden"}}
@@ -228,7 +228,7 @@ def authenticate_release(directory, required=JNI_PLATFORMS, *, expected_version=
             raise ValueError("native product inventory changed")
         verify_guide(product / "README.md", version)
         binary = safe_path(directory, entry["path"])
-        contract = {"abi": 15, "jni": 0 if key == "ios" else 11, "options_contract": 6, "supported_symbologies": 0x7ee70}
+        contract = {"abi": 16, "jni": 0 if key == "ios" else 12, "options_contract": 6, "supported_symbologies": 0xfee70}
         if any(type(entry.get(k)) is not int or entry[k] != v for k, v in contract.items()):
             raise ValueError("native ABI/JNI/options/capability mismatch")
         if key == "ios":
@@ -391,7 +391,7 @@ def validate_erratum(product):
 def ios_link_settings(flags):
     """Describe per-slice system libraries for the separate final Apple app link."""
     return {"deployment_minimums": {key: targets()[key]["minimum"] for key in IOS_SLICES},
-            "abi": 15, "jni": False, "options_contract": 6, "supported_symbologies": 0x7ee70,
+            "abi": 16, "jni": False, "options_contract": 6, "supported_symbologies": 0xfee70,
             "link_flags": flags, "swift": "import Barry", "runtime_verification": "not-executed"}
 
 
@@ -566,8 +566,8 @@ class NativeBuild:
         validate_provenance(value, selected)
         value["receipt_identity"] = proof.digest(value)
         write_json(product / "build.json", value)
-        return {"path": str(binary.relative_to(self.destination)), **proof.facts(binary), "abi": 15,
-                "jni": 0 if key == "ios" else 11, "options_contract": 6, "supported_symbologies": 0x7ee70,
+        return {"path": str(binary.relative_to(self.destination)), **proof.facts(binary), "abi": 16,
+                "jni": 0 if key == "ios" else 12, "options_contract": 6, "supported_symbologies": 0xfee70,
                 "receipt": f"{key}/build.json"}
 
     def notices(self, product, work, key):

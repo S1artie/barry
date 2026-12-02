@@ -71,9 +71,9 @@ needed to open this page in an installed browser.
 
 `/barry/package.json`, `/barry/index.mjs`, its relative workers and Wasm resources
 come only from the explicit package directory. Use the matching Wasm package with
-worker/helper protocol **12**, options contract **6** and capability `0x7ee70`.
-The twelve names are CODE_128, CODE_39, CODE_93, QR_CODE, DATA_MATRIX, PDF417,
-AZTEC, MAXICODE, GS1_DATABAR, DOTCODE, EAN_UPC and ITF.
+worker/helper protocol **13**, options contract **6** and capability `0xfee70`.
+The thirteen names are CODE_128, CODE_39, CODE_93, QR_CODE, DATA_MATRIX, PDF417,
+AZTEC, MAXICODE, GS1_DATABAR, DOTCODE, EAN_UPC, ITF and HAN_XIN.
 The loopback server retains Wasm MIME and
 COOP/COEP/CORP isolation headers and rejects escaping paths and symlinks. Use a
 trusted local package; this is a development server, not production hosting.
@@ -167,7 +167,7 @@ and alpha compositing may differ from other language codecs; coordinates always
 refer to the normalized frame, not the source's unrotated dimensions.
 
 The worker scanner uses **serial** execution, automatic participants,
-Unlimited budget and region cap32. Selection defaults to all twelve families,
+Unlimited budget and region cap32. Selection defaults to all thirteen families,
 all subtypes, **Ignore** for supplements, and no ITF digit restriction.
 **Reset formats** restores these choices. Selecting another family disables the
 other families' subtype controls without erasing them. Unchecking every
@@ -196,11 +196,14 @@ when no text projection is available. With available text, `<GS>` is a display
 marker only; the copy button preserves the actual text. Reader programming is
 shown as data, never acted upon. Both operations outline returned polygons,
 but **Find Regions** clears previous payloads and displays geometry only.
+Han Xin Code shows version, correction level and exact bytes when text is
+unavailable. The interoperability profile does not decode adaptive Unicode or
+compacted URI; Find Regions can still show their geometry without a reading.
 Complete pretty-printed JSON includes dimensions, stride, every returned field,
 text availability, completion/stop reason, timing and execution counters. The
 picker explicitly serializes the derived (non-enumerable) `pdf417Info.subtype`
 as well as the authoritative variant; it doesn't modify the returned barcode.
-Original counted bytes (including DotCode payloads and Aztec append identifiers)
+Original counted bytes (including Han Xin and DotCode payloads and Aztec append identifiers)
 are printed as numeric unsigned bytes and hex; QR text is not presented as
 original payload bytes.
 Nulls and API absence sentinels remain intact. JSON escapes control characters,

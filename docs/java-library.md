@@ -271,7 +271,7 @@ All input DTOs offer `builder()` and `defaults()`. Output DTO builders require
 their evidence seeds and have no `defaults()`. Optional setters accept either a
 direct present value or the original wrapper; pass an empty wrapper to clear.
 Scan and localization default to unlimited/32 regions; decode defaults to unlimited.
-An absent operation selection uses all twelve families and all their subtype defaults.
+An absent operation selection uses all thirteen families and all their subtype defaults.
 Calling `.symbologies()` explicitly enables none but still validates input.
 `SymbologySelection.defaults()` likewise builds an explicit empty set, not omission.
 The immutable selection contains options only for enabled families. Absent subtype
@@ -374,8 +374,9 @@ are the source contract:
 | `MAXICODE` | `MaxiCodeDetails` | Exact message bytes, carrier fields separately |
 | `GS1_DATABAR` | `DataBarDetails` | Observed layout/linkage and separate tagged extra packets |
 | `DOTCODE` | `DotCodeDetails` | Exact bytes, mask and programming/macro metadata |
+| `HAN_XIN` | `HanXinDetails` | Exact bytes, version, level, mask, GS1 and ordered ECI controls |
 
-Only the five exact-message types implement `ExactPayloadDetails`. Its
+Only the six exact-message types implement `ExactPayloadDetails`. Its
 `getPayloadBytes()` returns a defensive copy, including a valid zero-length
 message, independently of text presence. Do not re-encode QR text or
 concatenate DataBar transmissions to invent an original message. Keep
@@ -476,7 +477,7 @@ An unsupported process, a mismatching JAR variant, or a missing selected
 resource produces `UnsatisfiedLinkError` with the selected process and available
 scope: `Unsupported operating system or architecture for this Barry distribution`.
 It does not extract a library or search elsewhere. Corrupt bytes, malformed
-metadata, incompatible ABI15/JNI11/options6, OS dependencies, noexec and security policy are
+metadata, incompatible ABI16/JNI12/options6, OS dependencies, noexec and security policy are
 different loading failures. Replace the complete runtime, not individual native bytes.
 Use an executable local temp filesystem (`-Djava.io.tmpdir=/canonical/local/tmp`)
 when system temp is noexec. Unsupported platforms are errors, not empty results.
@@ -561,7 +562,7 @@ both ABIs, with API24/NDK27/stl-none metadata. **Only C/C++ consumers** enable
 then `target_link_libraries(your_target PRIVATE barry::barry)`.
 
 The AAR's selected ABI is checked by exact size/hash before `System.load`,
-followed by ABI15/JNI11/options6 and capability checks. The other ABI's valid library
+followed by ABI16/JNI12/options6 and capability checks. The other ABI's valid library
 is not a replacement. Missing metadata, wrong ABI/hash or inaccessible canonical
 path fails with no download, path search or extraction fallback. An AAR's
 classes.jar deliberately cannot support private extraction; that route remains
@@ -624,7 +625,7 @@ Choose one deployment route before constructing any `Scanner`/`RegionDecoder`:
 
    The explicit absolute regular file must not be group/world writable. It is
    SHA-256/size-checked against the same JAR manifest and passes the same native
-   ABI15/JNI11/options6/capability `0x7ee70` checks. The loader does not search `java.library.path`, call
+   ABI16/JNI12/options6/capability `0xfee70` checks. The loader does not search `java.library.path`, call
    `System.loadLibrary`, auto-extract from an APK path, or fall back between routes.
 
 Keep `de.firehead.barry.**` class/member names when shrinking/obfuscating: JNI
@@ -707,7 +708,7 @@ not a way to make a failing compatibility check pass.
 
 ## Separate iOS product
 
-`dist/native/ios/Barry.xcframework` (and its standalone archive) contains ABI15
+`dist/native/ios/Barry.xcframework` (and its standalone archive) contains ABI16
 static libraries for iOS device arm64 and simulator arm64/x86_64 with the public
 C header/module map and notices. Add the XCFramework to an iOS application's
 linked frameworks/libraries as a **static, Do Not Embed** dependency; consume its

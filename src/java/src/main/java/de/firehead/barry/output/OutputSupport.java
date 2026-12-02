@@ -39,10 +39,10 @@ final class OutputSupport {
     /**
      * Counts well-formed UTF-16 as bounded UTF-8.
      * @param text nonnull presentation
-     * @return UTF-8 byte count, at most 8192
+     * @param limit maximum UTF-8 byte count
      * @throws IllegalStateException for malformed UTF-16 or excessive length
      */
-    static int utf8Length(final String text) {
+    private static void validateUtf8(final String text, final int limit) {
         int bytes = 0;
         for (int i = 0; i < text.length(); i++) {
             final char value = text.charAt(i);
@@ -56,9 +56,8 @@ final class OutputSupport {
             } else if (Character.isLowSurrogate(value)) {
                 throw new IllegalStateException("generated barcode UTF-16 is invalid");
             } else bytes += 3;
-            if (bytes > 8192) throw new IllegalStateException("generated barcode payload is invalid");
+            if (bytes > limit) throw new IllegalStateException("generated barcode payload is invalid");
         }
-        return bytes;
     }
 
     /**
@@ -73,11 +72,13 @@ final class OutputSupport {
         }
         switch (symbology) {
             case QR_CODE: case DATA_MATRIX: case PDF417: case AZTEC: case MAXICODE:
-                utf8Length(text);
+                validateUtf8(text, 8192);
                 return;
             case DOTCODE:
-                if (utf8Length(text) > 7370)
-                    throw new IllegalStateException("generated barcode payload is invalid");
+                validateUtf8(text, 7370);
+                return;
+            case HAN_XIN:
+                validateUtf8(text, 13056);
                 return;
             case GS1_DATABAR:
                 if (!validDataBarTextLength(text.length()))

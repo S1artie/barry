@@ -139,7 +139,7 @@ def main():
         with zipfile.ZipFile(args.aar) as aar:
             if (aar.namelist().count('prefab/modules/barry/include/barry.h') != 1
                     or aar.read('prefab/modules/barry/include/barry.h') != current_header.read_bytes()):
-                parser.error('AAR must carry the current ABI15 Prefab header')
+                parser.error('AAR must carry the current ABI16 Prefab header')
     except (OSError, zipfile.BadZipFile) as error:
         parser.error(f'Cannot read the explicit Barry AAR: {error}')
     custody = android_host.inspect()
@@ -251,10 +251,37 @@ def main():
                 parser.error(f'Invalid linear family control {c["file"]}: {error}')
         if c['symbology'] != 19 and c.get('itfSubtype') is not None:
             parser.error('A non-ITF control carries ITF truth')
+        han = c.get('han_xin_info')
+        if c['symbology'] == 20:
+            try:
+                version, level, mask = (han[key] for key in ('version', 'level', 'mask'))
+                gs1, controls = han['gs1'], han['eci_controls']
+                if (not all(type(v) is int and low <= v <= high for v, low, high in (
+                        (version, 1, 84), (level, 1, 4), (mask, 0, 3)))
+                        or type(gs1) is not bool or not isinstance(controls, list)
+                        or len(payload) > 7827 or len(controls) > 2176 or (gs1 and controls)
+                        or c['text'] is not None and len(c['text'].encode('utf-8')) > 13056):
+                    raise ValueError('invalid Han Xin fields')
+                previous = 0
+                for entry in controls:
+                    offset, assignment = entry['offset'], entry['assignment']
+                    if (type(offset) is not int or type(assignment) is not int
+                            or not previous <= offset <= len(payload) or not 0 <= assignment <= 999999):
+                        raise ValueError('invalid Han Xin ECI control')
+                    previous = offset
+                correction = han.get('corrected_codewords')
+                if correction is not None and (type(correction) is not int or not 0 <= correction <= 65535):
+                    raise ValueError('invalid Han Xin correction count')
+            except (AttributeError, KeyError, TypeError, ValueError) as error:
+                parser.error(f'Invalid Han Xin control {c["file"]}: {error}')
+        elif han is not None:
+            parser.error('A non-Han Xin control carries Han Xin truth')
         ids.add(c['symbology'])
         members[c['file']] = source
     if ids != set(SYMBOLOGY_IDS):
-        parser.error('Supply controls for all twelve current family IDs')
+        parser.error('Supply controls for all thirteen current family IDs')
+    if 'hanxin-utf8-eci.gray' not in members:
+        parser.error('Supply the named Han Xin UTF-8/ECI witness')
     if not {'clean', 'compact', 'full', 'long-binary', 'binary'} <= aztec_roles:
         parser.error('Supply both Aztec variants and the long/short binary controls')
     if not _MAXICODE_WITNESSES.keys() <= maxicode_roles:

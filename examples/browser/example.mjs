@@ -22,6 +22,7 @@ const formatLabels = {
   QR_CODE: 'QR Code', DATA_MATRIX: 'DATA_MATRIX', PDF417: 'PDF417',
   AZTEC: 'AZTEC', MAXICODE: 'MaxiCode', GS1_DATABAR: 'GS1 DataBar',
   DOTCODE: 'DotCode', EAN_UPC: 'EAN/UPC', ITF: 'ITF',
+  HAN_XIN: 'Han Xin Code',
 };
 const qrSubtypeLabels = {MODEL_1: 'Model 1', MODEL_2: 'Model 2', MICRO_QR: 'Micro QR'};
 const pdf417VariantLabels = {full: 'Full', compact: 'Compact', micro: 'MicroPDF417'};
@@ -152,6 +153,9 @@ function showResult(width, height, result) {
       label += ` (${pdf417VariantLabels[details.variant]})`;
     } else if (api.isBarcodeOf(barcode, 'DATA_MATRIX')) {
       details = barcode.dataMatrixInfo;
+    } else if (api.isBarcodeOf(barcode, 'HAN_XIN')) {
+      details = barcode.hanXinInfo;
+      label = `Han Xin Code (version ${details.version} · level ${details.level}${details.gs1 ? ' · GS1' : ''})`;
     }
     const payload = details?.hasText === false ? `bytes 0x${hex(details.payloadBytes)} (text unavailable)`
       : JSON.stringify(barcode.text);
@@ -287,9 +291,9 @@ async function loadPackage() {
     const response = await fetch('/barry/package.json');
     if (!response.ok) throw new Error(`Cannot read the Wasm package manifest (HTTP ${response.status}).`);
     const {barry: manifest} = await response.json();
-    const incompatible = 'This example requires the matching worker12/options6 twelve-family package.';
-    if (manifest?.optionsContractVersion !== 6 || manifest.workerProtocolVersion !== 12 ||
-        manifest.supportedSymbologies !== 0x7ee70) {
+    const incompatible = 'This example requires the matching worker13/options6 thirteen-family package.';
+    if (manifest?.optionsContractVersion !== 6 || manifest.workerProtocolVersion !== 13 ||
+        manifest.supportedSymbologies !== 0xfee70) {
       throw new Error(incompatible);
     }
     const imported = await import('/barry/index.mjs');

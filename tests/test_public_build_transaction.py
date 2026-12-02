@@ -426,7 +426,7 @@ class ReleaseProductionVersionTests(unittest.TestCase):
         manifests = (release_version.CARGO, *release_version.CARGO_MEMBERS, "Cargo.lock", "examples/rust/Cargo.lock",
                      "pyproject.toml", release_version.GUI_PYTHON, *release_version.JAVA_POMS, release_version.NPM,
                      release_version.PUBSPEC, *release_version.FLUTTER_LOCKS, release_version.LICENSE_INDEX,
-                     "LICENSE", f"src/java/api/{self.version}.txt", "tools/native-provision.json")
+                     "LICENSE", release_version._seal_path(self.version), "tools/native-provision.json")
         for name in manifests:
             destination = self.root / name
             destination.parent.mkdir(parents=True, exist_ok=True)

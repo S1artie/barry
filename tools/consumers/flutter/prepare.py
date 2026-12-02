@@ -60,10 +60,13 @@ def fixtures(directory):
             raster[offset:offset + w] = run
 
     sys.path.insert(0, str(ROOT / "tests"))
-    from fixtures import render
+    from fixtures import hanxin_app_witnesses, render
     ean, corners = render("4006381333931", ppm=3, size=(640, 480), center=(236, 176))
     with ean:
         stage("ean", ean.width, ean.height, ean.tobytes(), corners)
+    for witness, image, corners in hanxin_app_witnesses():
+        with image:
+            stage(witness["case_id"], image.width, image.height, image.tobytes(), corners)
 
     pitch, quiet = 6, 24
     width, height = len(DOTCODE[0]) * pitch + 2 * quiet, len(DOTCODE) * pitch + 2 * quiet

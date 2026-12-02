@@ -82,7 +82,8 @@ public final class ValueConstructionTest {
             SymbologySelection.class, SubtypeSelection.class,
             Code128Options.class, Code39Options.class, Code93Options.class, QrOptions.class,
             DataMatrixOptions.class, Pdf417Options.class, AztecOptions.class, MaxiCodeOptions.class,
-            DataBarOptions.class, DotCodeOptions.class, EanUpcOptions.class, ItfOptions.class
+            DataBarOptions.class, DotCodeOptions.class, EanUpcOptions.class, ItfOptions.class,
+            HanXinOptions.class
         };
         final Class<?>[] outputs = {
             Barcode.class, DecodingResult.class, LocalizationResult.class, ExecutionInfo.class,
@@ -90,7 +91,7 @@ public final class ValueConstructionTest {
             DataMatrixDetails.class, Pdf417Details.class, Pdf417Details.MacroDetails.class,
             Pdf417Details.EciControl.class, AztecDetails.class, AztecDetails.EciControl.class,
             MaxiCodeDetails.class, MaxiCodeDetails.EciControl.class, DataBarDetails.class,
-            DataBarDetails.Packet.class, DotCodeDetails.class
+            DataBarDetails.Packet.class, DotCodeDetails.class, HanXinDetails.class
         };
         for (final Class<?> type : inputs) {
             assertPrivateConstructors(type);
@@ -230,21 +231,22 @@ public final class ValueConstructionTest {
     }
 
     /** All public options select one and only one named family with unchanged wire defaults. */
-    @Test public void allTwelveOptionsMapToStableFamilyBits() {
+    @Test public void allThirteenOptionsMapToStableFamilyBits() {
         final SymbologyOptions[] options = {
             Code128Options.defaults(), Code39Options.defaults(), Code93Options.defaults(),
             QrOptions.defaults(), DataMatrixOptions.defaults(), Pdf417Options.defaults(),
             AztecOptions.defaults(), MaxiCodeOptions.defaults(), DataBarOptions.defaults(),
-            DotCodeOptions.defaults(), EanUpcOptions.defaults(), ItfOptions.defaults()
+            DotCodeOptions.defaults(), EanUpcOptions.defaults(), ItfOptions.defaults(), HanXinOptions.defaults()
         };
         final Symbology[] families = {
             Symbology.CODE_128, Symbology.CODE_39, Symbology.CODE_93, Symbology.QR_CODE,
             Symbology.DATA_MATRIX, Symbology.PDF417, Symbology.AZTEC, Symbology.MAXICODE,
-            Symbology.GS1_DATABAR, Symbology.DOTCODE, Symbology.EAN_UPC, Symbology.ITF
+            Symbology.GS1_DATABAR, Symbology.DOTCODE, Symbology.EAN_UPC, Symbology.ITF,
+            Symbology.HAN_XIN
         };
         final int[] bits = {
             0x10, 0x20, 0x40, 0x200, 0x400, 0x800, 0x2000, 0x4000,
-            0x8000, 0x10000, 0x20000, 0x40000
+            0x8000, 0x10000, 0x20000, 0x40000, 0x80000
         };
         for (int index = 0; index < families.length; index++) {
             final SymbologyOptions option = options[index];
@@ -256,8 +258,8 @@ public final class ValueConstructionTest {
         }
         final SymbologySelection all = SymbologySelection.builder().symbologies(options).build();
         final SelectionWords words = SelectionWords.wordsOf(all);
-        assertEquals(12, all.getSymbologies().size());
-        assertArrayEquals(new int[] {0x7ee70, 15, 0, 7, 0, -1, 7, 3, 127, 1},
+        assertEquals(13, all.getSymbologies().size());
+        assertArrayEquals(new int[] {0xfee70, 15, 0, 7, 0, -1, 7, 3, 127, 1},
                 new int[] {words.enabledMask, words.eanUpcSubtypes, words.supplementPolicy,
                     words.itfSubtypes, words.itfMinLength, words.itfMaxLength, words.qrSubtypes,
                     words.pdf417Subtypes, words.dataBarSubtypes, words.dataBarReadLinkedComponent});
@@ -513,15 +515,88 @@ public final class ValueConstructionTest {
             final String format, final int subtype, final int length) {
         final int[] empty = new int[0];
         output.barcode(text, format, 0, 0, 10, 4, CORNERS, 2, 3, 0, empty, empty,
-                new byte[0], null, null, null, null, null, null, null, null, null, null, null,
+                new byte[0], null, null, null, null, null, null, null, null, null, null, null, null,
                 subtype, length, 0);
     }
 
     private static final SelectionWords ALL_WITH_SUPPLEMENTS = new SelectionWords(
-            0x7ee70, 15, SupplementPolicy.READ_IF_FOUND.getId(), 7, 0, -1, 7, 3, 127, 1);
+            0xfee70, 15, SupplementPolicy.READ_IF_FOUND.getId(), 7, 0, -1, 7, 3, 127, 1);
 
     private static NativeResultAssembly newOutput() {
         return NativeResultAssembly.create(ALL_WITH_SUPPLEMENTS);
+    }
+
+    /** A malformed Han Xin callback never installs foreign, unchecked or ambiguous evidence. */
+    @Test public void hanXinRejectsInvalidNativeArmsAndKeepsCountedSnapshots() {
+        final byte[] bytes = {0, (byte) 255};
+        final int[] wire = {0, 1, 1, 3, 4, 0, 0, 26, 2, 26, 2, 999999};
+        final String invalid = "invalid Han Xin evidence";
+        for (final int[] change : new int[][] {{0, 2}, {1, 85}, {2, 5}, {3, 4}, {4, 5},
+                {5, 1}, {6, 3}, {9, 1000000}, {10, 1}}) {
+            final int[] malformed = wire.clone();
+            malformed[change[0]] = change[1];
+            nativeFailure(() -> hanXinCallback(newOutput(), "HAN_XIN", "", bytes, malformed),
+                    IllegalArgumentException.class, invalid);
+        }
+        nativeFailure(() -> hanXinCallback(newOutput(), "HAN_XIN", "",
+                bytes, Arrays.copyOf(wire, wire.length - 1)), IllegalArgumentException.class, invalid);
+        nativeFailure(() -> hanXinCallback(newOutput(), "HAN_XIN", "", new byte[51], wire),
+                IllegalArgumentException.class, invalid);
+        nativeFailure(() -> hanXinCallback(newOutput(), "HAN_XIN", "", bytes, null),
+                IllegalArgumentException.class, "invalid barcode evidence");
+        nativeFailure(() -> hanXinCallback(newOutput(), "QR_CODE", "", bytes, wire),
+                IllegalArgumentException.class, "invalid barcode evidence");
+        nativeFailure(() -> hanXinCallback(newOutput(), "HAN_XIN", "replacement", bytes, wire),
+                IllegalArgumentException.class, "invalid barcode evidence");
+        final NativeResultAssembly output = newOutput();
+        hanXinCallback(output, "HAN_XIN", "", bytes, wire);
+        hanXinCallback(output, "HAN_XIN", "", new byte[0], new int[] {1, 1, 1, 0, 0, 1});
+        wire[11] = 0;
+        output.finish(true, 0, 0, 1, 1, 0, 0, 0);
+        final List<Barcode> results = output.decoding(System.nanoTime(), OptionalLong.empty())
+                .getBarcodes();
+        assertEquals(Optional.empty(), results.get(0).getText());
+        assertEquals(Optional.of(""), results.get(1).getText());
+        final HanXinDetails first = (HanXinDetails) results.get(0).getDetails();
+        assertArrayEquals(bytes, first.getPayloadBytes());
+        assertEquals(999999, first.getEciControls()[2].getAssignment());
+        assertEquals(2, first.getEciControls()[2].getByteOffset());
+        assertTrue(((HanXinDetails) results.get(1).getDetails()).isGs1());
+    }
+
+    /** Both counted banks reach their global limits without aliasing caller storage. */
+    @Test public void hanXinDetailsSnapshotTheMaximumCountedBanks() {
+        final byte[] payload = new byte[7827];
+        payload[7826] = 65;
+        final HanXinDetails.Builder bytes = HanXinDetails.builder(payload, 84, 1, 0)
+                .textAvailable(false);
+        final HanXinDetails full = bytes.build();
+        payload[7826] = 0;
+        assertEquals(65, full.getPayloadBytes()[7826]);
+        assertEquals(0, bytes.build().getPayloadBytes()[7826]);
+        final HanXinDetails.EciControl[] controls = new HanXinDetails.EciControl[2176];
+        Arrays.fill(controls, new HanXinDetails.EciControl(0, 0));
+        final HanXinDetails.Builder eci = HanXinDetails.builder(new byte[0], 84, 1, 3)
+                .eciControls(controls);
+        final HanXinDetails packed = eci.build();
+        controls[2175] = new HanXinDetails.EciControl(0, 26);
+        packed.getEciControls()[0] = null;
+        assertEquals(0, packed.getEciControls()[2175].getAssignment());
+        assertEquals(0, packed.getEciControls()[0].getAssignment());
+        assertEquals(26, eci.build().getEciControls()[2175].getAssignment());
+        invalid(() -> eci.gs1(true).build(), "invalid Han Xin evidence");
+        invalid(() -> HanXinDetails.builder(new byte[7828], 84, 1, 0).build(),
+                "invalid Han Xin evidence");
+        invalid(() -> HanXinDetails.builder(new byte[0], 84, 1, 0)
+                .eciControls(new HanXinDetails.EciControl[2177]).build(), "invalid Han Xin evidence");
+    }
+
+    private static void hanXinCallback(final NativeResultAssembly output, final String family,
+            final String text, final byte[] bytes, final int[] wire) {
+        final int[] empty = new int[0];
+        output.barcode(text, family, 0, 0, 10, 4, CORNERS, 1, 0, 0, empty, empty,
+                bytes, null, null, null, null, null, null, null, null, null, null, null, wire,
+                0, 0, 0);
     }
 
     private static SelectionWords selectionWords(final SymbologyOptions... options) {
@@ -653,7 +728,7 @@ public final class ValueConstructionTest {
             final String format, final int subtype, final int votes, final int scanlines) {
         final int[] empty = new int[0];
         output.barcode(text, format, 0, 0, 10, 4, CORNERS, votes, scanlines, 0, empty, empty,
-                new byte[0], null, null, null, null, null, null, null, null, null, null, null,
+                new byte[0], null, null, null, null, null, null, null, null, null, null, null, null,
                 0, 0, subtype);
     }
 
@@ -746,10 +821,10 @@ public final class ValueConstructionTest {
     }
 
     /** Every maintained enum accepts its own details family, including all PDF417 variants. */
-    @Test public void allTwelveFamiliesUseTypedEvidence() {
+    @Test public void allThirteenFamiliesUseTypedEvidence() {
         final String[] linearText = {"code128", "CODE39", "Code93"};
         final Symbology[] formats = {Symbology.CODE_128, Symbology.CODE_39, Symbology.CODE_93};
-        assertEquals(12, Symbology.values().length);
+        assertEquals(13, Symbology.values().length);
         for (int index = 0; index < linearText.length; index++) {
             final Barcode value = barcode(formats[index], LinearDetails.builder(2, 21).build(),
                     Optional.of(linearText[index]));
@@ -795,6 +870,9 @@ public final class ValueConstructionTest {
         assertSame(dotcode, barcode(Symbology.DOTCODE, dotcode, Optional.of("A")).getDetails());
         assertTrue(dotcode.isTextAvailable());
         assertEquals(17, Symbology.DOTCODE.getId());
+        final HanXinDetails han = HanXinDetails.builder(new byte[] {65}, 1, 1, 0).build();
+        assertSame(han, barcode(Symbology.HAN_XIN, han, Optional.of("A")).getDetails());
+        assertEquals(20, Symbology.HAN_XIN.getId());
         final EanUpcSubtype[] subtypes = {EanUpcSubtype.EAN_13, EanUpcSubtype.EAN_8,
                 EanUpcSubtype.UPC_A, EanUpcSubtype.UPC_E};
         final String[] primaries = {"4004282542797", "96385074", "012345678905", "01234565"};
@@ -827,6 +905,8 @@ public final class ValueConstructionTest {
                         DataBarDetails.Linkage.STANDALONE, 16).build(),
                 DotCodeDetails.builder(new byte[] {(byte) 255}, 15, 16, 0)
                         .textAvailable(false).build(),
+                HanXinDetails.builder(new byte[] {(byte) 255}, 1, 1, 0)
+                        .textAvailable(false).build(),
                 EanUpcDetails.builder(EanUpcSubtype.EAN_13, 2, 2).build(),
                 ItfDetails.builder(ItfSubtype.STANDARD, 2, 2).build());
         final BarcodeDetails foreign = () -> true;
@@ -843,6 +923,7 @@ public final class ValueConstructionTest {
                         || details instanceof MaxiCodeDetails && format == Symbology.MAXICODE
                         || details instanceof DataBarDetails && format == Symbology.GS1_DATABAR
                         || details instanceof DotCodeDetails && format == Symbology.DOTCODE
+                        || details instanceof HanXinDetails && format == Symbology.HAN_XIN
                         || details instanceof EanUpcDetails && format == Symbology.EAN_UPC
                         || details instanceof ItfDetails && format == Symbology.ITF
                         || details instanceof Pdf417Details && format == Symbology.PDF417;
@@ -1411,16 +1492,16 @@ public final class ValueConstructionTest {
             wire[change[0]] = change[1];
             nativeFailure(() -> newOutput().barcode("", "AZTEC",
                     0, 0, 10, 4, CORNERS, 1, 0, 0, empty, empty, payload, null, null, wire, noId,
-                    null, null, null, null, null, null, null, 0, 0, 0),
+                    null, null, null, null, null, null, null, null, 0, 0, 0),
                     IllegalArgumentException.class, "invalid Aztec evidence");
         }
         nativeFailure(() -> newOutput().barcode("4004282542797", "CODE_128",
                 0, 0, 10, 4, CORNERS, 2, 3, 0, empty, empty, payload, null, null, valid, noId,
-                null, null, null, null, null, null, null, 0, 0, 0),
+                null, null, null, null, null, null, null, null, 0, 0, 0),
                 IllegalArgumentException.class, "invalid barcode evidence");
         nativeFailure(() -> newOutput().barcode("", "AZTEC",
                 0, 0, 10, 4, CORNERS, 1, 0, 0, empty, empty, payload, null, null, null, noId,
-                null, null, null, null, null, null, null, 0, 0, 0),
+                null, null, null, null, null, null, null, null, 0, 0, 0),
                 IllegalArgumentException.class, "invalid barcode evidence");
     }
 
@@ -1492,16 +1573,16 @@ public final class ValueConstructionTest {
             wire[change[0]] = change[1];
             nativeFailure(() -> newOutput().barcode("", "MAXICODE",
                     0, 0, 10, 4, CORNERS, 1, 0, 0, empty, empty, payload, null, null, null,
-                    null, wire, null, null, null, null, null, null, 0, 0, 0),
+                    null, wire, null, null, null, null, null, null, null, 0, 0, 0),
                     IllegalArgumentException.class, message);
         }
         nativeFailure(() -> newOutput().barcode("", "MAXICODE",
                 0, 0, 10, 4, CORNERS, 2, 0, 0, empty, empty, payload, null, null, null,
-                null, valid, null, null, null, null, null, null, 0, 0, 0),
+                null, valid, null, null, null, null, null, null, null, 0, 0, 0),
                 IllegalArgumentException.class, "invalid barcode evidence");
         nativeFailure(() -> newOutput().barcode("4004282542797", "CODE_128",
                 0, 0, 10, 4, CORNERS, 2, 3, 0, empty, empty, payload, null, null, null,
-                null, valid, null, null, null, null, null, null, 0, 0, 0),
+                null, valid, null, null, null, null, null, null, null, 0, 0, 0),
                 IllegalArgumentException.class, "invalid barcode evidence");
     }
 
@@ -1617,7 +1698,7 @@ public final class ValueConstructionTest {
             final byte[] bytes) {
         final int[] empty = new int[0];
         output.barcode(text, format, 0, 0, 10, 4, CORNERS, votes, scanlines, 0, empty, empty,
-                new byte[0], null, null, null, null, null, null, null, null, wire, bytes, null,
+                new byte[0], null, null, null, null, null, null, null, null, wire, bytes, null, null,
                 0, 0, 0);
     }
 
@@ -1763,7 +1844,7 @@ public final class ValueConstructionTest {
             final int[] wire) {
         final int[] empty = new int[0];
         output.barcode(text, format, 0, 0, 10, 4, CORNERS, votes, lines, 0, empty, empty, bytes,
-                null, null, null, null, null, null, null, null, null, null, wire, 0, 0, 0);
+                null, null, null, null, null, null, null, null, null, null, wire, null, 0, 0, 0);
     }
 
     /** JNI rejects malformed metadata or a presentation that disagrees with exact bytes. */
@@ -1815,7 +1896,7 @@ public final class ValueConstructionTest {
     private static void matrixCallback(final NativeResultAssembly output, final String family,
             final int[] qr, final int[] pdf) {
         output.barcode("", family, 0, 0, 10, 4, CORNERS, 1, 0, 0, qr, new int[0],
-                new byte[0], pdf, null, null, null, null, null, null, null, null, null, null,
+                new byte[0], pdf, null, null, null, null, null, null, null, null, null, null, null,
                 0, 0, 0);
     }
 
@@ -1894,86 +1975,86 @@ public final class ValueConstructionTest {
         badQr[0] = 0;
         nativeFailure(() -> newOutput().barcode("", "QR_CODE",
                 0, 0, 10, 4, CORNERS, 1, 0, 0, badQr, empty, noPayload, null, null, null, null,
-                null, null, null, null, null, null, null, 0, 0, 0),
+                null, null, null, null, null, null, null, null, 0, 0, 0),
                 IllegalArgumentException.class, "invalid QR metadata");
         final int[] badQrIndex = qr.clone();
         badQrIndex[6] = -2;
         nativeFailure(() -> newOutput().barcode("", "QR_CODE",
                 0, 0, 10, 4, CORNERS, 1, 0, 0, badQrIndex, empty, noPayload, null, null, null, null,
-                null, null, null, null, null, null, null, 0, 0, 0),
+                null, null, null, null, null, null, null, null, 0, 0, 0),
                 IllegalArgumentException.class, "invalid QR metadata");
         final int[] dm = {0, 9, 9, -1, 0, 0, 0, -1, 0, -1, 0, 0, -1, 0};
         nativeFailure(() -> newOutput().barcode("", "DATA_MATRIX",
                 0, 0, 10, 4, CORNERS, 1, 0, 0, empty, dm, noPayload, null, null, null, null,
-                null, null, null, null, null, null, null, 0, 0, 0),
+                null, null, null, null, null, null, null, null, 0, 0, 0),
                 IllegalArgumentException.class, "invalid Data Matrix metadata");
         final int[] binaryDm = {0, 10, 10, -1, 0, 0, 0, -1, 0, -1, 0, 0, -1, 0};
         nativeFailure(() -> newOutput().barcode("unexpected text", "DATA_MATRIX",
                 0, 0, 10, 4, CORNERS, 1, 0, 0, empty, binaryDm, noPayload, null, null, null,
-                null, null, null, null, null, null, null, null, 0, 0, 0),
+                null, null, null, null, null, null, null, null, null, 0, 0, 0),
                 IllegalArgumentException.class, "invalid barcode evidence");
         assertThrows(IllegalStateException.class,
                 () -> newOutput().barcode(null, "DATA_MATRIX",
                         0, 0, 10, 4, CORNERS, 1, 0, 0, empty, binaryDm, noPayload, null, null, null,
-                        null, null, null, null, null, null, null, null, 0, 0, 0));
+                        null, null, null, null, null, null, null, null, null, 0, 0, 0));
         final int[] pdf = {0, 1, 6, 4, 2, 7, 0, -1, 0, -1, 0, 0, 0};
         nativeFailure(() -> newOutput().barcode("", "PDF417",
                 0, 0, 10, 4, CORNERS, 1, 0, 0, empty, empty, noPayload, pdf, null, null, null,
-                null, null, null, null, null, null, null, 0, 0, 0),
+                null, null, null, null, null, null, null, null, 0, 0, 0),
                 IllegalArgumentException.class, "invalid PDF417 metadata");
         final int[] noMacro = {0, 1, 6, 4, 0, 2, 0, -1, 0, -1, 0, 0, 0};
         nativeFailure(() -> newOutput().barcode("", "PDF417",
                 0, 0, 10, 4, CORNERS, 1, 0, 0, empty, empty, noPayload, noMacro, "000", null,
-                null, null, null, null, null, null, null, null, 0, 0, 0),
+                null, null, null, null, null, null, null, null, null, 0, 0, 0),
                 IllegalArgumentException.class, "invalid PDF417 metadata");
         final int[] badMacroIndex = noMacro.clone();
         badMacroIndex[9] = -2;
         nativeFailure(() -> newOutput().barcode("", "PDF417",
                 0, 0, 10, 4, CORNERS, 1, 0, 0, empty, empty, noPayload, badMacroIndex, null, null,
-                null, null, null, null, null, null, null, null, 0, 0, 0),
+                null, null, null, null, null, null, null, null, null, 0, 0, 0),
                 IllegalArgumentException.class, "invalid PDF417 metadata");
         nativeFailure(() -> newOutput().barcode("4004282542797", "CODE_128",
                 0, 0, 10, 4, CORNERS, 1, 0, 0, empty, empty, noPayload, null, null, null, null,
-                null, null, null, null, null, null, null, 0, 0, 0),
+                null, null, null, null, null, null, null, null, 0, 0, 0),
                 IllegalArgumentException.class, "invalid barcode evidence");
         nativeFailure(() -> newOutput().barcode("", "QR_CODE",
                 0, 0, 10, 4, CORNERS, 2, 2, 0, qr, empty, noPayload, null, null, null, null,
-                null, null, null, null, null, null, null, 0, 0, 0),
+                null, null, null, null, null, null, null, null, 0, 0, 0),
                 IllegalArgumentException.class, "invalid barcode evidence");
         nativeFailure(() -> newOutput().barcode("", "QR_CODE",
                 0, 0, 10, 4, CORNERS, 1, 0, Double.NaN, qr, empty, noPayload, null, null, null, null,
-                null, null, null, null, null, null, null, 0, 0, 0),
+                null, null, null, null, null, null, null, null, 0, 0, 0),
                 IllegalArgumentException.class, "invalid barcode evidence");
         nativeFailure(() -> newOutput().barcode("", "DATA_MATRIX",
                 0, 0, 10, 4, CORNERS, 1, 0, 0, qr, empty, noPayload, null, null, null, null,
-                null, null, null, null, null, null, null, 0, 0, 0),
+                null, null, null, null, null, null, null, null, 0, 0, 0),
                 IllegalArgumentException.class, "invalid barcode evidence");
         nativeFailure(() -> newOutput().barcode("", "QR_CODE",
                 0, 0, 10, 4, CORNERS, 1, 0, 0, null, empty, noPayload, null, null, null, null,
-                null, null, null, null, null, null, null, 0, 0, 0),
+                null, null, null, null, null, null, null, null, 0, 0, 0),
                 NullPointerException.class, null);
         nativeFailure(() -> newOutput().barcode("", "QR_CODE",
                 0, 0, 10, 4, CORNERS, 1, 0, 0, qr, null, noPayload, null, null, null, null,
-                null, null, null, null, null, null, null, 0, 0, 0),
+                null, null, null, null, null, null, null, null, 0, 0, 0),
                 NullPointerException.class, null);
         nativeFailure(() -> newOutput().barcode("", "QR_CODE",
                 0, 0, 10, 4, CORNERS, 1, 0, 0, qr, empty, null, null, null, null, null,
-                null, null, null, null, null, null, null, 0, 0, 0),
+                null, null, null, null, null, null, null, null, 0, 0, 0),
                 NullPointerException.class, null);
         nativeFailure(() -> newOutput().barcode("", "QR_CODE",
                 0, 0, 10, 4, null, 1, 0, 0, qr, empty, noPayload, null, null, null, null,
-                null, null, null, null, null, null, null, 0, 0, 0),
+                null, null, null, null, null, null, null, null, 0, 0, 0),
                 NullPointerException.class, null);
         final IllegalStateException unknown = assertThrows(IllegalStateException.class,
                 () -> newOutput().barcode("", "UNKNOWN",
                         0, 0, 10, 4, CORNERS, 1, 0, 0, qr, empty, noPayload, null, null, null, null,
-                        null, null, null, null, null, null, null, 0, 0, 0));
+                        null, null, null, null, null, null, null, null, 0, 0, 0));
         assertEquals("invalid native symbology", unknown.getMessage());
         assertTrue(unknown.getCause() instanceof IllegalArgumentException);
         final IllegalStateException missing = assertThrows(IllegalStateException.class,
                 () -> newOutput().barcode("", null,
                         0, 0, 10, 4, CORNERS, 1, 0, 0, qr, empty, noPayload, null, null, null, null,
-                        null, null, null, null, null, null, null, 0, 0, 0));
+                        null, null, null, null, null, null, null, null, 0, 0, 0));
         assertEquals("invalid native symbology", missing.getMessage());
         assertTrue(missing.getCause() instanceof NullPointerException);
     }
@@ -2012,14 +2093,14 @@ public final class ValueConstructionTest {
         final int[] empty = new int[0];
         output.barcode("", "DATA_MATRIX", 0, 0, 10, 4, CORNERS, 1, 0, 0, empty,
                 new int[] {0, 10, 10, 0, 0, 0, 0, -1, 0, -1, 0, 0, -1, 0},
-                new byte[0], null, null, null, null, null, null, null, null, null, null, null,
+                new byte[0], null, null, null, null, null, null, null, null, null, null, null, null,
                 0, 0, 0);
         output.barcode("", "PDF417", 0, 0, 10, 4, CORNERS, 1, 0, 0, empty, empty,
                 new byte[0], new int[] {0, 1, 6, 4, 0, 2, 0, -1, 0, 0, 0, 0, 0}, "000",
-                null, null, null, null, null, null, null, null, null, 0, 0, 0);
+                null, null, null, null, null, null, null, null, null, null, 0, 0, 0);
         output.barcode("", "PDF417", 0, 0, 10, 4, CORNERS, 1, 0, 0, empty, empty,
                 new byte[0], new int[] {1, 3, 11, 1, -1, 7, 0, -1, 0, -1, 0, 0, 0}, null,
-                null, null, null, null, null, null, null, null, null, 0, 0, 0);
+                null, null, null, null, null, null, null, null, null, null, 0, 0, 0);
         output.finish(true, 0, 0, 1, 1, 0, 0, 0);
 
         final List<Barcode> barcodes = output.decoding(System.nanoTime(), OptionalLong.empty())
@@ -2052,7 +2133,7 @@ public final class ValueConstructionTest {
         final double[] corners = CORNERS.clone();
         output.barcode("", "QR_CODE", 0, 0, 10, 4, corners, 1, 0, 0,
                 new int[] {1, 0, 0, 0, 2, 0, 0, 1, 0, 2}, new int[0],
-                new byte[0], null, null, null, null, null, null, null, null, null, null, null, 0, 0, 0);
+                new byte[0], null, null, null, null, null, null, null, null, null, null, null, null, 0, 0, 0);
         corners[0] = 99;
         final long started = System.nanoTime();
         assertThrows(IllegalStateException.class, () -> output.decoding(started, OptionalLong.empty()));

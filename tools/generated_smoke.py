@@ -159,7 +159,7 @@ def _aztec_cases(controls, negatives, operation):
     if operation != "find_regions":
         yield "aztec-old-subset", compact, {"symbology_mask": 0x40e70}
     yield "aztec-empty", full, {"symbology_mask": 0}
-    yield "aztec-unknown-bit", compact, {"symbology_mask": 0x80000}
+    yield "aztec-unknown-bit", compact, {"symbology_mask": 0x100000}
     yield "aztec-deadline", compact, {"symbology_mask": mask, "budget_ms": 1}
 
 
@@ -175,7 +175,7 @@ def _maxicode_cases(controls, negatives, multi, operation):
     if operation != "find_regions":
         yield "maxicode-old-subset", carrier, {"symbology_mask": 0x42e70}
     yield "maxicode-empty", carrier, {"symbology_mask": 0}
-    yield "maxicode-unknown-bit", carrier, {"symbology_mask": 0x80000}
+    yield "maxicode-unknown-bit", carrier, {"symbology_mask": 0x100000}
     yield "maxicode-deadline", carrier, {"symbology_mask": mask, "budget_ms": 1}
     # Reuse the original mask and the same pixels after both exclusion and expiry.
     yield "maxicode-only", carrier, {"symbology_mask": mask}
@@ -201,7 +201,7 @@ def _databar_cases(controls, operation):
         yield "databar-detached-micro-only", by_role["databar-orphan-cc-b"], {
             "symbology_mask": single_symbology_mask("PDF417"), "pdf417_subtypes": 2}
     yield "databar-empty", complete, {"symbology_mask": 0}
-    for mask in (0x80000, 0x88000):
+    for mask in (0x100000, 0x108000):
         yield "databar-unknown-bit", complete, {"symbology_mask": mask}
     yield "databar-invalid-option", complete, {"symbology_mask": 0, "databar_subtypes": 128}
     yield "databar-invalid-option", complete, {"symbology_mask": 0, "databar_read_linked_component": 2}
@@ -227,7 +227,7 @@ def _dotcode_cases(control, operation):
     if operation != "find_regions":
         yield "dotcode-old-subset", control, {"symbology_mask": 0x4ee70}
     yield "dotcode-empty", control, {"symbology_mask": 0}
-    for mask in (0x80000, 0x90000):
+    for mask in (0x100000, 0x110000):
         yield "dotcode-unknown-bit", control, {"symbology_mask": mask}
     yield "dotcode-deadline", control, {**only, "budget_ms": 1}
     yield "dotcode-only", control, only
@@ -406,7 +406,7 @@ def _check_multi(result, control):
         raise AssertionError("decoded bodies do not jointly match exact independent truth and geometry")
 
 
-def _raw10_witness(target, command, cases, directory, outcome):
+def _raw11_witness(target, command, cases, directory, outcome):
     """Use the real process parser and prove it can decode after bad frames."""
     from generated_special_cases import check_body_result
     from raw_protocol import validate_ready, validate_result
@@ -415,7 +415,7 @@ def _raw10_witness(target, command, cases, directory, outcome):
     dimensions = [control[key] for key in ("width", "height", "stride")]
     absent = directory / "invalid-request-must-not-open.gray"
     if absent.exists():
-        raise ValueError("raw10 invalid-row image must not exist")
+        raise ValueError("raw11 invalid-row image must not exist")
     # Indices after the budget follow the exact ten-word selection order.
     prefix = [0, 0, 15, 0, 7, 0, -1, 7, 3, 127, 1]
 
@@ -457,7 +457,7 @@ def _raw10_witness(target, command, cases, directory, outcome):
                              *(control["role"] + "-after-errors" for control, _, _ in prepared)],
                    request_options=[request for _, _, request in prepared], stdout=proof.stdout)
     if proof.returncode != 0:
-        raise AssertionError(f"raw10 probe exited {proof.returncode}: {proof.stderr}")
+        raise AssertionError(f"raw11 probe exited {proof.returncode}: {proof.stderr}")
     replies = [json.loads(line) for line in proof.stdout.splitlines()]
     if browser:
         closed = any(json.loads(line)["browser_lifecycle"]["event"] == "closed"
@@ -465,7 +465,7 @@ def _raw10_witness(target, command, cases, directory, outcome):
     else:
         closed = bool(replies) and replies.pop() == {"closed": True}
     if not closed or len(replies) != len(rows) + 1:
-        raise AssertionError("raw10 probe did not return exact lifecycle and request coverage")
+        raise AssertionError("raw11 probe did not return exact lifecycle and request coverage")
     ready = validate_ready(replies[0], "scan", target)
     diagnostics = {
         "rust": ("invalid selection", "invalid selection", "invalid selection",
@@ -492,7 +492,7 @@ def _raw10_witness(target, command, cases, directory, outcome):
         message = response.get("error")
         if (set(response) != expected_fields or browser and response.get("fatal") is not False
                 or not isinstance(message, str) or errors[kind] not in message):
-            raise AssertionError(f"raw10 {label} did not reject before pixel I/O: {response!r}")
+            raise AssertionError(f"raw11 {label} did not reject before pixel I/O: {response!r}")
     for (control, options, request), response in zip(prepared, replies[first_valid:], strict=True):
         result = validate_result(response, "scan", request, ready["execution"])
         check_body_result(result, control, "scan", **options)
@@ -504,12 +504,14 @@ def _cpp_witness(cpp, flag, control, directory, outcome):
     proof = _native_proof(command, timeout=120)
     outcome.update(command=command, exit_code=proof.returncode, stdout=proof.stdout, stderr=proof.stderr)
     if proof.returncode != 0:
-        raise AssertionError(f"C++ ABI15 witness exited {proof.returncode}: {proof.stderr}")
+        raise AssertionError(f"C++ ABI16 witness exited {proof.returncode}: {proof.stderr}")
     result = json.loads(proof.stdout)
-    if (result.get("cpp_abi") != 15
+    if (result.get("cpp_abi") != 16
             or any(result.get(key) is not True for key in ("full_scan", "localize_then_supplied",
                                                            "capacity_preflight", "expiry_reuse", "owned_after_close"))):
         raise AssertionError("C++ witness did not acknowledge the ABI and operation coverage")
+    if flag == "--han-xin-utf8" and result.get("typed_payload") != "HAN_XIN:" + control["text"]:
+        raise AssertionError("C++ witness returned wrong counted Han Xin text")
 
 
 def _record_count(records):
@@ -547,7 +549,8 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
     named_itf = "ITF" in selected_types
     named_databar = "GS1_DATABAR" in selected_types
     named_families = [name for name in _FAMILY_WITNESSES if name in selected_types]
-    named_geometry = named_dotcode or named_retail or named_itf or named_databar or bool(named_families)
+    named_geometry = (named_dotcode or named_retail or named_itf or named_databar
+                      or bool(named_families) or "HAN_XIN" in selected_types)
     named_operations = OPERATIONS if named_geometry else OPERATIONS[:2]
     named_options = {"operations": named_operations, **({"dotcode_both_masks": True} if named_dotcode else {})}
     named_scope = {"case_id": SMALL_NAMED_CASE} if small else {}
@@ -752,6 +755,12 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
                 manifest = prepare_controls(output / "controls", workers=workers)
             controls = [control for control in manifest["controls"]
                         if SYMBOLOGY_IDS[control["symbology"]] in selected_types]
+            for index, control in enumerate(controls):
+                if control["symbology"] == 20:
+                    info = control["han_xin_info"]
+                    controls[index] = {**control, "han_xin_info": {
+                        **info, "eci_controls": [[item["offset"], item["assignment"]]
+                                                for item in info["eci_controls"]]}}
             if "AZTEC" in selected_types:
                 aztec_negatives = manifest["aztec_negative_checks"]
                 if {item["role"] for item in aztec_negatives} != {"beyond-radius", "rune", "art"} or len(aztec_negatives) != 3:
@@ -815,6 +824,11 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
         if not special_only:
             cpp_cases = []
             raw_cases = []
+            if "HAN_XIN" in selected_types:
+                han_xin = next(control for control in manifest["controls"]
+                               if control["file"] == "hanxin-utf8-eci.gray")
+                cpp_cases.append(("--han-xin-utf8", han_xin))
+                raw_cases.append(("HAN_XIN", han_xin, {}))
             if named_itf:
                 cpp_cases.append(("--itf-iata", itf_witness))
                 raw_cases.append(("ITF", itf_witness, {"itf_subtypes": 2, "itf_min_length": 5, "itf_max_length": 5}))
@@ -833,7 +847,7 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
             if cpp_cases and "rust" in products:
                 cpp = products["rust"]["product_artifacts"]["cpp_smoke"]
                 for flag, control in cpp_cases:
-                    probe("cpp_witnesses", "cpp", "ABI15 selection witness", _cpp_witness,
+                    probe("cpp_witnesses", "cpp", "ABI16 selection witness", _cpp_witness,
                           cpp, flag, control, directory, control=control["file"])
             if raw_cases:
                 # Preserve nondefault inactive-child choices in each exact echo.
@@ -843,7 +857,7 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
                                 for family, control, nested in raw_cases]
                 for target, command in deployments:
                     if command is not None:
-                        probe("raw10", target, "raw10 malformed-wire witness", _raw10_witness,
+                        probe("raw11", target, "raw11 malformed-wire witness", _raw11_witness,
                               target, command, raw_requests, directory)
             if small or named_families or named_databar:
                 for target in ("wasm", "wasm-threads"):

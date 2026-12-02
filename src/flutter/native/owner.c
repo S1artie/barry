@@ -25,7 +25,9 @@ CHECK_CORE(barry_find_regions_gray, BarryOwnerFind);
 CHECK_CORE(barry_decode_regions_gray, BarryOwnerDecode);
 _Static_assert(sizeof(BarrySymbologySelection) == 40 &&
     offsetof(BarrySymbologySelection, databar_read_linked_component) == 36,
-    "Flutter owner requires the ABI15 selection layout");
+    "Flutter owner requires the options6 selection layout");
+_Static_assert(sizeof(BarryBarcode) == (_Alignof(double) == 8 ? 42632 : 42624),
+    "Flutter owner requires the ABI16 barcode stride");
 #  undef CHECK_CORE
 #endif
 
@@ -168,7 +170,7 @@ static void *thread_main(void *argument) {
 }
 #endif
 
-BarryOwner *barry_owner_open_abi15(const BarryOwnerCore *core, uint32_t max_participants,
+BarryOwner *barry_owner_open_abi16(const BarryOwnerCore *core, uint32_t max_participants,
                                   BarryOwnerNotify *notify) {
     if (!core || !core->create || !core->release || !core->scan || !core->find || !core->decode || !notify) {
         return NULL;

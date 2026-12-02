@@ -51,6 +51,7 @@ class GeneratedReportFixtures:
                    "ordinary_plan": [{"target": "wasm-threads", "operation": "scan", "cases": [exact, invalid]}],
                    "ordinary_journal": {"path": "outcomes.jsonl"}, "errors": [],
                    "browser_selftests": [{"target": "wasm-threads", "passed": True, "elapsed_ms": 4}],
+                   "raw11": [{"target": "rust", "passed": True, "elapsed_ms": 5}],
                    "timing": {"steps": [{"name": "ordinary owner: wasm-threads/scan", "elapsed_ms": 13},
                                         {"name": "named owner: wasm-threads/scan/shard-2", "elapsed_ms": 23}]},
                    "special_cases": {"scheduled": 3, "completed": 3, "complete": True, "passed": False,
@@ -74,7 +75,7 @@ class GeneratedReportFixtures:
             count, groups = _projection(project_smoke, run, summary)
         ordinary = ("Generated smoke", "wasm-threads", "scan")
         named = ("Generated smoke", "Named coverage", "wasm-threads", "scan")
-        self.assertEqual(count, "6 smoke checks")
+        self.assertEqual(count, "7 smoke checks")
         self.assertEqual(groups[ordinary]["count"], "2/2 ordinary checks observed")
         self.assertEqual(groups[ordinary]["status"], "passed")
         exact_group = groups[(*ordinary, "Exact decode")]
@@ -89,6 +90,8 @@ class GeneratedReportFixtures:
         self.assertEqual(groups[(*named, "Owner wall time · shard-2")]["elapsed_ms"], 23)
         probe = ("Generated smoke", "Witness probes", "Browser public API self-test", "wasm-threads", "Probe 1")
         self.assertEqual(groups[probe]["elapsed_ms"], 4)
+        wire = ("Generated smoke", "Witness probes", "Malformed-wire recovery", "rust", "Probe 1")
+        self.assertEqual(groups[wire]["elapsed_ms"], 5)
         self.assertEqual(groups[named[:2]]["status"], "failed")
         self.assertEqual(groups[named[:2]]["count"], "3/3 named checks completed")
         family_group = groups[(*named, family)]

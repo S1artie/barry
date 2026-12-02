@@ -88,7 +88,7 @@ class Session:
                 proof = os.environ.get("BARRY_BUILD_PROOF")
                 commands = os.environ.get("BARRY_RUST_CONSUMER_COMMANDS")
                 if not proof or not commands:
-                    raise ValueError("ABI15 session requires BARRY_BUILD_PROOF and BARRY_RUST_CONSUMER_COMMANDS")
+                    raise ValueError("ABI16 session requires BARRY_BUILD_PROOF and BARRY_RUST_CONSUMER_COMMANDS")
                 rust_native = authenticate_inputs(commands, proof)["selected_rust"]
             self.scanner = NativeScanner(selected_native_library(rust_native))
 

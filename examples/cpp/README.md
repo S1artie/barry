@@ -44,8 +44,8 @@ The shared helper normalizes bounded first-frame PNG/JPEG input, honors all
 eight EXIF orientations and composites straight alpha over white before integer
 grayscale. It uses no second RGBA rotation buffer. Geometry belongs to the
 normalized frame; codecs/color management need not match other languages bit
-for bit. The one scan uses unlimited budget, default capacity 32, all twelve
-families and automatic participants, after probing ABI15/options6 and capabilities.
+for bit. The one scan uses unlimited budget, default capacity 32, all thirteen
+families and automatic participants, after probing ABI16/options6 and capabilities.
 The default EAN/UPC selection enables all four subtypes and ignores supplements.
 The default ITF selection enables all three subtypes with unrestricted digit counts.
 

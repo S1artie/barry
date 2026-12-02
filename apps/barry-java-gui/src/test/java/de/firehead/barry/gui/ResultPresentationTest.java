@@ -15,6 +15,7 @@ import de.firehead.barry.output.DataBarDetails;
 import de.firehead.barry.output.DataMatrixDetails;
 import de.firehead.barry.output.DecodingResult;
 import de.firehead.barry.output.DotCodeDetails;
+import de.firehead.barry.output.HanXinDetails;
 import de.firehead.barry.output.EanUpcDetails;
 import de.firehead.barry.output.ExecutionInfo;
 import de.firehead.barry.output.ItfDetails;
@@ -223,6 +224,22 @@ public final class ResultPresentationTest {
         assertFalse(binary.text.contains("Text (literal)"));
         assertFalse(binary.text.contains("Votes/scanlines:"));
         assertTrue(binary.copyableTexts.isEmpty());
+    }
+
+    /** Shows exact Han Xin octets without mistaking opaque data for copyable text. */
+    @Test public void hanXinPresentsOpaqueBytesAndTrailingControlsInEncodedOrder() {
+        final HanXinDetails details = HanXinDetails.builder(new byte[] {0, (byte) 255}, 3, 2, 1)
+                .textAvailable(false).correctedCodewords(1)
+                .eciControls(new HanXinDetails.EciControl[] {
+                    new HanXinDetails.EciControl(2, 26), new HanXinDetails.EciControl(2, 3)
+                }).build();
+        final ResultPresentation shown = present(Barcode.builder(Symbology.HAN_XIN, details)
+                .corners(new double[] {0, 0, 10, 0, 10, 10, 0, 10}).build());
+        assertTrue(shown.text.contains("#1 Han Xin Code"));
+        assertTrue(shown.text.contains("Hex: 00 FF"));
+        assertTrue(shown.text.contains("Han Xin version/level: 3/2; mask: 1; corrected codewords: 1"));
+        assertTrue(shown.text.contains("ECI byte offset/assignment: 2/26\nECI byte offset/assignment: 2/3"));
+        assertTrue(shown.copyableTexts.isEmpty());
     }
 
     /** Shows the certified suffix separately without changing copied text or native geometry. */

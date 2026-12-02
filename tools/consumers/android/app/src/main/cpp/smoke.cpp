@@ -13,8 +13,9 @@
 #include <memory>
 #include <new>
 
-static_assert(sizeof(BarryBarcode) == 34056 && alignof(BarryBarcode) == 8 &&
-              offsetof(BarryBarcode, qr_info) == 8304 && offsetof(BarryBarcode, itf_info) == 12496);
+static_assert(sizeof(BarryBarcode) == 42632 && alignof(BarryBarcode) == 8 &&
+              offsetof(BarryBarcode, qr_info) == 13168 && offsetof(BarryBarcode, han_xin_info) == 17360);
+static_assert(sizeof(BarryHanXinInfo) == 25268 && offsetof(BarryHanXinInfo, eci_controls) == 7860);
 static_assert(sizeof(BarryQRInfo) == 40 && offsetof(BarryQRInfo, subtype) == 36);
 static_assert(sizeof(BarrySymbologySelection) == 40 && alignof(BarrySymbologySelection) == 4 &&
               offsetof(BarrySymbologySelection, enabled) == 0 &&
@@ -36,8 +37,8 @@ struct Owner {
     BarryScanner* scanner = nullptr;
     std::array<BarryBarcode, 32> barcodes{};
     std::array<BarryRegion, 32> regions{};
-    // Counted text and payload hex plus DotCode's largest ordered ECI bank.
-    std::array<char, 2 * 8192 + 2 * 3685 + 16 * 735 + 512> json{};
+    // Counted text and payload hex plus Han Xin's ordered ECI bank.
+    std::array<char, 2 * (13056 + 7827) + 37 * 2176 + 512> json{};
     ~Owner() { if (scanner) barry_scanner_free(scanner); }
 };
 
@@ -50,12 +51,12 @@ static void fail(JNIEnv* env, const char* message) {
 // allocation exception may cross JNI; failed construction leaves no live owner.
 extern "C" JNIEXPORT jlong JNICALL
 Java_org_barry_smoke_MainActivity_create(JNIEnv* env, jclass) {
-    if (barry_abi_version() != 15 || barry_options_contract_version() != 6 ||
-        barry_supported_symbologies() != 0x7ee70) {
+    if (barry_abi_version() != 16 || barry_options_contract_version() != 6 ||
+        barry_supported_symbologies() != 0xfee70) {
         fail(env, "C ABI/capability mismatch"); return 0;
     }
     const auto defaults = barry_symbology_selection_default();
-    if (defaults.enabled != 0x7ee70 || defaults.ean_upc_subtypes != 15 || defaults.supplement_policy != 0 ||
+    if (defaults.enabled != 0xfee70 || defaults.ean_upc_subtypes != 15 || defaults.supplement_policy != 0 ||
         defaults.itf_subtypes != 7 || defaults.itf_min_length != 0 || defaults.itf_max_length != -1 ||
         defaults.qr_subtypes != 7 || defaults.pdf417_subtypes != 3 || defaults.databar_subtypes != 127 ||
         defaults.databar_read_linked_component != 1) {
@@ -212,7 +213,7 @@ Java_org_barry_smoke_MainActivity_nativeProcess(JNIEnv* env, jclass, jlong handl
             fail(env, "foreign record exposed C QR evidence"); return nullptr;
         }
         const uint8_t* payload = reinterpret_cast<const uint8_t*>(b.text);
-        size_t length = b.text_length, limit = sizeof(b.text) - 1;
+        size_t length = b.text_length, limit = 8192;
         if (b.symbology == BARRY_DATA_MATRIX) {
             payload = b.dm_payload; length = b.dm_payload_length; limit = sizeof(b.dm_payload);
         } else if (const auto* pdf = barry_barcode_pdf417(&b)) {
@@ -305,6 +306,24 @@ Java_org_barry_smoke_MainActivity_nativeProcess(JNIEnv* env, jclass, jlong handl
             }
             if (!ok || !append("%s", "]}")) {
                 fail(env, "C DotCode result serialization failed"); return nullptr;
+            }
+        } else if (b.symbology == BARRY_HAN_XIN) {
+            const auto* han = barry_barcode_han_xin(&b);
+            if (!han) { fail(env, "invalid counted Han Xin record"); return nullptr; }
+            payload = han->payload; length = han->payload_length; limit = sizeof han->payload;
+            bool ok = append(",\"votes\":%u,\"scanlines\":%u,\"textHex\":\"", b.votes, b.scanlines)
+                && append_hex(reinterpret_cast<const uint8_t*>(b.text), b.text_length)
+                && append("\",\"han_xin_info\":{\"version\":%u,\"level\":%u,\"mask\":%u,"
+                          "\"corrected_codewords\":%u,\"has_text\":%s,\"gs1\":%s,\"eci_controls\":[",
+                          han->version, han->level, han->mask, han->corrected_codewords,
+                          han->has_text ? "true" : "false", han->gs1 ? "true" : "false");
+            for (size_t i = 0; ok && i < han->eci_count; ++i) {
+                const auto& eci = han->eci_controls[i];
+                ok = append("%s{\"offset\":%u,\"assignment\":%u}", i ? "," : "",
+                            unsigned(eci.offset), eci.assignment);
+            }
+            if (!ok || !append("%s", "]}")) {
+                fail(env, "C Han Xin result serialization failed"); return nullptr;
             }
         } else if (b.symbology == BARRY_GS1_DATABAR) {
             const auto* data = barry_barcode_data_bar(&b);

@@ -7,7 +7,7 @@
  */
 /**
  * Persistent helper entrypoint, not a user-callable scanner. Accept one
- * wasm_bindgen_worker_init packet carrying protocol12, compiled module, shared
+ * wasm_bindgen_worker_init packet carrying protocol13, compiled module, shared
  * memory, unchanged common-origin clock, upstream receiver/mainJS, and a direct
  * parent-serviced fatal MessagePort. Generated glue retains ownership of TLS and
  * the Rayon receiver. Readiness means the exact expected artifact has initialized,
@@ -20,9 +20,9 @@ import {errorRecord} from './barry-error.mjs';
 let initialized = false;
 let fatalPort = null;
 let reported = false;
-const protocolVersion = 12;
+const protocolVersion = 13;
 const optionsContractVersion = 6;
-const supportedSymbologies = 0x7ee70;
+const supportedSymbologies = 0xfee70;
 
 /** Notify the independently serviceable parent before closing this broken helper. */
 function fatal(error) {
@@ -68,7 +68,7 @@ self.addEventListener('message', async ({data}) => {
     // wasm-bindgen 0.2.130 takes this object form; preserve shared module/memory
     // and leave TLS setup to generated glue exactly as upstream does.
     await pkg.default({module_or_path: data.module, memory: data.memory});
-    if (pkg.optionsContractVersion?.() !== optionsContractVersion || pkg.ownerProfileProtocolVersion12?.() !== protocolVersion ||
+    if (pkg.optionsContractVersion?.() !== optionsContractVersion || pkg.ownerProfileProtocolVersion13?.() !== protocolVersion ||
         pkg.supportedSymbologies?.() !== supportedSymbologies) {
       throw new Error('incompatible Barry helper Wasm protocol/options/capability; rebuild browser package');
     }

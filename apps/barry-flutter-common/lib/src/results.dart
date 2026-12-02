@@ -55,6 +55,7 @@ String barcodeText(Barcode barcode) {
 String barcodeIdentity(Barcode barcode) {
   final bar = barcode.dataBarInfo;
   final dot = barcode.dotcodeInfo;
+  final hanXin = barcode.hanXinInfo;
   final bytes = barcode.payloadBytes;
   return jsonEncode([
     barcode.symbology.name, bytes == null ? barcode.text : bytesHex(bytes),
@@ -65,6 +66,8 @@ String barcodeIdentity(Barcode barcode) {
     if (dot != null) [dot.gs1, dot.readerProgramming, dot.macroFormat,
       dot.sequenceIndex, dot.sequenceCount,
       for (final eci in dot.eciControls) [eci.offset, eci.assignment]],
+    if (hanXin != null) [hanXin.gs1, hanXin.hasText,
+      for (final eci in hanXin.eciControls) [eci.offset, eci.assignment]],
   ]);
 }
 
@@ -172,6 +175,13 @@ Map<String, Object?> barcodeDetails(Barcode barcode) {
       'Corrected codewords': x.correctedCodewords, 'GS1': x.gs1,
       'Reader programming data': x.readerProgramming, 'Macro': x.macroFormat,
       'Append index (one-based)': x.sequenceIndex, 'Append count': x.sequenceCount});
+    for (final (index, control) in x.eciControls.indexed) {
+      data['ECI control ${index + 1}'] = _eci(control);
+    }
+  }
+  if (barcode.hanXinInfo case final x?) {
+    data.addAll({'Version': x.version, 'Error correction level': x.level,
+      'Mask': x.mask, 'Corrected codewords': x.correctedCodewords, 'GS1': x.gs1});
     for (final (index, control) in x.eciControls.indexed) {
       data['ECI control ${index + 1}'] = _eci(control);
     }

@@ -26,6 +26,35 @@ _MAXICODE_CORRECTION_FIELDS = ("primary_corrected_codewords", "secondary_correct
 DOTCODE_CONTROL_FIELDS = ("rows", "columns", "mask", "gs1", "reader_programming", "macro_format",
                           "eci_controls", "sequence_index", "sequence_count")
 
+HAN_XIN_CONTROL_FIELDS = ("version", "level", "mask", "gs1", "eci_controls")
+
+
+def han_xin_reference_info(info, text, payload):
+    """Project independent printed-message truth, not a decoder observation."""
+    from raw_protocol import validate_han_xin_info
+
+    physical = {field: info[field] for field in HAN_XIN_CONTROL_FIELDS}
+    expected = {**physical, "payload_bytes": list(payload), "has_text": text is not None,
+                "corrected_codewords": 0}
+    validate_han_xin_info({"symbology": "HAN_XIN", "text": "" if text is None else text,
+                          "votes": 1, "scanlines": 0, "han_xin_info": expected})
+    del expected["corrected_codewords"]  # Scene effects can require payload RS repairs.
+    return expected
+
+
+def han_xin_control(reference):
+    from raw_protocol import symbology_id
+
+    image = reference["image"]
+    family = symbology_id("HAN_XIN")
+    bodies = [{"symbology": family, "text": obj["value"], "payloadHex": obj["payload_bytes_hex"],
+               "corners": obj["corners"], "han_xin_info": obj["han_xin_info"]}
+              for obj in reference["objects"]]
+    return {"symbology": family, "width": image["width"], "height": image["height"],
+            "stride": image["width"], "sha256": image["normalized_sha256"], "bodies": bodies,
+            "decode_corners": reference["decode_corners"],
+            "localization_corners": reference["localization_corners"]}
+
 # The completed EAN/UPC reports are raw7/options3, with two separate ITF bits.
 # This vocabulary is for retained evidence only, never for a live request.
 RETAINED_EAN_TYPES = ("CODE_128", "CODE_39", "CODE_93", "ITF", "ITF_14", "QR_CODE",
@@ -301,10 +330,11 @@ def check_body_result(result, control, operation, *, symbology_mask, budget_ms=N
     dotcode = control["symbology"] == 17
     retail = control["symbology"] == 18
     itf = control["symbology"] == 19
+    han_xin = control["symbology"] == 20
     candidate_proposals = (retail or itf) and operation == "find_regions"
     refined = control["symbology"] in _REFINED_IDS
     label = {10: "QR", 12: "PDF417", 16: "DataBar", 17: "DotCode",
-             18: "EAN/UPC", 19: "ITF"}[control["symbology"]]
+             18: "EAN/UPC", 19: "ITF", 20: "Han Xin"}[control["symbology"]]
 
     def eligible(body):
         return _body_enabled(body, symbology_mask, qr_subtypes, pdf417_subtypes, databar_subtypes)
@@ -313,7 +343,7 @@ def check_body_result(result, control, operation, *, symbology_mask, budget_ms=N
             or result.get("stop_reason") not in ("complete", "region_limit", "work_limit")
             or result["complete"] != (result["stop_reason"] == "complete")):
         raise AssertionError(f"{label} operation missed its entry deadline or has invalid completion metadata")
-    if (control["symbology"] in (10, 12) or dotcode or retail or itf or budget_ms is not None) and any(
+    if (control["symbology"] in (10, 12) or dotcode or retail or itf or han_xin or budget_ms is not None) and any(
             type(result.get(key)) not in (int, float) or not math.isfinite(result[key])
             or result[key] < 0 or budget_ms is not None and result[key] > budget_ms
             for key in ("elapsed_ms", "outer_elapsed_ms")):
@@ -336,6 +366,8 @@ def check_body_result(result, control, operation, *, symbology_mask, budget_ms=N
                 locations = [corners for body, corners in zip(bodies, locations, strict=True)
                              if symbology_mask & (1 << (body["symbology"] - 1))
                              and (body["symbology"] != family or nested_subtypes)]
+        elif han_xin:
+            locations = locations if symbology_mask & (1 << 19) else []
         elif any(body["symbology"] != control["symbology"] for body in bodies):
             locations = [corners for body, corners in zip(bodies, locations, strict=True) if eligible(body)]
         elif "localization_bodies" in control:
@@ -557,6 +589,20 @@ def check_control_record(record, control):
         if (any(metadata[field] != reference[field] for field in reference if field != correction)
                 or correction in control and metadata[correction] != control[correction]):
             raise AssertionError("wrong DotCode bytes, controls, layout, or required correction evidence")
+    elif name == "HAN_XIN":
+        from raw_protocol import validate_han_xin_info
+
+        try:
+            reference = han_xin_reference_info(control["han_xin_info"], expected_text,
+                                                bytes.fromhex(control["payloadHex"]))
+            validate_han_xin_info(record)
+        except (ValueError, KeyError, TypeError) as error:
+            raise AssertionError("invalid typed Han Xin result or reference: " + str(error)) from error
+        metadata = record["han_xin_info"]
+        if (any(metadata[field] != value for field, value in reference.items())
+                or "corrected_codewords" in control["han_xin_info"] and
+                metadata["corrected_codewords"] != control["han_xin_info"]["corrected_codewords"]):
+            raise AssertionError("wrong Han Xin bytes, encoding controls, or physical layout")
     elif name == "QR_CODE" and "qr_subtype" in control:
         try:
             validate_qr_info(record)
@@ -617,7 +663,7 @@ def control_regions(control, *, primary_only=False):
 
 
 def check_special_result(result, case, operation, *, symbology_mask=None, supplement_policy=0, **nested):
-    if case["control"]["symbology"] in (*_REFINED_IDS, 17, 18, 19):
+    if case["control"]["symbology"] in (*_REFINED_IDS, 17, 18, 19, 20):
         from raw_protocol import ALL_FAMILIES
         if symbology_mask is None:
             symbology_mask = ALL_FAMILIES
@@ -665,7 +711,7 @@ def _case_truth(symbology, reference, normalized_sha256):
     from raw_protocol import symbology_id
 
     projectors = {"GS1_DATABAR": databar_control, "DOTCODE": dotcode_control,
-                  "EAN_UPC": ean_upc_control, "ITF": itf_control}
+                  "EAN_UPC": ean_upc_control, "ITF": itf_control, "HAN_XIN": han_xin_control}
     if symbology in ("QR_CODE", "PDF417"):
         control = family_control(reference, symbology)
     elif symbology in projectors:
@@ -691,12 +737,18 @@ def _artifact_hashes(item, image):
             "source_sha512": image["source_sha512"], "normalized_sha256": image["normalized_sha256"]}
 
 
-def _dataset(root, symbology, path, *, write_raw):
+def _dataset(root, symbology, path, *, write_raw, historical=False):
     _source_imports()
-    from barry_testdata.special_cases import load_special_cases, case_ids
+    from barry_testdata.special_cases import load_special_cases, case_ids, _validate
     from barry.images import load_gray
     from raw_protocol import manifest_entry
-    samples = load_special_cases(path)
+    if historical:
+        # Replay against the original contract fingerprint and the source case recipes.
+        # The parent report receipt authenticates the earlier source stamp.
+        frozen = _read(_member(path, "manifest.json"))
+        samples = _validate(path, frozen, frozen["contract"])
+    else:
+        samples = load_special_cases(path)
     manifest = _read(path / "manifest.json")
     ids = list(case_ids(symbology))
     if [sample.case_id for sample in samples] != ids or manifest["contract"]["symbology"] != symbology:
@@ -792,7 +844,7 @@ def prepare_special_cases(output_root, symbologies, *, workers=1):
     return _authenticate_bundle(bundle)
 
 
-def _memory_schedule(root, selected):
+def _memory_schedule(root, selected, *, historical_datasets=None):
     _source_imports()
     from barry_testdata import special_cases
 
@@ -801,6 +853,11 @@ def _memory_schedule(root, selected):
         ids = list(special_cases.case_ids(symbology))
         contract = special_cases._contract(symbology)
         fingerprint = hashlib.sha256(special_cases._json_bytes(contract)).hexdigest()
+        if historical_datasets is not None:
+            fingerprint = historical_datasets[symbology]
+            if (type(fingerprint) is not str or len(fingerprint) != 64
+                    or any(char not in "0123456789abcdef" for char in fingerprint)):
+                raise ValueError("invalid historical named contract fingerprint")
         definitions = contract["case_definitions"]
         if contract["symbology"] != symbology or [case["case_id"] for case in definitions] != ids:
             raise ValueError("special contract membership differs from source inventory")
@@ -889,7 +946,7 @@ def _case_applies(symbology, operation, *, retained_ean=False, retained_itf=Fals
     if not retained_ean:
         geometry_types += ("ITF",)
     if not (retained_ean or retained_itf):
-        geometry_types += ("QR_CODE", "PDF417")
+        geometry_types += ("QR_CODE", "PDF417", "HAN_XIN")
     return operation != "find_regions" or symbology in geometry_types
 
 
@@ -992,14 +1049,16 @@ def _nested_words(selection):
     return _itf_request(selection) if selection in _ITF_SELECTIONS else _FAMILY_SELECTIONS.get(selection, {})
 
 
-def _named_request(operation, control, mask, policy, nested, *, primary_only=False, retained_subtypes=False):
-    from raw_protocol import request_options, retained_subtype_request_options
+def _named_request(operation, control, mask, policy, nested, *, primary_only=False, retained_subtypes=False,
+                   retained_linked=False):
+    from raw_protocol import request_options, retained_subtype_request_options, retained_linked_component_request_options
 
     cap = 32
     if operation == "decode_regions":
         # Null means the independent quads were never materialized, not that there were zero.
         cap = None if control is None else 1 if primary_only else len(control.get("decode_corners", (None,)))
-    build = retained_subtype_request_options if retained_subtypes else request_options
+    build = (retained_subtype_request_options if retained_subtypes
+             else retained_linked_component_request_options if retained_linked else request_options)
     return build(0, mask, 15, policy, cap, **nested)
 
 
@@ -1018,6 +1077,8 @@ def _case_requests(cases, operation, dotcode_both_masks, *,
                 selections = ("dotcode-only", "default-all")
             elif name in _REFINED_FAMILIES and not (retained_ean or retained_itf):
                 selections = (None, *_family_case_selections(case, operation, retained_subtypes=retained_subtypes))
+            elif name == "HAN_XIN" and case["case_id"] == "hanxin-numeric-leading-zero":
+                selections = (None, "parent-off")
             else:
                 selections = (None,)
             for selection in selections:
@@ -1029,10 +1090,16 @@ def special_call_count(cases, operations):
     return sum(1 for operation in operations for _ in _case_requests(cases, operation, False))
 
 
-def _request_mask(name, selection, masks_by_type, *, operation, case_id, backend="rust", retained=False):
+def _request_mask(name, selection, masks_by_type, *, operation, case_id, backend="rust", retained=False,
+                  protocol_version=None):
     from raw_protocol import single_symbology_mask, supported_mask
-    mask = masks_by_type[name] if masks_by_type is not None else supported_mask(backend)
-    if not retained and operation == "find_regions" and name in _REFINED_FAMILIES:
+    if masks_by_type is not None:
+        mask = masks_by_type[name]
+    elif protocol_version is not None:
+        mask = supported_mask(backend, protocol_version=protocol_version)
+    else:
+        mask = supported_mask(backend)
+    if not retained and operation == "find_regions" and name in (*_REFINED_FAMILIES, "HAN_XIN"):
         # These controls assert exact structural multiplicity. Broad Find Regions can
         # also return untyped linear proposals, even over disabled structural bodies.
         # Keep every structural family under test without admitting unrelated proposals.
@@ -1152,15 +1219,16 @@ def _owner_partitions(cases, calls, workers, allocations, *, shard_processes):
 
 
 def _summarize(bundle, calls, rows, outcome_path, outcome_hash, *, masks_by_type=None, dotcode_both_masks=False,
-               retained_ean=False, retained_itf=False, retained_subtypes=False, projections=None,
+               retained_ean=False, retained_itf=False, retained_subtypes=False, retained_linked=False, projections=None,
                owner_partitions=None):
     retained = retained_ean or retained_itf
+    epoch = 9 if retained_subtypes else 10 if retained_linked else None
     memory = bundle.get("input_storage") == "memory"
     families_by_operation = ("DOTCODE", "EAN_UPC")
     if not retained_ean:
         families_by_operation += ("ITF",)
     if not retained:
-        families_by_operation += _REFINED_FAMILIES
+        families_by_operation += (*_REFINED_FAMILIES, "HAN_XIN")
 
     cases = {(case["symbology"], case["case_id"]): case for case in bundle["cases"]}
     ordered = [(target, operation, case["symbology"], case["case_id"], selection)
@@ -1235,7 +1303,7 @@ def _summarize(bundle, calls, rows, outcome_path, outcome_hash, *, masks_by_type
         if row.get("input") != case["input"]:
             raise ValueError("changed special outcome input")
         symbology_mask = _request_mask(key[2], key[4], masks_by_type,
-                                       operation=key[1], case_id=key[3], retained=retained)
+                                       operation=key[1], case_id=key[3], retained=retained, protocol_version=epoch)
         policy = _supplement_policy(key[2], key[4], retained_ean=retained_ean)
         nested = _nested_words(key[4])
         control = case.get("control")
@@ -1248,7 +1316,8 @@ def _summarize(bundle, calls, rows, outcome_path, outcome_hash, *, masks_by_type
                            "protocol_version": 8, "options_contract": 4, **_itf_request(key[4])}
         else:
             request = _named_request(key[1], control, symbology_mask, policy, nested,
-                                     primary_only=key[4] == "databar-primary-quad", retained_subtypes=retained_subtypes)
+                                     primary_only=key[4] == "databar-primary-quad",
+                                     retained_subtypes=retained_subtypes, retained_linked=retained_linked)
         if (not retained or retained_itf and key[2] == "ITF") and (
                 _canonical(row.get("request_options")) != _canonical(request)):
             raise ValueError("special scheduled request was substituted")
@@ -1258,6 +1327,12 @@ def _summarize(bundle, calls, rows, outcome_path, outcome_hash, *, masks_by_type
             options = result.get("request_options") if isinstance(result, dict) else None
             if _canonical(options) != _canonical(request):
                 raise ValueError("special result options differ from the submitted raw request")
+            if retained_linked:
+                from raw_protocol import validate_retained_linked_component_result
+                validate_retained_linked_component_result(result, key[1], request)
+            elif key[2] == "HAN_XIN":
+                from raw_protocol import validate_result
+                validate_result(result, key[1], request)
         if status in ("success", "failed"):
             completed += 1
             counts[key[2]]["completed"] += 1
@@ -1517,14 +1592,14 @@ def execute_special_cases(bundle, deployments, *, operations=("scan",), blocked_
 
 def authenticate_special_cases(summary, *, output_root, expected_types, expected_calls, masks_by_type=None,
                                dotcode_both_masks=False, retained_ean=False, retained_itf=False,
-                               retained_subtypes=False,
+                               retained_subtypes=False, retained_linked=False,
                                input_storage="persistent", live_projections=None, workers=1, allocations=None,
                                shard_processes=False, case_id=None):
     """Replay named evidence under its authenticated storage policy, not a tag from the evidence."""
     if type(summary) is not dict or summary.get("marker") != MARKER:
         raise ValueError("missing special result marker")
-    if (any(type(flag) is not bool for flag in (retained_ean, retained_itf, retained_subtypes))
-            or sum((retained_ean, retained_itf, retained_subtypes)) > 1):
+    retained_modes = (retained_ean, retained_itf, retained_subtypes, retained_linked)
+    if any(type(flag) is not bool for flag in retained_modes) or sum(retained_modes) > 1:
         raise ValueError("invalid retained special selection")
     retained = retained_ean or retained_itf
     memory = input_storage == "memory"
@@ -1546,6 +1621,8 @@ def authenticate_special_cases(summary, *, output_root, expected_types, expected
             raise ValueError("invalid retained ITF special scope")
     else:
         selected = select_types(expected_types)
+        if (retained_subtypes or retained_linked) and "HAN_XIN" in selected:
+            raise ValueError("Han Xin is not part of this retained raw epoch")
     _require_mask_scope(selected, masks_by_type, dotcode_both_masks)
     calls = [list(call) for call in expected_calls]
     if (not calls or len({tuple(call) for call in calls}) != len(calls)
@@ -1554,7 +1631,9 @@ def authenticate_special_cases(summary, *, output_root, expected_types, expected
         raise ValueError("special scope differs from authenticated parent")
     root = Path(output_root).absolute()
     if memory:
-        bundle = _memory_schedule(root, selected)
+        historical_datasets = ({item["symbology"]: item["contract_sha256"] for item in summary["datasets"]}
+                               if retained_subtypes or retained_linked else None)
+        bundle = _memory_schedule(root, selected, historical_datasets=historical_datasets)
         if bundle["datasets"] != summary.get("datasets"):
             raise ValueError("changed named memory contract or ordered case inventory")
     else:
@@ -1565,12 +1644,11 @@ def authenticate_special_cases(summary, *, output_root, expected_types, expected
             if retained:
                 cases = _retained_dataset(root, name, declared)
             else:
-                dataset, cases = _dataset(root, name, _member(root, declared["path"]), write_raw=False)
+                dataset, cases = _dataset(root, name, _member(root, declared["path"]), write_raw=False,
+                                          historical=retained_subtypes or retained_linked)
                 if dataset != declared:
                     raise ValueError("changed special manifest identity")
             bundle["cases"].extend(cases)
-        if not retained:
-            bundle = _authenticate_bundle(bundle)
     bundle = _named_subset(bundle, case_id)
     partitions_by_scope = _owner_partitions(bundle["cases"], calls, workers, allocations,
                                             shard_processes=shard_processes)
@@ -1590,6 +1668,7 @@ def authenticate_special_cases(summary, *, output_root, expected_types, expected
     actual = _summarize(bundle, calls, rows, summary["outcomes_path"], digest,
                         masks_by_type=masks_by_type, dotcode_both_masks=dotcode_both_masks,
                         retained_ean=retained_ean, retained_itf=retained_itf, retained_subtypes=retained_subtypes,
+                        retained_linked=retained_linked,
                         projections=live_projections, owner_partitions=partitions_by_scope)
     if actual != summary:
         raise ValueError("stored special summary differs from independent replay")

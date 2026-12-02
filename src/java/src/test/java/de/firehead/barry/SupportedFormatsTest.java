@@ -613,7 +613,7 @@ public final class SupportedFormatsTest {
         final SymbologySelection excluded = selectionWithDefaults(
                 EnumSet.complementOf(EnumSet.of(Symbology.DOTCODE)), SupplementPolicy.IGNORE);
         final ScanOptions withoutDotCode = ScanOptions.builder().symbologies(excluded).build();
-        assertEquals(0x6ee70, SelectionWords.wordsOf(excluded).enabledMask);
+        assertEquals(0xeee70, SelectionWords.wordsOf(excluded).enabledMask);
         assertTrue(scanner.scanGray(input, width, height, width, withoutDotCode).getBarcodes().isEmpty());
         assertTrue(scanner.scanGray(input, width, height, width,
                 ScanOptions.builder().symbologies().build())
@@ -646,7 +646,7 @@ public final class SupportedFormatsTest {
                 EnumSet.of(Symbology.MAXICODE, Symbology.GS1_DATABAR, Symbology.DOTCODE)),
                 SupplementPolicy.IGNORE);
         final ScanOptions previous = ScanOptions.builder().symbologies(excluded).build();
-        assertEquals(0x62e70, SelectionWords.wordsOf(excluded).enabledMask);
+        assertEquals(0xe2e70, SelectionWords.wordsOf(excluded).enabledMask);
         assertTrue(scanner.scanGray(input, width, height, width, previous).getBarcodes().isEmpty());
         assertTrue(scanner.scanGray(input, width, height, width,
                 ScanOptions.builder().symbologies().build())

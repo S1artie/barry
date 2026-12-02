@@ -12,36 +12,38 @@ Run commands from this public repository root. `tools/build.py` is the single me
 
 ## Products and capabilities
 
-Every maintained target exposes twelve families under options contract 6.
-Native interfaces use C ABI15 and JNI11; process consumers speak raw10. Browser
-clients, workers and threaded helpers use protocol 12 and negotiate the owner
+Every maintained target exposes thirteen families under options contract 6.
+Native interfaces use C ABI16 and JNI12; process consumers speak raw11. Browser
+clients, workers and threaded helpers use protocol 13 and negotiate the owner
 profile at startup. Keep their glue and Wasm in the same delivered package.
 The library release identifies the selected Java API along with the other
-products; it is independent of JNI11 and the other compatibility contracts.
-Capability `0x7ee70` (519792) covers IDs 5–7, 10–12 and 14–19; IDs 1–4,
+products; it is independent of JNI12 and the other compatibility contracts.
+Capability `0xfee70` (1044080) covers IDs 5–7, 10–12 and 14–20; IDs 1–4,
 8–9 and 13 are retired. The old standalone MicroPDF417 bit (`0x1000`)
 is rejected; use `PDF417` (ID 12, `0x800`) with its Micro subtype instead.
 See the [complete family and subtype tables](../README.md#formats).
 
-`BarrySymbologySelection` is passed by value: nine 32-bit words, 36 bytes,
-4-byte alignment. In byte-offset order (`0, 4, …, 32`) the fields are
+`BarrySymbologySelection` is passed by value: ten 32-bit words, 40 bytes,
+4-byte alignment. In byte-offset order (`0, 4, …, 36`) the fields are
 `enabled`, `ean_upc_subtypes`, `supplement_policy`, `itf_subtypes`,
 `itf_min_length`, `itf_max_length`, `qr_subtypes`, `pdf417_subtypes`,
-`databar_subtypes`. The two length words are signed; all others are unsigned.
-`barry_symbology_selection_default()` returns
-`{0x7ee70, 15, 0, 7, 0, -1, 7, 3, 127}`: all families and child sets,
+`databar_subtypes`, `databar_read_linked_component`. The two length words are
+signed; all others are unsigned. `barry_symbology_selection_default()` returns
+`{0xfee70, 15, 0, 7, 0, -1, 7, 3, 127, 1}`: all families and child sets,
 EAN/UPC supplement Ignore, no ITF digit bounds. All words are validated
 even with the corresponding parent disabled. A zero child mask excludes that
 family from work without changing the submitted selection.
 
-`BarryBarcode` has a 34,056-byte stride. The 40-byte `BarryQRInfo` has its
+`BarryBarcode` has a 42,632-byte stride on supported 64-bit targets. The 40-byte `BarryQRInfo` has its
 physical `subtype` at offset 36, separate from version, level and mask. Native
 level code `4` means `DETECTION_ONLY` (M1 only). `barry_barcode_pdf417()`
 selects the `PDF417` arm for Full (variant 1), Compact (2) and Micro (3).
 `barry_barcode_data_bar()` exposes the observed DataBar layout, not a request
 subtype. `barry_barcode_ean_upc()` and `barry_barcode_itf()` expose the
-retail and ITF arms. Counted binary payloads and optional strict text remain
-independent where available. Rebuild callers with the matching header, including
+retail and ITF arms. `barry_barcode_han_xin()` checks the Han Xin-only counted
+bytes, ordered ECI, GS1 metadata and observed symbol parameters before exposing the ABI16 arm.
+Counted binary payloads and optional strict text remain independent where available.
+Rebuild callers with the matching header, including
 FFI declarations and result-array allocation; do not hand-pad the selection
 or interpret a stale product's records.
 
@@ -61,7 +63,7 @@ Supported native producers are macOS arm64, Linux x86_64 and Linux arm64. Linux 
 | ios-simulator-arm64 | aarch64-apple-ios-sim | iOS14 |
 | ios-simulator-x86_64 | x86_64-apple-ios | iOS13 |
 
-The first eight products include C ABI15 and JNI11 in each shared library, without starting or linking a JVM. They also include static implementations, headers and compiler-recorded system-link flags. Windows distinguishes the static implementation `barry-static.lib` from the DLL import library `barry.lib`. Linux is glibc-only, not musl/Alpine. All architectures are64bit. iOS is a separate three-slice C-only static product, never a Java JAR resource.
+The first eight products include C ABI16 and JNI12 in each shared library, without starting or linking a JVM. They also include static implementations, headers and compiler-recorded system-link flags. Windows distinguishes the static implementation `barry-static.lib` from the DLL import library `barry.lib`. Linux is glibc-only, not musl/Alpine. All architectures are64bit. iOS is a separate three-slice C-only static product, never a Java JAR resource.
 
 Linux worktrees and tool caches require a case-sensitive filesystem. When running Linux under Docker on macOS, use a Docker volume rather than a case-insensitive APFS bind mount: the Linux NDK contains distinct `xt_RATEEST.h` and `xt_rateest.h` headers. Do not drop or rename either file to make extraction succeed.
 
@@ -763,7 +765,7 @@ its already-selected native outputs; a standalone Python build can use
 `BARRY_NATIVE_RELEASE=/absolute/sealed/native` to select an authenticated
 release instead of rebuilding the six libraries. The source archive still
 retains public contributor inputs without compiled binaries. The wheels
-install `barry`, its ctypes CLI, `py.typed` and the matching ABI15 library.
+install `barry`, its ctypes CLI, `py.typed` and the matching ABI16 library.
 `[images]` adds codecs; the independent `barry-python-gui` distribution owns
 the GUI package, entrypoint and Pillow/PySide6 requirements.
 
@@ -1038,9 +1040,9 @@ Windows static implementations may contain COFF references to allowlisted system
 ## Consume matching artifacts
 
 Use the same platform's header/library and retain notices/link-settings. Before
-using records, check `barry_abi_version()` = 15,
+using records, check `barry_abi_version()` = 16,
 `barry_options_contract_version()` = 6 and `barry_supported_symbologies()` =
-`0x7ee70`. Synchronous calls borrow immutable pixels; output records are
+`0xfee70`. Synchronous calls borrow immutable pixels; output records are
 caller-owned. Counts, alignment/nonoverlap, capacity preflight, final-row
 stride, exact bytes and teardown are specified in [barry.h](../bindings/c/barry.h).
 C++ consumes that C ABI rather than another decoder.

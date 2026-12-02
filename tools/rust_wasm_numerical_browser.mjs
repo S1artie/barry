@@ -311,8 +311,8 @@ try {
   report.initialization = await page.evaluate(({mode, participants}) =>
     window.numericalRequest('initialize', {mode, participants}),
     {mode: config.mode, participants: config.participants ?? (config.mode === 'threads' ? 2 : 1)});
-  if (report.initialization.workerProtocolVersion !== 12 || report.initialization.optionsContractVersion !== 6 ||
-      report.initialization.supportedSymbologies !== 0x7ee70) throw new Error('incompatible numerical proof owner readiness');
+  if (report.initialization.workerProtocolVersion !== 13 || report.initialization.optionsContractVersion !== 6 ||
+      report.initialization.supportedSymbologies !== 0xfee70) throw new Error('incompatible numerical proof owner readiness');
   report.lifecycle.ready = true;
   report.result = await page.evaluate(() => window.numericalRequest('run'));
   if (uploads.size !== 3) throw new Error('incomplete numerical proof output');

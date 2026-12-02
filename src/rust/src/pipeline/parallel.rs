@@ -8,7 +8,7 @@
 //! pressure never drops evidence or manufactures a work-limit. Decode jobs have
 //! scheduler priority, but outputs retire in canonical (round, family, candidate) order.
 //!
-//! Family order: DM, QR, PDF417, Aztec, MaxiCode, DataBar, DotCode. Geometry snapshots
+//! Family order: DM, QR, PDF417, Aztec, MaxiCode, DataBar, DotCode, Han Xin. Geometry snapshots
 //! carry original image-pixel coordinates, not decoded-success claims. Source and
 //! decoder pools are disjoint: paused localization cannot be reset by decoding its output.
 //! Mutexes protect each actor's private scratch; owner `RefCell` records never
@@ -25,6 +25,8 @@ use crate::databar::source::{Candidate as DataBarCandidate, Constituents as Data
     Decoder as DataBarDecoder, Frontend as DataBarFrontend};
 use crate::dotcode::source::{Candidate as DotCodeCandidate, Decoder as DotCodeDecoder,
     Frontend as DotCodeFrontend};
+use crate::hanxin::{Decoder as HanXinDecoder, source::{Candidate as HanXinCandidate,
+    Frontend as HanXinFrontend}};
 use crate::execution::{FrameClient, FramePriority, FrameTask, FrameTaskHandle};
 use crate::maxicode::source::{Candidate as MaxiCodeCandidate, Decoder as MaxiCodeDecoder,
     Frontend as MaxiCodeFrontend};
@@ -35,7 +37,7 @@ use crate::{SymbologySelection, SymbologySet};
 use std::sync::{Arc, Mutex, TryLockError};
 
 /// Fixed family order used by watermarks and canonical retirement.
-pub(super) const FAMILIES: usize = 7;
+pub(super) const FAMILIES: usize = 8;
 /// Maximum retained candidates per family; no per-frame queue growth.
 const CAPACITY: usize = 128;
 // Both authenticated pre-actor coordinators admit 128 source bodies even when
@@ -47,6 +49,7 @@ const AZTEC: usize = 3;
 const MAXICODE: usize = 4;
 const DATABAR: usize = 5;
 const DOTCODE: usize = 6;
+const HAN_XIN: usize = 7;
 
 /// Materialize an observed Aztec body without payload sampling or correction.
 pub(super) fn aztec_geometry(region: &RefCell<CNNRegion>, candidate: AztecCandidate,
@@ -74,6 +77,14 @@ pub(super) fn dotcode_geometry(region: &RefCell<CNNRegion>, candidate: DotCodeCa
     image: MatrixImage<'_>) {
     fitted_geometry(region, candidate.corners, candidate.fit_error, candidate.contrast,
         DOTCODE_ORIGIN, image);
+    region.borrow_mut().matrix_polarity = if candidate.inverted() { -1 } else { 1 };
+}
+
+/// Materialize Han Xin finder/structure-supported geometry without decoding payload.
+pub(super) fn han_xin_geometry(region: &RefCell<CNNRegion>, candidate: HanXinCandidate,
+    image: MatrixImage<'_>) {
+    fitted_geometry(region, candidate.corners, candidate.fit_error, candidate.contrast,
+        HAN_XIN_ORIGIN, image);
     region.borrow_mut().matrix_polarity = if candidate.inverted() { -1 } else { 1 };
 }
 
@@ -181,6 +192,7 @@ enum Source {
     MaxiCode { frontend: Box<MaxiCodeFrontend>, region: RegionId },
     DataBar { frontend: DataBarFrontend, region: RegionId },
     DotCode { frontend: Box<DotCodeFrontend>, region: RegionId },
+    HanXin { frontend: Box<HanXinFrontend>, region: RegionId },
 }
 
 /// Bounded snapshot of canonical QR models used only by generic QR assembly.
@@ -217,6 +229,7 @@ enum Decoder {
     MaxiCode { decoder: Box<MaxiCodeDecoder>, accepted: bool },
     DataBar(Box<DataBarDecoder>),
     DotCode { decoder: Box<DotCodeDecoder>, accepted: bool },
+    HanXin(Box<HanXinDecoder>),
 }
 
 /// One mutex-protected family actor with fixed candidate/admission banks.
@@ -260,6 +273,8 @@ impl Actor {
             DATABAR => Source::DataBar { frontend: DataBarFrontend::new(), region: records.region() },
             DOTCODE => Source::DotCode { frontend: Box::new(DotCodeFrontend::new()),
                 region: records.region() },
+            HAN_XIN => Source::HanXin { frontend: Box::new(HanXinFrontend::new()),
+                region: records.region() },
             _ => unreachable!(),
         };
         // A decoder has its own pool, not merely different indices in the
@@ -280,6 +295,7 @@ impl Actor {
             MAXICODE => Decoder::MaxiCode { decoder: Box::new(MaxiCodeDecoder::new()), accepted: false },
             DATABAR => Decoder::DataBar(Box::new(DataBarDecoder::new())),
             DOTCODE => Decoder::DotCode { decoder: Box::new(DotCodeDecoder::new()), accepted: false },
+            HAN_XIN => Decoder::HanXin(Box::new(HanXinDecoder::new())),
             _ => unreachable!(),
         };
         Self { records, source, decoder, client: None,
@@ -317,6 +333,7 @@ impl Actor {
                 frontend.set_subtypes(selection.active_databar());
             }
             Source::DotCode { frontend, .. } => frontend.reset(),
+            Source::HanXin { frontend, .. } => frontend.reset(),
             Source::Qr(qr) => qr.set_subtypes(selection.active_qr()),
             Source::Dm(_) => {}
         }
@@ -335,6 +352,7 @@ impl Actor {
                 decoder.set_options(selection.active_databar(), selection.databar_read_linked_component);
             }
             Decoder::DotCode { decoder, accepted } => { decoder.reset(); *accepted = false; }
+            Decoder::HanXin(decoder) => decoder.reset(),
         }
     }
     /// Advance one family opportunity under the original public deadline.
@@ -424,6 +442,16 @@ impl Actor {
                 }
                 self.count = count;
             }
+            Source::HanXin { frontend, region } => {
+                (self.source_done, self.stop) = han_xin_source_status(frontend.advance(image, deadline, admit_until));
+                let geometry = region.get(&self.records);
+                let count = frontend.count();
+                for index in self.count..count {
+                    han_xin_geometry(geometry, frontend.candidate(index), image);
+                    self.candidates[index] = Candidate::capture(&geometry.borrow());
+                }
+                self.count = count;
+            }
         }
         self.started = true;
     }
@@ -479,6 +507,9 @@ impl Actor {
             }
             (Source::DotCode { frontend, .. }, Decoder::DotCode { decoder, accepted }) => {
                 *accepted = decoder.decode(image, frontend.candidate(self.cursor), deadline).is_some();
+            }
+            (Source::HanXin { frontend, .. }, Decoder::HanXin(decoder)) => {
+                decoder.decode(image, frontend.candidate(self.cursor), deadline);
             }
             (Source::Dm(_) | Source::Qr(_),
                 Decoder::Matrix { records, qr, datamatrix, region, result, known }) => {
@@ -646,7 +677,8 @@ impl SourceActors {
         let requested = selection.effective_families();
         self.enabled = [requested.has_datamatrix(), requested.has_qr(),
             requested.has_pdf417() && self.actors[PDF].is_some(), requested.has_aztec(),
-            requested.has_maxicode(), requested.has_databar(), requested.has_dotcode()];
+            requested.has_maxicode(), requested.has_databar(), requested.has_dotcode(),
+            requested.has_han_xin()];
         self.source_done = self.enabled.map(|enabled| !enabled);
         self.stops = [0; FAMILIES];
         self.published = [0; FAMILIES];
@@ -820,6 +852,7 @@ impl SourceActors {
             + i64::from(!self.source_done[MAXICODE])
             + i64::from(!self.source_done[DATABAR])
             + i64::from(!self.source_done[DOTCODE])
+            + i64::from(!self.source_done[HAN_XIN])
     }
     /// Cooperatively execute available bound-owner work when no output is ready.
     pub(crate) fn drive(&self) { self.client.as_ref().expect("unbound source actors").drive(); }
@@ -917,6 +950,13 @@ impl SourceActors {
                         &dotcode.grid.result, &dotcode.text, max_records);
                 }
             }
+            Decoder::HanXin(han_xin) => {
+                if han_xin.result.symbol.is_some() {
+                    let Source::HanXin { frontend, .. } = &state.source else { unreachable!() };
+                    decoder.commit_source_han_xin(records, image, frontend.candidate(state.cursor),
+                        &han_xin.result, &han_xin.text, max_records);
+                }
+            }
             Decoder::Matrix { result, .. } =>
                 decoder.commit_source_matrix(records, result, &state.candidates[state.cursor].corners,
                     image.width, image.height, max_records),
@@ -995,15 +1035,17 @@ fn late_source_admission_respects_selection_and_preserves_the_pdf_baseline() {
     let maxicode = SymbologySet::EMPTY.with(Symbology::MaxiCode);
     let databar = SymbologySet::EMPTY.with(Symbology::Gs1DataBar);
     let dotcode = SymbologySet::EMPTY.with(Symbology::DotCode);
+    let han_xin = SymbologySet::EMPTY.with(Symbology::HanXin);
     for (requested, enabled, opportunities) in [
-        (qr.with(Symbology::MaxiCode), [false, true, false, false, true, false, false], 2),
-        (qr, [false, true, false, false, false, false, false], 1),
-        (maxicode, [false, false, false, false, true, false, false], 1),
-        (databar, [false, false, false, false, false, true, false], 1),
-        (dotcode, [false, false, false, false, false, false, true], 1),
-        (SymbologySet::from_bits(0x66e70).unwrap(), [true, true, true, true, true, false, false], 4),
-        (SymbologySet::from_bits(0x6ee70).unwrap(), [true, true, true, true, true, true, false], 5),
-        (SymbologySet::ALL, [true; FAMILIES], 6),
+        (qr.with(Symbology::MaxiCode), [false, true, false, false, true, false, false, false], 2),
+        (qr, [false, true, false, false, false, false, false, false], 1),
+        (maxicode, [false, false, false, false, true, false, false, false], 1),
+        (databar, [false, false, false, false, false, true, false, false], 1),
+        (dotcode, [false, false, false, false, false, false, true, false], 1),
+        (han_xin, [false, false, false, false, false, false, false, true], 1),
+        (SymbologySet::from_bits(0x66e70).unwrap(), [true, true, true, true, true, false, false, false], 4),
+        (SymbologySet::from_bits(0x6ee70).unwrap(), [true, true, true, true, true, true, false, false], 5),
+        (SymbologySet::ALL, [true; FAMILIES], 7),
         (SymbologySet::EMPTY, [false; FAMILIES], 0),
     ] {
         owner.with_frame(image, f64::INFINITY, requested, FrameMode::Localize, || {

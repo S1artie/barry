@@ -177,7 +177,7 @@ fn public_format_selection_and_detached_results_cover_both_variants() {
     assert!(SymbologySet::from_bits(0x61e70).is_none()); // retired top-level MicroPDF417
     let earlier = SymbologySet::from_bits(0x60e70).unwrap();
     assert!(!earlier.has_aztec());
-    assert!(SymbologySet::from_bits(0x80000).is_none());
+    assert!(SymbologySet::from_bits(0x100000).is_none());
     let mut long_record = None;
     for (name, payload, compact, layers, text) in [
         ("full-32", b"\0\xffA\0".repeat(192), false, 32, None),

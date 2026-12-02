@@ -21,7 +21,7 @@ from native_build import required_exports
 
 CORE_EXPORTS = frozenset(required_exports(False))
 BRIDGE_EXPORTS = frozenset(
-    f"barry_owner_{name}" for name in ("open_abi15", "acquire", "submit", "release", "stop", "destroy"))
+    f"barry_owner_{name}" for name in ("open_abi16", "acquire", "submit", "release", "stop", "destroy"))
 
 
 def audit_android(bundle):

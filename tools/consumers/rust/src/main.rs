@@ -25,8 +25,8 @@ use std::time::Instant;
 mod pdf417_selftest;
 mod databar_selftest;
 
-const RAW_PROTOCOL_VERSION: u32 = 10;
-const NATIVE_MASK: u32 = 0x7ee70;
+const RAW_PROTOCOL_VERSION: u32 = 11;
+const NATIVE_MASK: u32 = 0xfee70;
 const MAX_RAW_STDIN_HEADER: usize = 512;
 const MAX_RAW_STDIN_QUADS: usize = 64 * 1024;
 const MAX_RAW_STDIN_EXTENT: u64 = 100_000_000;
@@ -66,6 +66,7 @@ fn valid_text(text: &str, symbology: &str) -> bool {
             && text.bytes().all(|value| value.is_ascii_digit()),
         "QR_CODE" | "DATA_MATRIX" | "PDF417" | "AZTEC" | "MAXICODE" => return text.len() <= 8192,
         "DOTCODE" => return text.len() <= 7370,
+        "HAN_XIN" => return text.len() <= 13056,
         "GS1_DATABAR" => return (1..=512).contains(&text.len())
             && text.bytes().all(|value| matches!(value, 0x1d | b' '..=b'~')),
         "CODE_128" => return !text.is_empty() && text.len() <= 256
@@ -93,7 +94,8 @@ fn valid_itf_text(text: &str, subtype: ItfSubtype) -> bool {
 fn qr_json(barcode: &barry::Barcode) -> Result<String, String> {
     let Some(qr) = &barcode.qr_info else {
         require(barcode.symbology != "QR_CODE"
-            && if ["DATA_MATRIX", "PDF417", "AZTEC", "MAXICODE", "DOTCODE"].contains(&barcode.symbology.as_str()) { barcode.votes == 1 && barcode.scanlines == 0 }
+            && if ["DATA_MATRIX", "PDF417", "AZTEC", "MAXICODE", "DOTCODE", "HAN_XIN"]
+                .contains(&barcode.symbology.as_str()) { barcode.votes == 1 && barcode.scanlines == 0 }
                else { (2..=21).contains(&barcode.votes) && barcode.votes <= barcode.scanlines && barcode.scanlines <= 21 },
             "invalid barcode evidence")?;
         return Ok("null".into());
@@ -383,6 +385,34 @@ fn write_dotcode_json(out: &mut String, barcode: &barry::Barcode) -> Result<(), 
     Ok(())
 }
 
+fn write_han_xin_json(out: &mut String, barcode: &barry::Barcode) -> Result<(), String> {
+    let Some(info) = &barcode.han_xin_info else {
+        require(barcode.symbology != "HAN_XIN", "missing Han Xin metadata")?;
+        out.push_str("null");
+        return Ok(());
+    };
+    require(barcode.symbology == "HAN_XIN" && barcode.votes == 1 && barcode.scanlines == 0
+        && (1..=84).contains(&info.version) && (1..=4).contains(&info.level) && info.mask <= 3
+        && info.corrected_codewords <= 2332
+        && info.payload_bytes.len() <= 7827 && info.eci_controls.len() <= 2176
+        && (info.has_text || barcode.text.is_empty()) && (!info.gs1 || info.eci_controls.is_empty()),
+        "invalid Han Xin metadata")?;
+    write!(out, concat!("{{\"payload_bytes\":{:?},\"has_text\":{},\"version\":{},\"level\":{},",
+        "\"mask\":{},\"corrected_codewords\":{},\"gs1\":{},\"eci_controls\":["),
+        info.payload_bytes, info.has_text, info.version, info.level, info.mask, info.corrected_codewords,
+        info.gs1).unwrap();
+    let mut previous = 0;
+    for (index, &(offset, assignment)) in info.eci_controls.iter().enumerate() {
+        require(offset >= previous && offset <= info.payload_bytes.len() && assignment <= 999999,
+            "invalid Han Xin ECI")?;
+        if index != 0 { out.push(','); }
+        write!(out, "[{offset},{assignment}]").unwrap();
+        previous = offset;
+    }
+    out.push_str("]}");
+    Ok(())
+}
+
 fn ean_upc_json(barcode: &barry::Barcode) -> Result<String, String> {
     let Some(info) = &barcode.ean_upc_info else {
         require(barcode.symbology != "EAN_UPC", "missing EAN/UPC metadata")?;
@@ -435,6 +465,8 @@ fn decoding_json(result: &DecodingResult, outer: f64) -> Result<String, String> 
         write_data_bar_json(&mut out, b)?;
         out.push_str(",\"dotcode_info\":");
         write_dotcode_json(&mut out, b)?;
+        out.push_str(",\"han_xin_info\":");
+        write_han_xin_json(&mut out, b)?;
         write!(out, ",\"ean_upc_info\":{}", ean_upc_json(b)?).unwrap();
         out.push_str(",\"itf_info\":");
         write_itf_json(&mut out, b)?;
@@ -1186,7 +1218,9 @@ fn self_test(localize: bool) -> Result<(), String> {
         && SymbologySelection::from_words(0, 0xf, 0, 7, 0, -1, 7, 4, 127, 1).is_none()
         && SymbologySelection::from_words(0, 0xf, 0, 7, 0, -1, 7, 3, 127, 2).is_none()
         && SymbologySet::from_bits(0x40000).is_some_and(|set| set.contains(Symbology::Itf))
-        && [1, 0x80, 0x100, 0x1000, 0x3fff0, 0x80000].into_iter().all(|bits| SymbologySet::from_bits(bits).is_none()),
+        && !SymbologySet::from_bits(0x7ee70).unwrap().has_han_xin()
+        && SymbologySet::from_bits(0x80000).is_some_and(SymbologySet::has_han_xin)
+        && [1, 0x80, 0x100, 0x1000, 0x3fff0, 0x100000].into_iter().all(|bits| SymbologySet::from_bits(bits).is_none()),
         "family, subtype, policy or retired-bit contract changed")?;
     let d=scanner.scan_gray(&pixels,640,480,640,ScanOptions {budget_ms:1,max_regions:32,symbologies:None}).map_err(|e|e.to_string())?;
     require(!d.complete && d.stop_reason==LocalizationStop::Deadline && d.barcodes.is_empty(),"scan deadline contract")?;

@@ -76,7 +76,8 @@ def run(app, expected, prefix, output):
                 result = json.loads(line.split(PASS, 1)[1])
                 assert result == {"abi": expected, "dart2wasm": False, "threads": False,
                                   "initializationFailure": False, "ean": "4006381333931", "dotcode": "00ff4100",
-                                  "dataBarLinkage": ["ccA", "linkedUnread", "ccA"]}, result
+                                  "dataBarLinkage": ["ccA", "linkedUnread", "ccA"],
+                                  "hanXinPayloads": ["00ff1d", "e6b189c3a9", "4142431d3132333435363738", ""]}, result
                 logs = log.read_text(encoding="utf-8", errors="replace").splitlines() if platform == "macos" else []
                 return {"pid": process.pid, "observed": result, "loaded_assets": loaded_assets(process.pid, platform, logs)}
         raise RuntimeError("timed out waiting on the running Flutter app")

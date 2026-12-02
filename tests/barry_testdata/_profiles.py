@@ -34,7 +34,7 @@ DEFAULT_PHYSICAL_DAMAGE = {
 
 def frame_fractions(geometry, symbology):
     """Use the existing matrix framing for newer formats without changing frozen profile data."""
-    if symbology in ("AZTEC", "MAXICODE", "GS1_DATABAR", "DOTCODE"):
+    if symbology in ("AZTEC", "MAXICODE", "GS1_DATABAR", "DOTCODE", "HAN_XIN"):
         symbology = "DATA_MATRIX"
     return geometry["label_frame_fraction"][symbology]
 

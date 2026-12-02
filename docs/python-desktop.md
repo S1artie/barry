@@ -126,8 +126,8 @@ not a new machine-wide pool per scanner. `path=` takes precedence over
 `BARRY_NATIVE_LIBRARY`; either explicit selection, if invalid, fails without
 falling back. Absent both, discovery uses the process OS and architecture. It
 checks the matching library in the wheel first, then packaged `barry_gui`/app
-resources and project-local native/host release paths. ABI **15** is probed before binding changed exports;
-options **6** and the exact twelve-family capability mask **0x7ee70** are checked
+resources and project-local native/host release paths. ABI **16** is probed before binding changed exports;
+options **6** and the exact thirteen-family capability mask **0xfee70** are checked
 before allocation. A library on an older ABI is incompatible even if it has
 the right basename. Replace the deployment pair, not the scan request.
 
@@ -148,11 +148,11 @@ Pass the time the application submitted the work (also on Unlimited), not a
 camera timestamp or wall clock. Default `None` starts timing at method entry.
 Do not subtract queue age from the budget or use zero for an expired request.
 
-For the twelve parent names (`EAN_UPC`, `CODE_128`, `CODE_39`, `CODE_93`,
+For the thirteen parent names (`EAN_UPC`, `CODE_128`, `CODE_39`, `CODE_93`,
 `ITF`, `QR_CODE`, `DATA_MATRIX`, `PDF417`, `AZTEC`, `MAXICODE`,
-`GS1_DATABAR`, `DOTCODE`) and their child choices, see the
+`GS1_DATABAR`, `DOTCODE`, `HAN_XIN`) and their child choices, see the
 [current family/subtype table](../README.md#formats). Query the open owner
-via `scanner.supported_symbologies`. Omission means all twelve; an explicit
+via `scanner.supported_symbologies`. Omission means all thirteen; an explicit
 `SymbologySelection(())` searches none. For MicroPDF417 only, use
 `SymbologySelection(("PDF417",), pdf417_subtypes=("MICROPDF417",))`:
 `MICROPDF417` is a **child**, never a top-level selection. Disabled parents
@@ -165,6 +165,13 @@ subtype without digit bounds. Unknown selections reject the call without closing
 the scanner. Selection gates work, not merely returned results.
 `DecodedBarcode.ean_upc_info` preserves subtype and exact nullable supplement.
 The text appends verified digits without a delimiter, and corners enclose the pair.
+
+Han Xin Code (`HAN_XIN`) has no subtype. `DecodedBarcode.han_xin_info`
+contains exact message bytes, version, level, mask, changed codewords, GS1
+framing, and ordered `(byte_offset, assignment)` ECI controls. Use `text_or_none`
+to distinguish empty text from an unavailable strict text projection; the app
+shows verified bytes in hex if text is unavailable. This is an interoperability
+profile, not full ISO/IEC 20830:2021 support. Find Regions shows geometry only.
 
 The ITF family carries the physical `STANDARD`, `IATA_2_OF_5` or `ITF_14`
 subtype in `DecodedBarcode.itf_info` alongside the unchanged digit text and
@@ -224,11 +231,11 @@ python -m barry image.png --symbologies GS1_DATABAR --no-databar-read-linked-com
 python -m barry_gui image-or-folder --participants 2
 ```
 
-CLI defaults are Unlimited/all twelve supported families/Auto (`min(2, available CPUs)`).
+CLI defaults are Unlimited/all thirteen supported families/Auto (`min(2, available CPUs)`).
 Both CLIs accept `--participants N` to explicitly request any count from 1 through
 the actual available CPU count. CLI `--budget-ms 0` translates to Python `None`;
 `--symbologies` without names requests none. A current installed CLI identifies
-its actual backend as `ctypes-abi15`, `options_contract: 6`, with execution metadata.
+its actual backend as `ctypes-abi16`, `options_contract: 6`, with execution metadata.
 
 ## Frames, coordinates and two-stage decoding
 

@@ -36,7 +36,7 @@ def targets():
     value = json.loads(MANIFEST.read_text(), object_pairs_hook=proof._unique_object)
     if (value["schema_version"] != 2 or tuple(value["targets"]) != JNI_PLATFORMS + IOS_SLICES
             or any(type(value.get(key)) is not int or value[key] != expected for key, expected in
-                   (("abi", 15), ("jni", 11), ("options_contract", 6), ("supported_symbologies", 519792)))):
+                   (("abi", 16), ("jni", 12), ("options_contract", 6), ("supported_symbologies", 1044080)))):
         raise ValueError("invalid native target manifest inventory")
     return value["targets"]
 

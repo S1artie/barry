@@ -45,6 +45,7 @@ extension type _Barcode(JSObject _) implements _Region {
   external _Dot get dotcodeInfo;
   external _EanUpc get eanUpcInfo;
   external _Itf get itfInfo;
+  external _HanXin get hanXinInfo;
 }
 
 extension type _Binary(JSObject _) implements JSObject {
@@ -163,6 +164,15 @@ extension type _Dot(JSObject _) implements _Binary {
   external int? get sequenceCount;
 }
 
+extension type _HanXin(JSObject _) implements _Binary {
+  external int get version;
+  external int get level;
+  external int get mask;
+  external int get correctedCodewords;
+  external bool get gs1;
+  external JSArray<_Eci> get eciControls;
+}
+
 extension type _EanUpc(JSObject _) implements JSObject {
   external String get subtype;
   external String? get supplement;
@@ -230,6 +240,7 @@ Barcode _barcode(_Barcode b) {
     'DOTCODE' => Symbology.dotCode,
     'EAN_UPC' => Symbology.eanUpc,
     'ITF' => Symbology.itf,
+    'HAN_XIN' => Symbology.hanXin,
     final tag => _unknown(tag),
   };
   final details = switch (family) {
@@ -240,6 +251,7 @@ Barcode _barcode(_Barcode b) {
     Symbology.maxicode => _maxi(b.maxicodeInfo),
     Symbology.gs1DataBar => _dataBar(b.dataBarInfo),
     Symbology.dotCode => _dot(b.dotcodeInfo),
+    Symbology.hanXin => _hanXin(b.hanXinInfo),
     Symbology.eanUpc => _ean(b.eanUpcInfo),
     Symbology.itf => ItfInfo(
       subtype: switch (b.itfInfo.subtype) {
@@ -435,6 +447,17 @@ DotCodeInfo _dot(_Dot d) => DotCodeInfo(
   eciControls: _eci(d.eciControls),
   sequenceIndex: d.sequenceIndex,
   sequenceCount: d.sequenceCount,
+);
+
+HanXinInfo _hanXin(_HanXin h) => HanXinInfo(
+  payloadBytes: h.payloadBytes.toDart,
+  hasText: h.hasText,
+  version: h.version,
+  level: h.level,
+  mask: h.mask,
+  correctedCodewords: h.correctedCodewords,
+  gs1: h.gs1,
+  eciControls: _eci(h.eciControls),
 );
 
 EanUpcInfo _ean(_EanUpc e) => EanUpcInfo(

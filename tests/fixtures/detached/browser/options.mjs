@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
 import {classifyBarryError, LocalizationStop, validateScanOptions, workerProtocolVersion} from '@slartie/barry';
 
-assert.equal(workerProtocolVersion, 12);
+assert.equal(workerProtocolVersion, 13);
 assert.equal(Object.isFrozen(LocalizationStop), true);
 assert.deepEqual({...LocalizationStop}, {COMPLETE: 0, DEADLINE: 1, REGION_LIMIT: 2, WORK_LIMIT: 3});
 const micro = JSON.parse('{"symbologies":{"enabled":["PDF417"],"pdf417":{"subtypes":["MICROPDF417"]}}}');

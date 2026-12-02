@@ -1,7 +1,7 @@
 // MIT License - see LICENSE file in the project root for details.
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Barry contributors
-//! JNI bridge v10, co-exported with C ABI14; uses only the VM's function table.
+//! JNI bridge v12, co-exported with C ABI16; uses only the VM's function table.
 //!
 //! Java entry -> JNI borrow -> bounded coordinator queue -> native owner -> independent
 //! result -> JNI snapshots. No JNI environment/reference crosses a native thread.
@@ -63,9 +63,9 @@ impl Env {
         Ok(method)
     }
 /// Builds counted UTF-16 in bounded scratch and copies into VM-managed String storage.
-    unsafe fn string(self, text: &str) -> Result<jstring, Failure> {
+    unsafe fn string<const LIMIT: usize>(self, text: &str) -> Result<jstring, Failure> {
         // NewString uses counted UTF-16, not modified UTF-8 or NUL termination.
-        let mut units = [0u16; 8192];
+        let mut units = [0u16; LIMIT];
         let mut length = 0;
         for unit in text.encode_utf16() {
             assert!(length < units.len(), "generated text exceeds JNI capacity");
@@ -184,7 +184,7 @@ impl Env {
         self.ints(&wire[..HEADER + 2 * controls.len()])
     }
 
-    /// Copies the DotCode header and counted ECI pairs without staging a second full packet.
+    /// Copies the DotCode header and counted ECI pairs.
     unsafe fn dotcode(self, info: &DotCodeInfo) -> Result<jintArray, Failure> {
         let [macro_first, macro_second] = info.macro_format.unwrap_or([0, 0]);
         let header = [
@@ -194,12 +194,25 @@ impl Env {
             i32::from(info.sequence_index.unwrap_or(0)), i32::from(info.sequence_count.unwrap_or(0)),
         ];
         let controls = &info.eci_controls;
-        assert!(controls.len() <= crate::dotcode::MAX_ECI, "generated DotCode ECI exceeds JNI capacity");
-        if controls.is_empty() { return self.ints(&header); }
+        self.eci_packet(&header, controls)
+    }
+
+    /// Copies the Han Xin header and ordered byte offsets, including trailing ECI controls.
+    unsafe fn han_xin(self, info: &HanXinInfo) -> Result<jintArray, Failure> {
+        let header = [
+            i32::from(info.has_text), i32::from(info.version), i32::from(info.level),
+            i32::from(info.mask), i32::from(info.corrected_codewords), i32::from(info.gs1),
+        ];
+        self.eci_packet(&header, &info.eci_controls)
+    }
+
+    /// Writes a counted header and ECI pairs without staging a second full packet.
+    unsafe fn eci_packet(self, header: &[i32], controls: &[(usize, u32)]) -> Result<jintArray, Failure> {
+        if controls.is_empty() { return self.ints(header); }
         let table = self.table();
         let array = (table.NewIntArray.unwrap())(self.0, (header.len() + 2 * controls.len()) as jsize);
         self.check()?;
-        if array.is_null() { return Err(Failure::Fatal("JNI DotCode array allocation failed".into())); }
+        if array.is_null() { return Err(Failure::Fatal("JNI ECI array allocation failed".into())); }
         let set = table.SetIntArrayRegion.unwrap();
         set(self.0, array, 0, header.len() as jsize, header.as_ptr());
         self.check()?;
@@ -579,7 +592,7 @@ unsafe fn publish(env: Env, output: jobject, mut result: Output, started: f64, b
     let finish = env.method(class, b"finish\0", b"(ZIDIIIII)V\0")?;
     match &mut result {
         Output::Decoding(result) => {
-            let barcode = env.method(class, b"barcode\0", b"(Ljava/lang/String;Ljava/lang/String;IIII[DIID[I[I[B[ILjava/lang/String;[I[B[ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;[I[B[IIII)V\0")?;
+            let barcode = env.method(class, b"barcode\0", b"(Ljava/lang/String;Ljava/lang/String;IIII[DIID[I[I[B[ILjava/lang/String;[I[B[ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;[I[B[I[IIII)V\0")?;
             for record in &result.barcodes {
                 let _frame = Frame::new(env)?;
                 let qr_storage;
@@ -607,10 +620,11 @@ unsafe fn publish(env: Env, output: jobject, mut result: Output, started: f64, b
                     .or_else(|| record.aztec_info.as_ref().map(|info| info.payload_bytes.as_slice()))
                     .or_else(|| record.maxicode_info.as_ref().map(|info| info.payload_bytes.as_slice()))
                     .or_else(|| record.dotcode_info.as_ref().map(|info| info.payload_bytes.as_slice()))
+                    .or_else(|| record.han_xin_info.as_ref().map(|info| info.payload_bytes.as_slice()))
                     .unwrap_or(&[]);
                 let pdf = match &record.pdf417_info { Some(info) => env.pdf417(info)?, None => ptr::null_mut() };
                 let macro_file_id = match record.pdf417_info.as_ref().and_then(|info| info.macro_info.as_ref()) {
-                    Some(info) => env.string(&info.file_id)?, None => ptr::null_mut(),
+                    Some(info) => env.string::<8192>(&info.file_id)?, None => ptr::null_mut(),
                 };
                 let (aztec, sequence_id) = match &record.aztec_info {
                     Some(info) => (env.aztec(info)?, env.bytes(&info.sequence_id_bytes)?),
@@ -631,10 +645,19 @@ unsafe fn publish(env: Env, output: jobject, mut result: Output, started: f64, b
                     Some(info) => env.dotcode(info)?,
                     None => ptr::null_mut(),
                 };
+                let han_xin = match &record.han_xin_info {
+                    Some(info) => env.han_xin(info)?,
+                    None => ptr::null_mut(),
+                };
                 let (retail_subtype, retail_length) = record.ean_upc_info
                     .map_or((0, 0), |info| (info.subtype as jint, jint::from(info.supplement_length)));
                 let itf_subtype = record.itf_info.map_or(0, |info| info.subtype as jint);
-                let args = [jvalue { l: env.string(&record.text)? }, jvalue { l: env.string(&record.symbology)? },
+                let text = if record.han_xin_info.is_some() {
+                    env.string::<{ crate::hanxin::MAX_TEXT_BYTES }>(&record.text)?
+                } else {
+                    env.string::<8192>(&record.text)?
+                };
+                let args = [jvalue { l: text }, jvalue { l: env.string::<32>(&record.symbology)? },
                     jvalue { i: record.left as i32 }, jvalue { i: record.top as i32 }, jvalue { i: record.right as i32 },
                     jvalue { i: record.bottom as i32 }, jvalue { l: env.doubles(&record.corners)? },
                     jvalue { i: record.votes as i32 }, jvalue { i: record.scanlines as i32 }, jvalue { d: record.fit_error },
@@ -643,6 +666,7 @@ unsafe fn publish(env: Env, output: jobject, mut result: Output, started: f64, b
                     jvalue { l: aztec }, jvalue { l: sequence_id }, jvalue { l: maxicode },
                     jvalue { l: postal_code }, jvalue { l: country_code }, jvalue { l: service_class },
                     jvalue { l: data_bar }, jvalue { l: data_bar_bytes }, jvalue { l: dotcode },
+                    jvalue { l: han_xin },
                     jvalue { i: retail_subtype }, jvalue { i: retail_length }, jvalue { i: itf_subtype }];
                 env.call(output, barcode, &args)?;
             }
@@ -674,18 +698,18 @@ unsafe fn publish(env: Env, output: jobject, mut result: Output, started: f64, b
     }
 }
 
-/// Returns ABI15 without dereferencing the supplied JNI environment.
+/// Returns ABI16 without dereferencing the supplied JNI environment.
 #[no_mangle]
-pub extern "system" fn Java_de_firehead_barry_internal_NativeBridge_abiVersion(_: *mut JNIEnv, _: jclass) -> jint { 15 }
-/// Returns JNI bridge protocol version 11 independently of native ABI.
+pub extern "system" fn Java_de_firehead_barry_internal_NativeBridge_abiVersion(_: *mut JNIEnv, _: jclass) -> jint { 16 }
+/// Returns JNI bridge protocol version 12 independently of native ABI.
 #[no_mangle]
-pub extern "system" fn Java_de_firehead_barry_internal_NativeBridge_bridgeVersion(_: *mut JNIEnv, _: jclass) -> jint { 11 }
+pub extern "system" fn Java_de_firehead_barry_internal_NativeBridge_bridgeVersion(_: *mut JNIEnv, _: jclass) -> jint { 12 }
 /// Returns the core options contract version without creating a native owner.
 #[no_mangle]
 pub extern "system" fn Java_de_firehead_barry_internal_NativeBridge_optionsContractVersion(_: *mut JNIEnv, _: jclass) -> jint {
     OPTIONS_CONTRACT_VERSION as jint
 }
-/// Returns the exact supported family bits (`0x7ee70`) without retired family IDs.
+/// Returns the exact supported family bits (`0xfee70`) without retired family IDs.
 #[no_mangle]
 pub extern "system" fn Java_de_firehead_barry_internal_NativeBridge_supportedSymbologyMask(_: *mut JNIEnv, _: jclass) -> jint {
     SymbologySet::ALL.bits() as jint
@@ -874,8 +898,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn jni11_rejects_retired_families_and_invalid_dormant_nested_options() {
-        assert_eq!(requested_symbologies(0x7ee70, 15, 0, 7, 0, -1, 7, 3, 127, 1).unwrap(),
+    fn jni12_rejects_retired_families_and_invalid_dormant_nested_options() {
+        assert_eq!(requested_symbologies(0xfee70, 15, 0, 7, 0, -1, 7, 3, 127, 1).unwrap(),
                    SymbologySelection::default());
         let mixed = requested_symbologies(0x60000, 8, 3, 2, 5, 5, 4, 2, 10, 0).unwrap();
         assert_eq!(mixed.enabled, SymbologySet::EMPTY.with(Symbology::Itf).with(Symbology::EanUpc));
@@ -896,7 +920,6 @@ mod tests {
             (-1, 15, 0, 7, 0, -1, 7, 3, 127),
             (0x3fff0, 15, 0, 7, 0, -1, 7, 3, 127),
             (0x1000, 15, 0, 7, 0, -1, 7, 3, 127),
-            (0x80000, 15, 0, 7, 0, -1, 7, 3, 127),
             (0, -1, 0, 7, 0, -1, 7, 3, 127),
             (0, 16, 0, 7, 0, -1, 7, 3, 127),
             (0, 15, -1, 7, 0, -1, 7, 3, 127),
@@ -974,7 +997,7 @@ mod tests {
         // owner replies. No JVM, JNIEnv, bridge serializer or Java code executes.
         worker.run(Input { address: image.pixels.as_ptr() as usize, length: image.pixels.len(),
             width: image.width, height: image.height, stride: image.stride,
-            operation, budget: 0, symbologies: requested_symbologies(0x20670, 15, 0, 7, 0, -1, 7, 3, 127).unwrap(),
+            operation, budget: 0, symbologies: requested_symbologies(0x20670, 15, 0, 7, 0, -1, 7, 3, 127, 1).unwrap(),
             cap: 32, regions, started: crate::clock::perf_counter() })
             .expect("healthy Rust JNI owner")
     }

@@ -21,6 +21,7 @@ const _coreExports = {
   'barry_barcode_dotcode',
   'barry_barcode_ean_upc',
   'barry_barcode_itf',
+  'barry_barcode_han_xin',
 };
 
 const _license = '''// MIT License - see LICENSE file in the project root for details.

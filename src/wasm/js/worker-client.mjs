@@ -18,7 +18,7 @@ import {classifyBarryError, remoteError, tagError} from './barry-error.mjs';
 const realmTimeOrigin = performance.timeOrigin;
 const epoch = () => realmTimeOrigin + performance.now();
 const nonnegative = value => Math.max(0, value);
-const protocolVersion = 12;
+const protocolVersion = 13;
 const optionsContractVersion = 6;
 
 /** Validate resource facts instead of inferring participation from pool capacity. */
@@ -167,7 +167,7 @@ class WorkerScanner {
             this.#requestedExecution === 'serial' ? 1 : facts.availableCpus)) ||
           facts.poolHelpers !== facts.participantLimit - 1 ||
           (this.#requestedExecution === 'serial' && facts.participantLimit !== 1)) {
-        this.#fail(new Error('incompatible Barry worker options/protocol/profile/capability/execution; rebuild the complete browser package (worker12/options6)'));
+        this.#fail(new Error('incompatible Barry worker options/protocol/profile/capability/execution; rebuild the complete browser package (worker13/options6)'));
         return;
       }
       if (!Number.isFinite(message.resourceFetchMs) || message.resourceFetchMs < 0) {

@@ -223,8 +223,13 @@ def library_version(root: Path) -> str:
     return _authority(_read(path).decode(), path)[0]
 
 
+def java_api_baseline_name(version: str) -> str:
+    """Select the reviewed JNI12 API seal without altering the frozen 1.0.1 release seal."""
+    return "1.0.1-jni12.txt" if version == "1.0.1" else f"{version}.txt"
+
+
 def _seal_path(version):
-    return f"src/java/api/{version}.txt"
+    return f"src/java/api/{java_api_baseline_name(version)}"
 
 
 def _plan(root: Path, requested: str | None = None):

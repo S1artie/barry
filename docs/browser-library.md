@@ -79,7 +79,7 @@ close even if initialization only resolves after unmount.
 | --- | --- |
 | Module worker, helper, glue or `.wasm` missing | Check Network for the resolved URL under the deployment base. Serve **all** members, including notices and both modes; use real 404s before SPA rewrites. HTML with status 200 is not a module. |
 | MIME or CSP refusal | Serve `.mjs`/`.js` as JavaScript and `.wasm` as `application/wasm`. Allow same-origin worker scripts (`worker-src 'self'`), module scripts and Wasm compilation (`script-src 'self' 'wasm-unsafe-eval'`), and same-origin fetches. Apply the relevant policy to worker responses too. |
-| Mixed deployment | Revalidate HTML; cache content-addressed application and library directories as immutable, never replace files under an old URL. Deliver options **6**, worker/helper **12** and capability **519792** (`0x7ee70`) as one matching package. |
+| Mixed deployment | Revalidate HTML; cache content-addressed application and library directories as immutable, never replace files under an old URL. Deliver options **6**, worker/helper **13** and capability **1044080** (`0xfee70`) as one matching package. |
 | Threads won't start | Use HTTPS/loopback, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`, compatible same-origin or CORS/CORP resources, `crossOriginIsolated`, shared memory and Wasm atomics. Serial needs SIMD but not isolation. No silent downgrade. |
 
 ## Pixels and proposals
@@ -132,7 +132,7 @@ top-level configuration parser.
 a `DecodeOptions` object, not a positional budget. Scan/localization caps remain
 1..128 (default 32). Canonical names are exported as `supportedSymbologies`:
 CODE_128, CODE_39, CODE_93, QR_CODE, DATA_MATRIX, PDF417, AZTEC, MAXICODE,
-GS1_DATABAR, DOTCODE, EAN_UPC and ITF. Omission requests all twelve.
+GS1_DATABAR, DOTCODE, EAN_UPC, ITF and HAN_XIN. Omission requests all thirteen.
 Use `symbologies: {enabled: []}` to validate without search. An enabled family
 with `subtypes: []` does no work; a disabled family’s active child preferences
 validate but do not enable its parent. `eanUpc` defaults
@@ -202,6 +202,15 @@ Text uses Latin-1 by default and supports declared ECI 3 or strict UTF-8 ECI 26.
 Unavailable text leaves the exact bytes and controls intact. Mode 6 is
 scanner-programming data, never executed. The metadata is independent of Wasm
 memory and survives reuse and close.
+
+`Barcode.hanXinInfo` is null outside HAN_XIN. The Han Xin Code interoperability
+profile exposes exact owned `payloadBytes`, `hasText`, `version`, `level`,
+`mask`, `correctedCodewords`, `gs1`, and ordered `{offset, assignment}` ECI
+controls (including equal or trailing byte offsets). Unavailable text leaves
+`Barcode.text` empty without discarding the bytes. Adaptive Unicode and
+compacted URI are not decoded; Find Regions may still locate their geometry.
+This is not full ISO/IEC 20830:2021 support, and GS1 framing does not validate
+application identifiers.
 
 ## Direct owners and threaded execution (advanced)
 
@@ -310,7 +319,7 @@ Returned text, byte arrays, geometry and execution snapshots survive reuse/close
 ## Maintained process consumer and prepared checks
 
 `node tools/browser_process_consumer.mjs --product ABSOLUTE_PACKAGE --execution
-serial --ready\` reads **raw10**, not the JavaScript API. A scan or find row is
+serial --ready\` reads **raw11**, not the JavaScript API. A scan or find row is
 16 tab-separated fields, in this order:
 \`width height stride budget_ms enabled_mask ean_upc_subtypes supplement_policy itf_subtypes itf_min_length itf_max_length qr_subtypes pdf417_subtypes databar_subtypes databar_read_linked_component cap absolute_raw_path\`.
 This row requests the same PDF417/Micro profile as the JSON above, on a padded
@@ -324,16 +333,19 @@ The field separators are literal tabs:
 
 \`--decode-regions\` uses field 15 for the exact proposal count, not a search
 cap. Keep field 16 as the raw path and append the absolute JSON-quads path as
-field 17 (array of eight-number perimeters). Mask 519792 (\`0x7ee70\`) requests
-all twelve families, zero none. Retail bits 0..3 select EAN-13/EAN-8/UPC-A/UPC-E;
+field 17 (array of eight-number perimeters). Mask 1044080 (\`0xfee70\`) requests
+all thirteen families. Mask `0x80000` selects only Han Xin Code; the older
+explicit mask `0x7ee70` still excludes it. Zero searches none. Retail bits
+0..3 select EAN-13/EAN-8/UPC-A/UPC-E;
 supplement policy is 0..4. ITF bits 0..2 select Standard/IATA/ITF-14, maximum
 `-1` means unbounded. QR bits 0..2 select Model 1/Model 2/Micro, PDF bits 0..1
 select Standard/Micro, and DataBar has seven subtype bits. Its separate
 \`databar_read_linked_component\` word is 1 to read or 0 to skip.
-Readiness reports \`protocol_version:10\`, \`options_contract:6\`, capability and
+Readiness reports \`protocol_version:11\`, \`options_contract:6\`, capability and
 initialized execution allocation. Results echo the submitted `request_options`
-and expose execution facts in snake_case. `--describe-runtime` reports observed
-`hardware_concurrency` separately from that allocation.
+and expose execution facts in snake_case. Every decoded record includes
+`han_xin_info`, null outside Han Xin Code. `--describe-runtime` reports
+observed `hardware_concurrency` separately from that allocation.
 
 On macOS, add `--observer-python /absolute/selected/.venv/bin/python` or set
 `BARRY_PYTHON` to that interpreter. Explicitly installing the public dev extra

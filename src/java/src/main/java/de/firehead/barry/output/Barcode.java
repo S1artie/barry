@@ -15,7 +15,7 @@ import java.util.Optional;
  * to the image, with exclusive right/bottom edges. Caller-built values do not validate coordinate
  * count, finiteness, winding or bounds.
  * <p>Text is Unicode presentation, possibly containing NUL/control characters, not a raw-byte
- * transport. Data Matrix, PDF, Aztec, MaxiCode and DotCode details retain exact payload bytes.
+ * transport. Data Matrix, PDF, Aztec, MaxiCode, DotCode and Han Xin retain exact payload bytes.
  * DataBar text is required scanner data of at most 512 ASCII bytes including any group separators;
  * additional transmissions retain their exact bytes in {@link DataBarDetails}. Unmarked QR byte
  * runs prefer valid UTF-8, otherwise Latin-1; re-encoding QR text cannot recover original segments.
@@ -25,7 +25,7 @@ import java.util.Optional;
  * Its length and check digit must agree with the physical {@link ItfDetails} subtype.
  * EAN/UPC text is the fixed-width primary (13/8/12/8 digits by subtype) followed by the exact
  * optional two or five digits, with no separator. Matrix and PDF text must be well-formed Unicode
- * of at most 8192 UTF-8 bytes (7370 for DotCode).
+ * of at most 8192 UTF-8 bytes (7370 for DotCode, 13056 for Han Xin).
  */
 public final class Barcode {
     private final Symbology symbology;
@@ -87,6 +87,9 @@ public final class Barcode {
                 break;
             case DOTCODE:
                 matching = details instanceof DotCodeDetails;
+                break;
+            case HAN_XIN:
+                matching = details instanceof HanXinDetails;
                 break;
             case EAN_UPC:
                 matching = details instanceof EanUpcDetails;

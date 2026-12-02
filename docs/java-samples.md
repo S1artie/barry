@@ -74,7 +74,7 @@ nonnull `getDetails()`. `Barcode.getText()` distinguishes unavailable text
 with `BarcodeDetails.isTextAvailable()`. Code 128/39/93 use `LinearDetails`;
 EAN/UPC and ITF have their own typed evidence. Fit error is common to every
 family. `ExactPayloadDetails` supplies independent message bytes for Data
-Matrix, PDF417 (including Micro), Aztec, MaxiCode and DotCode. DataBar extra
+Matrix, PDF417 (including Micro), Aztec, MaxiCode, DotCode and Han Xin. DataBar extra
 packets retain their own identifiers and bytes. Do not re-encode QR text, or
 replace literal GS characters with their display escape in stored data.
 Geometry-only results contain no decoded text. API elapsed, localization
@@ -102,8 +102,8 @@ java -cp "/path/barry-consumers-$BARRY_VERSION.jar:/path/lib/barry-all-$BARRY_VE
 
 The orchestrator also publishes `dist/java/barry-consumers.jar` with the same manifest
 dependency at `dist/java/lib/barry-all-<version>.jar`; keep that directory beside the renamed
-CLI JAR, just as for Swing. `--ready` advertises ABI15/JNI11/options6/protocol10
-and the complete twelve-family Java capability. Renaming the consumer JAR
+CLI JAR, just as for Swing. `--ready` advertises ABI16/JNI12/options6/protocol11
+and the complete thirteen-family Java capability. Renaming the consumer JAR
 does not change its manifest-relative dependency filename.
 
 Use `;` rather than `:` as the classpath separator on Windows. This is a separate regression artifact, not an extra runtime library dependency. The same current-JDK native-access note applies.
@@ -120,7 +120,7 @@ width<TAB>height<TAB>stride<TAB>budget_ms<TAB>enabled_mask<TAB>ean_upc_subtypes<
 ```
 
 Budget 0 means unlimited; otherwise any positive Java `long` millisecond value is
-accepted. Mask 519792 (`0x7ee70`) selects all twelve families; zero requests no
+accepted. Mask 1044080 (`0xfee70`) selects all thirteen families; zero requests no
 search. Unknown or retired bits reject. Child masks use stable subtype IDs minus one,
 and the retail policy uses `EanUpcOptions.SupplementPolicy` IDs 0–4. ITF bounds
 are inclusive; the minimum is nonnegative and maximum −1 means unbounded.

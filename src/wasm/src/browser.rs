@@ -7,7 +7,7 @@
 //! JS arrays/metadata own their storage, never views into scanner scratch. The
 //! facade captures entry time in common-origin seconds before upload/validation;
 //! conversion/finalization uses that same timestamp and millisecond budget.
-//! Every owner exposes the same twelve families.
+//! Every owner exposes the same thirteen families.
 use barry::{Barcode, DecodeOptions, DecodingResult, ExecutionInfo, ExecutionOptions, LocalizationOptions, LocalizationResult, Region, ScanError, ScanOptions, SymbologySelection, SymbologySet};
 use js_sys::{Array, Object, Reflect, Uint8Array};
 use wasm_bindgen::prelude::*;
@@ -57,10 +57,10 @@ pub fn options_contract_version() -> u32 { barry::OPTIONS_CONTRACT_VERSION }
 
 /// Binding and binary must both support the current low-level selection layout.
 /// The generation-specific symbol prevents stale glue from passing this check.
-#[wasm_bindgen(js_name = ownerProfileProtocolVersion12)]
-pub fn owner_profile_protocol_version_12() -> u32 { 12 }
+#[wasm_bindgen(js_name = ownerProfileProtocolVersion13)]
+pub fn owner_profile_protocol_version_13() -> u32 { 13 }
 
-/// Return the twelve supported family bits; explicit zero searches nothing.
+/// Return the thirteen supported family bits; explicit zero searches nothing.
 #[wasm_bindgen(js_name = supportedSymbologies)]
 pub fn supported_symbologies() -> u32 { SymbologySet::ALL.bits() }
 
@@ -357,6 +357,26 @@ fn barcode(value: &Barcode) -> Result<JsValue, JsValue> {
         JsValue::from(out)
     } else { JsValue::NULL };
     set(&object, "itfInfo", itf)?;
+    let han_xin = if let Some(info) = &value.han_xin_info {
+        let out = Object::new();
+        set(&out, "payloadBytes", Uint8Array::from(info.payload_bytes.as_slice()))?;
+        set(&out, "hasText", info.has_text)?;
+        set(&out, "version", u32::from(info.version))?;
+        set(&out, "level", u32::from(info.level))?;
+        set(&out, "mask", u32::from(info.mask))?;
+        set(&out, "correctedCodewords", u32::from(info.corrected_codewords))?;
+        set(&out, "gs1", info.gs1)?;
+        let controls = Array::new_with_length(info.eci_controls.len() as u32);
+        for (index, &(offset, assignment)) in info.eci_controls.iter().enumerate() {
+            let item = Object::new();
+            set(&item, "offset", offset as u32)?;
+            set(&item, "assignment", assignment)?;
+            controls.set(index as u32, item.into());
+        }
+        set(&out, "eciControls", controls)?;
+        JsValue::from(out)
+    } else { JsValue::NULL };
+    set(&object, "hanXinInfo", han_xin)?;
     Ok(object.into())
 }
 /// Publish actual milliseconds and complete/partial stop state without clamping.

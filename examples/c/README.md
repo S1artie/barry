@@ -45,7 +45,7 @@ PNG/JPEG decoder is compiled only into this example.
 [Shared normalization/presentation policy](../common/README.md) describes bounded
 EXIF orientation, white-alpha compositing and integer grayscale. Dimensions and
 all geometry refer to that normalized frame. A single unlimited/default32 scan
-selects all twelve native families and automatic participants. EAN/UPC starts
+selects all thirteen native families and automatic participants. EAN/UPC starts
 with all four subtypes enabled and ignores supplements. ITF starts with all
 three subtypes enabled and unrestricted digit counts. JSON on stdout contains
 every record, escaped available text, exact binary payloads, typed details

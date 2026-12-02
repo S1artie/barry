@@ -45,6 +45,7 @@ BARRY = {
     "NOTICE-Code128": ("zxing", "ZXing 3.5.3 · Code 128 attribution"),
     "NOTICE-LinearFormats": ("zxing", "ZXing 3.5.3 · Linear-format tables attribution"),
     "NOTICE-DotCode": ("zint", "Zint 2.15.0 · DotCode attribution and terms"),
+    "NOTICE-HanXin": ("hanxin", "Zint 2.15.0 and BWIPP · Han Xin attribution and terms"),
     "NOTICE-MaxiCode": ("zint", "Zint 2.15.0 · MaxiCode attribution and terms"),
     "NOTICE-PDF417": ("zint", "Zint 2.15.0 · PDF417 and MicroPDF417 attribution and terms"),
 }

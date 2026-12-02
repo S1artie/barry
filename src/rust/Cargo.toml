@@ -16,7 +16,7 @@ license = "MIT"
 # Cargo includes an external license-file in the packaged crate root as LICENSE.
 # This keeps the public root text canonical, without a second maintained copy.
 license-file = "../../LICENSE"
-include = ["Cargo.toml", "README.md", "src/**/*.rs", "LICENSE", "LICENSE-Code128", "NOTICE-Code128", "NOTICE-LinearFormats", "NOTICE-MaxiCode", "NOTICE-PDF417", "NOTICE-DotCode"]
+include = ["Cargo.toml", "README.md", "src/**/*.rs", "LICENSE", "LICENSE-Code128", "NOTICE-Code128", "NOTICE-LinearFormats", "NOTICE-MaxiCode", "NOTICE-PDF417", "NOTICE-DotCode", "NOTICE-HanXin"]
 
 [lib]
 name = "barry"
