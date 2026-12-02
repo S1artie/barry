@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>de.firehead.barry</groupId>
   <artifactId>barry-all</artifactId>
-  <version>1.0.1</version>
+  <version>1.1.0</version>
   <name>Barry</name>
   <description>Native barcode recognition with a dependency-free Java API</description>
   <licenses><license><name>MIT License</name><url>https://opensource.org/license/mit</url><distribution>repo</distribution></license></licenses>

@@ -520,6 +520,12 @@
       "notice": ["LICENSE"],
       "provenance": "Versioned public/protected API contract derived from Barry's exported Java declarations; compared against compiled class descriptors at packaging."
     },
+    "src/java/api/1.1.0.txt": {
+      "license": "MIT",
+      "kind": "metadata",
+      "notice": ["LICENSE"],
+      "provenance": "Versioned public/protected API contract derived from Barry's exported Java declarations; compared against compiled class descriptors at packaging."
+    },
     "src/java/src/test/resources/fixtures/code_128-000000.gray.gz": {
       "license": "MIT",
       "kind": "generated-fixture",

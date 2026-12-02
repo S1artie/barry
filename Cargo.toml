@@ -12,4 +12,4 @@ default-members = ["src/rust"]
 exclude = ["examples/rust", ".tools/native/sources/cargo-zigbuild", ".tools/native/sources/wasm-bindgen-cli"]
 
 [workspace.package]
-version = "1.0.1"
+version = "1.1.0"
