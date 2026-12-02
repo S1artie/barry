@@ -20,8 +20,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Build the distribution and run reduced integration tests
-        run: python3.14 tools/build.py --docker --suite integration-small
+      - name: Build the distribution and run all-small tests
+        run: python3.14 tools/build.py --docker --suite all-small
       - name: Prepare snapshot archive for upload
         id: snapshot
         shell: bash

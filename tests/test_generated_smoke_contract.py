@@ -474,10 +474,10 @@ class FunctionalGradingTests(unittest.TestCase):
             self.assertEqual(fields[prefix + "role"], item["case_id"])
             self.assertEqual(fields[prefix + "symbology"], "ITF")
 
-    def test_small_smoke_covers_every_deployment_and_operation_without_the_full_corpus(self):
+    def test_small_smoke_covers_every_family_and_deployment_without_the_full_corpus(self):
         import generated_smoke as smoke
         from container_test_reports import _smoke
-        from raw_protocol import ALL_FAMILIES, single_symbology_mask
+        from raw_protocol import ALL_FAMILIES, SYMBOLOGY_IDS, SYMBOLOGY_NAMES, single_symbology_mask
         from test_support import canonical
         from test_generated_special_cases import retail_region, special_fixture
 
@@ -504,24 +504,53 @@ class FunctionalGradingTests(unittest.TestCase):
             bundle["cases"] = cases
             return bundle
 
+        def compact_controls(root, *, workers):
+            root.mkdir()
+            controls = []
+            for ident, family in SYMBOLOGY_IDS.items():
+                filename = f"{family}-000000.gray"
+                pixels = bytes((ident,)) * 16
+                (root / filename).write_bytes(pixels)
+                controls.append({"file": filename, "symbology": ident, "baseline_index": 0,
+                                 "text": family + " fixture", "width": 4, "height": 4, "stride": 4,
+                                 "sha256": hashlib.sha256(pixels).hexdigest(),
+                                 **({"han_xin_info": {"eci_controls": []}} if family == "HAN_XIN" else {})})
+            manifest = {"controls": controls}
+            (root / "controls.json").write_text(json.dumps(manifest))
+            return manifest
+
+        def grade_fixture(result, control, operation):
+            if "baseline_index" not in control:
+                return check_control_result(result, control, operation)
+            self.assertEqual([(row["symbology"], row["text"]) for row in result["barcodes"]],
+                             [(SYMBOLOGY_IDS[control["symbology"]], control["text"])])
+
+        faults = set()
+
         class Owner:
             def __init__(self, _target, _command, *, operation, **_):
                 self.operation = operation
 
             def request(self, _pixels, _width, _height, _stride, *args, **options):
                 mask = options.pop("symbology_mask", ALL_FAMILIES)
-                if mask not in (itf_mask, ALL_FAMILIES):
-                    raise ValueError("invalid format mask")
                 cap = len(args[0]) if self.operation == "decode_regions" else options.pop("max_regions", 32)
                 expiry = bool(options.get("budget_ms"))
                 field = "regions" if self.operation == "find_regions" else "barcodes"
                 row = retail_region(corners)
-                if field == "barcodes":
-                    row.update(symbology="ITF", text="00123", itf_info={"subtype": subtype}, votes=3, scanlines=4)
+                if family := SYMBOLOGY_IDS.get(_pixels[0]):
+                    matching = mask == single_symbology_mask(family) or mask in faults
+                    row.update(symbology=family, text=family + " fixture")
+                    records = [row] if matching else []
+                else:
+                    if mask not in (itf_mask, ALL_FAMILIES):
+                        raise ValueError("invalid format mask")
+                    if field == "barcodes":
+                        row.update(symbology="ITF", text="00123", itf_info={"subtype": subtype}, votes=3, scanlines=4)
+                    records = [] if expiry else [row]
                 return {"complete": not expiry, "stop_reason": "deadline" if expiry else "complete",
                         "elapsed_ms": 1.0, "outer_elapsed_ms": 2.0, "localization_ms": 0.0,
                         "execution": {"participants_used": 0 if expiry else 1},
-                        field: [] if expiry else [row],
+                        field: records,
                         "request_options": smoke._request_echo({**options, "symbology_mask": mask,
                                                                  "budget_ms": options.get("budget_ms") or 0},
                                                                 ALL_FAMILIES, cap)}
@@ -539,6 +568,8 @@ class FunctionalGradingTests(unittest.TestCase):
             for target in ("wasm", "wasm-threads"):
                 products[target]["commands"]["selftest_commands"] = {target: [target + "-selftest"]}
             with (_mock_smoke(products, Owner, fixture=fixture) as full_corpus,
+                  mock.patch("generated_controls.prepare_small_controls", compact_controls),
+                  mock.patch("generated_special_cases.check_control_result", grade_fixture),
                   mock.patch.object(smoke, "_cpp_witness"), mock.patch.object(smoke, "_raw11_witness"),
                   mock.patch.object(smoke, "_browser_selftest")):
                 self.assertTrue(smoke.run_smoke({key: Path(key) for key in products}, output, workers=4, small=True))
@@ -551,20 +582,58 @@ class FunctionalGradingTests(unittest.TestCase):
                         ("rust", "c-static", "c-shared", "ctypes", "java", "wasm", "wasm-threads")
                         for operation in ("scan", "decode_regions", "find_regions")}
             self.assertEqual({(row["target"], row["operation"]) for row in report["outcomes"]}, expected)
-            self.assertEqual(len(report["outcomes"]), 3 * len(expected))
+            self.assertEqual(len(report["outcomes"]), 3 * len(expected) + 2 * len(SYMBOLOGY_NAMES) * 7)
+            for target, operation in expected:
+                if operation != "scan":
+                    continue
+                outcomes = {r["check"]: r for r in report["outcomes"]
+                            if r["target"] == target and r["operation"] == operation}
+                for family in SYMBOLOGY_NAMES:
+                    label = f"small-{family.lower()}-"
+                    positive, negative = (outcomes[label + key] for key in ("positive", "negative"))
+                    self.assertEqual(positive["result"]["barcodes"][0]["symbology"], family)
+                    self.assertEqual(negative["result"]["barcodes"], [])
+                    self.assertNotEqual(positive["control"], negative["control"])
+                    self.assertEqual(negative["options"], {"symbology_mask": single_symbology_mask(family)})
+            self.assertEqual(report["presentation"]["ordinary_groups"]["small-han_xin-negative"]["title"],
+                             "Han Xin · other-family rejection")
             self.assertEqual(report["special_cases"]["completed"], len(expected))
             self.assertEqual([row["case_id"] for row in report["presentation"]["named_cases"]], ["itf-iata-reversed"])
-            removed = len(report["ordinary_plan"].pop()["cases"])
-            del report["outcomes"][-removed:]
+            owner, shard = next((i, shard) for i, shard in enumerate(report["ordinary_plan"], 1)
+                                if (shard["target"], shard["operation"]) == ("java", "scan"))
+            removed = next(i for i, case in enumerate(shard["cases"]) if case["check"] == "small-han_xin-negative")
+            del shard["cases"][removed]
+            offset = sum(len(plan["cases"]) for plan in report["ordinary_plan"][:owner - 1])
+            del report["outcomes"][offset + removed]
             binding, rows = _ordinary_rows(output)
-            last_owner = len(report["ordinary_plan"]) + 1
-            data = b"".join(canonical(row) for row in rows
-                            if row["collection"] != "outcomes" or row["owner"] != last_owner)
+            kept = []
+            for row in rows:
+                if row["collection"] == "outcomes" and row["owner"] == owner:
+                    if row["ordinal"] == removed:
+                        continue
+                    if row["ordinal"] > removed:
+                        row["ordinal"] -= 1
+                kept.append(row)
+            data = b"".join(canonical(row) for row in kept)
             (output / binding["path"]).write_bytes(data)
             report["ordinary_journal"]["sha256"] = hashlib.sha256(data).hexdigest()
             (output / "results.json").write_text(json.dumps(report))
             with self.assertRaisesRegex(ValueError, "every deployment and operation"):
                 _smoke(root, 0, scheduled=True, small=True)
+
+            faults.add(single_symbology_mask("HAN_XIN"))
+            failed = root / "false-positive"
+            with (_mock_smoke(products, Owner, fixture=fixture),
+                  mock.patch("generated_controls.prepare_small_controls", compact_controls),
+                  mock.patch("generated_special_cases.check_control_result", grade_fixture),
+                  mock.patch.object(smoke, "_cpp_witness"), mock.patch.object(smoke, "_raw11_witness"),
+                  mock.patch.object(smoke, "_browser_selftest")):
+                self.assertFalse(smoke.run_smoke({key: Path(key) for key in products}, failed, workers=4, small=True))
+            report = json.loads((failed / "results.json").read_text())
+            misses = [row for row in report["outcomes"] if not row["passed"]]
+            self.assertCountEqual([row["target"] for row in misses], {target for target, _ in expected})
+            self.assertTrue(all(row["check"] == "small-han_xin-negative" for row in misses))
+            self.assertEqual(report["errors"], [])
 
     def test_smoke_keeps_passing_ordinary_rows_but_rejects_one_special_miss(self):
         """Exercise the enclosing runner, real special executor and retained evidence."""

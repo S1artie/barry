@@ -271,10 +271,10 @@ Keep producer downloads separate because their host products differ. See
 [artifact layouts and verification](docs/native-build.md#tests-artifacts-and-consumption)
 and [container functional tests](docs/testing.md#docker-functional-builds).
 
-`Docker full build` CI runs `tools/build.py --docker --suite integration-small`
+`Docker full build` CI runs `tools/build.py --docker --suite all-small`
 on a native x86_64 Ubuntu 26.04 runner for PRs, pushes to any branch except
-`gh-pages`, and manual dispatch. It runs the Rust and Python integration tests
-with reduced decoder smoke. After the build and suite pass, download the timestamped
+`gh-pages`, and manual dispatch. It runs the unit, generated-data, and
+integration tests with reduced decoder smoke. After the build and suite pass, download the timestamped
 `barry-distribution-<version>-<timestamp>.tar.zst` snapshot from the workflow
 run's **Artifacts** section and open its `test-results.html`.
 The authorized-input direct-host/Apple-consumption workflow stays separate.
@@ -571,9 +571,9 @@ large difference.
 | `rust` | Rust library tests, single-threaded. No generated decoder smoke. | Around 40 minutes on a CI-class runner, including test compilation. |
 | `unit` | Python APIs and records, build and packaging contracts, Qt state, and Node protocol tests. No built scanner required. | Several minutes. |
 | `generated` | Barcode writers and test-data generation: determinism, independent fixture truth, and cache validation. No cross-runtime decoder smoke. | Several minutes, depending on rendering and filesystem speed. |
-| `integration-small` | All Rust and Python integration tests, plus a small decoder smoke sample for every backend and operation, including both Wasm modes and the C++ ABI witness. This is the GitHub snapshot suite. | Allow tens of minutes; Rust tests and starting the consumers still take time. |
+| `integration-small` | All Rust and Python integration tests, plus one positive and one negative Scan per barcode family on every backend. Keeps the IATA cross-operation checks, both Wasm modes and the C++ ABI witness. | Allow tens of minutes; Rust tests and starting the consumers still take time. |
 | `integration` | All Rust and Python integration tests, plus full generated decoder smoke and named cases across Rust, C/C++, Python, Java, and both Wasm modes. | Allow several hours; full decoder smoke is the main variable. |
-| `all-small` | `unit` + `generated` + `integration-small`. | Allow tens of minutes, including the unit and generator checks. |
+| `all-small` | `unit` + `generated` + `integration-small`. This is the GitHub snapshot suite. | Allow tens of minutes, including the unit and generator checks. |
 | `all` | `unit` + `generated` + `integration`. Includes Rust tests once and full decoder smoke; excludes developer and quality tests. | Allow several hours, plus the unit and generator checks. |
 | `developer` | Optional CNN localization, checkpoint and export tests, plus an independent QR-reader check. | Allow several minutes once the optional dependencies are installed. |
 | `quality` / `quality-<family>` | Rust decoder accuracy on all or selected generated cohorts, with percentage gates and mandatory named cases. Each scan enables only its cohort family. | Minutes per family; allow hours for all 13,000 images with one job. |

@@ -339,8 +339,8 @@ were shipped or acquired merely from retrieval instructions.
 
 The `Docker full build` workflow uses one native x86_64 `ubuntu-26.04` runner
 for PRs, pushes to any branch except `gh-pages`, and manual dispatch. It runs
-`tools/build.py --docker --suite integration-small`, which runs the Rust and
-Python integration tests with reduced decoder smoke. It uploads only the
+`tools/build.py --docker --suite all-small`, which runs the unit, generated-data,
+and integration tests with reduced decoder smoke. It uploads only the
 timestamped consumer archive after the build and suite pass.
 The existing manual authorized-input direct-host and Linux-to-Apple consumers
 remain unchanged. Distro ownership

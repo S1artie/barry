@@ -30,6 +30,8 @@ EAN_UPC_COUNT = 40
 EAN_UPC_INDICES = (0, 10, 20, 30)
 ITF_COUNT = 60
 ITF_INDICES = (0, 40, 50)
+_AZTEC_FIELDS = ("variant", "compact", "layers", "eci_controls", "gs1",
+                 "reader_initialization", "sequence_index", "sequence_count", "sequence_id_bytes_hex")
 
 
 def generated_preflight():
@@ -156,59 +158,39 @@ def _han_xin_control(info):
                                     for offset, assignment in info["eci_controls"]]}
 
 
-def prepare_controls(output, *, workers=1):
-    """Create a fresh controls directory and return its schema1 manifest.
-
-    ``file`` is relative to this directory. Stride is bytes per row; tight raw
-    planes omit final-row padding. C family IDs are explicit and sparse, text
-    may be absent (null), payloadHex is counted truth, and corners are flat eight
-    pixel-edge coordinates. Rendered baseline sidecars/contracts remain alongside
-    the raw files for source/writer/image provenance. Partial generation is kept
-    on failure; an existing destination is never reused.
-    """
-    from PIL import Image, ImageDraw
-    from test_support import prepare_input
+def _baseline_selections(*, first_only=False):
     from barry_testdata import SUPPORTED_SYMBOLOGIES, _contract, _recipes
-    from barry_testdata import _aztec, _datamatrix, _encoding, _maxicode, _pdf417, _sha256
-    from barry_testdata import aztec_fixtures, maxicode_fixtures, special_cases
-    from generated_special_cases import MAXICODE_CONTROL_FIELDS, dotcode_expected_info, ean_upc_fields
 
-    output = Path(output).resolve()
-    if output.exists():
-        raise ValueError(f"refusing existing controls directory: {output}")
-    identities = generated_preflight()
     if set(SUPPORTED_SYMBOLOGIES) != set(NAMES):
         raise ValueError("generator format inventory differs from C format IDs")
-    # Materialize the complete selection and all contracts before rendering.
     selections = []
     for name in NAMES:
         count, indices = baseline_schedule(name)
+        if first_only:
+            indices = indices[:1]
         selections.append((name, count, _contract(name, count, 0),
                            [(index, seeds) for index, seeds in _recipes(name, count, 0) if index in indices]))
-    output.mkdir(parents=True, exist_ok=False)
+    return selections
+
+
+def _frame(output, filename, data, size, role):
+    width, height = size
+    with (output / filename).open("xb") as stream:
+        stream.write(data)
+    return {"file": filename, "width": width, "height": height, "stride": width,
+            "role": role, "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def _body(name, text, payload, corners, **extra):
+    return {"symbology": symbology_id(name), "text": text, "payloadHex": payload.hex(),
+            "corners": list(corners), **extra}
+
+
+def _baseline_controls(output, selections, *, workers):
+    from test_support import prepare_input
+    from generated_special_cases import MAXICODE_CONTROL_FIELDS, dotcode_expected_info, ean_upc_fields
+
     controls = []
-    contracts = {name: contract for name, _, contract, _ in selections}
-
-    def frame(filename, data, size, role):
-        width, height = size
-        with (output / filename).open("xb") as stream:
-            stream.write(data)
-        return {"file": filename, "width": width, "height": height, "stride": width,
-                "role": role, "sha256": hashlib.sha256(data).hexdigest()}
-
-    def body(name, text, payload, corners, **extra):
-        return {"symbology": symbology_id(name), "text": text, "payloadHex": payload.hex(),
-                "corners": list(corners), **extra}
-
-    def save(image, filename, name, text, payload, corners, role="clean", **extra):
-        """Own normalized pixels and exact independent truth before any consumer runs."""
-        with image.convert("L") as gray:
-            controls.append({**frame(filename, gray.tobytes(), gray.size, role),
-                             **body(name, text, payload, corners, **extra)})
-
-    aztec_fields = ("variant", "compact", "layers", "eci_controls", "gs1",
-                    "reader_initialization", "sequence_index", "sequence_count", "sequence_id_bytes_hex")
-
     rendered = _render_baselines(output, selections, workers=workers)
     for (name, _, _, _), rows in zip(selections, rendered, strict=True):
         directory = output / "baseline" / name
@@ -220,27 +202,73 @@ def prepare_controls(output, *, workers=1):
             text = truth["value"]
             payload = (bytes.fromhex(truth["payload_bytes_hex"]) if "payload_bytes_hex" in truth
                        else text.encode("utf-8"))
+            fields = {"AZTEC": _AZTEC_FIELDS, "MAXICODE": MAXICODE_CONTROL_FIELDS,
+                      "GS1_DATABAR": ("shape", "data_bar_info"), "DOTCODE": ("dotcode_info",),
+                      "HAN_XIN": ("han_xin_info",),
+                      "QR_CODE": ("qr_subtype", "qr_version", "qr_error", "qr_mask"),
+                      "PDF417": ("pdf417_subtype", "variant", "rows", "columns", "eci")}.get(name, ())
+            extra = {key: truth[key] for key in fields}
+            if name == "DOTCODE":
+                extra["dotcode_info"] = dotcode_expected_info(extra["dotcode_info"])
+            elif name == "EAN_UPC":
+                extra = ean_upc_fields(truth)
+            elif name == "ITF":
+                extra = {"itfSubtype": truth["itf_subtype"]}
+            elif name == "QR_CODE":
+                extra["encoding"] = reference["recipe"]["parameters"]["encoding"]["encoding"]
+            elif name == "HAN_XIN":
+                extra["han_xin_info"] = _han_xin_control(truth["han_xin_info"])
             image, _ = prepare_input({"dataset": directory, "entry": row, "symbology": name, "index": index})
             with image:
-                fields = {"AZTEC": aztec_fields, "MAXICODE": MAXICODE_CONTROL_FIELDS,
-                          "GS1_DATABAR": ("shape", "data_bar_info"), "DOTCODE": ("dotcode_info",),
-                          "HAN_XIN": ("han_xin_info",),
-                          "QR_CODE": ("qr_subtype", "qr_version", "qr_error", "qr_mask"),
-                          "PDF417": ("pdf417_subtype", "variant", "rows", "columns", "eci")}.get(name, ())
-                extra = {key: truth[key] for key in fields}
-                if name == "DOTCODE":
-                    extra["dotcode_info"] = dotcode_expected_info(extra["dotcode_info"])
-                elif name == "EAN_UPC":
-                    extra = ean_upc_fields(truth)
-                elif name == "ITF":
-                    extra = {"itfSubtype": truth["itf_subtype"]}
-                elif name == "QR_CODE":
-                    extra["encoding"] = reference["recipe"]["parameters"]["encoding"]["encoding"]
-                elif name == "HAN_XIN":
-                    extra["han_xin_info"] = _han_xin_control(truth["han_xin_info"])
-                save(image, f"{name}-{index:06d}.gray", name, text, payload, truth["corners"],
-                     baseline_index=index, image_sha256=row["image_sha256"],
-                     reference=str((directory / row["reference"]).relative_to(output)), **extra)
+                frame = _frame(output, f"{name}-{index:06d}.gray", image.tobytes(), image.size, "clean")
+            controls.append({**frame, **_body(name, text, payload, truth["corners"], **extra),
+                             "baseline_index": index, "image_sha256": row["image_sha256"],
+                             "reference": str((directory / row["reference"]).relative_to(output))})
+    return controls
+
+
+def prepare_small_controls(output, *, workers=1):
+    """Render only the first clean baseline per family in a fresh directory."""
+    output = Path(output).resolve()
+    selections = _baseline_selections(first_only=True)
+    output.mkdir(parents=True, exist_ok=False)
+    manifest = {"schema_version": 1, "controls": _baseline_controls(output, selections, workers=workers)}
+    _json(output / "controls.json", manifest)
+    return manifest
+
+
+def prepare_controls(output, *, workers=1):
+    """Create a fresh controls directory and return its schema1 manifest.
+
+    ``file`` is relative to this directory. Stride is bytes per row; tight raw
+    planes omit final-row padding. C family IDs are explicit and sparse, text
+    may be absent (null), payloadHex is counted truth, and corners are flat eight
+    pixel-edge coordinates. Rendered baseline sidecars/contracts remain alongside
+    the raw files for source/writer/image provenance. Partial generation is kept
+    on failure; an existing destination is never reused.
+    """
+    from PIL import Image, ImageDraw
+    from barry_testdata import _aztec, _datamatrix, _encoding, _maxicode, _pdf417, _sha256
+    from barry_testdata import aztec_fixtures, maxicode_fixtures, special_cases
+    from generated_special_cases import MAXICODE_CONTROL_FIELDS
+
+    output = Path(output).resolve()
+    if output.exists():
+        raise ValueError(f"refusing existing controls directory: {output}")
+    identities = generated_preflight()
+    selections = _baseline_selections()
+    output.mkdir(parents=True, exist_ok=False)
+    controls = _baseline_controls(output, selections, workers=workers)
+    contracts = {name: contract for name, _, contract, _ in selections}
+
+    def frame(filename, data, size, role):
+        return _frame(output, filename, data, size, role)
+
+    def save(image, filename, name, text, payload, corners, role="clean", **extra):
+        """Own normalized pixels and exact independent truth before any consumer runs."""
+        with image.convert("L") as gray:
+            controls.append({**frame(filename, gray.tobytes(), gray.size, role),
+                             **_body(name, text, payload, corners, **extra)})
 
     # Independent integer bars: no localization, decoder, font or reference hint.
     ean = _encoding.encode("EAN_13", "4006381333931")
@@ -298,7 +326,7 @@ def prepare_controls(output, *, workers=1):
         with pixels:
             truth = _aztec.byte_truth(symbol)
             save(pixels, filename, "AZTEC", symbol.value, symbol.payload_bytes, corners, role,
-                 **{name: truth[name] for name in aztec_fields})
+                 **{name: truth[name] for name in _AZTEC_FIELDS})
 
     # These frames have independent expected geometry/negative behavior and
     # are not entries in the mobile positive-control list.
@@ -336,11 +364,11 @@ def prepare_controls(output, *, workers=1):
             if encoded.symbology == "MAXICODE":
                 truth, fields = _maxicode.byte_truth(encoded), MAXICODE_CONTROL_FIELDS
             elif encoded.symbology == "AZTEC":
-                truth, fields = _aztec.byte_truth(encoded), aztec_fields
+                truth, fields = _aztec.byte_truth(encoded), _AZTEC_FIELDS
             else:
                 raise ValueError("unexpected format in MaxiCode control scene")
-            details.append(body(encoded.symbology, encoded.value, encoded.payload_bytes, corners,
-                                **{key: truth[key] for key in fields}))
+            details.append(_body(encoded.symbology, encoded.value, encoded.payload_bytes, corners,
+                                 **{key: truth[key] for key in fields}))
         if len(details) == 1:
             controls.append({**source, **details[0]})
         else:
@@ -354,9 +382,9 @@ def prepare_controls(output, *, workers=1):
     truth = reference["objects"][0]
     size = reference["image"]["width"], reference["image"]["height"]
     controls.append({**frame(reference["case_id"] + ".gray", pixels, size, "single-secondary-error"),
-                     **body("MAXICODE", truth["value"], bytes.fromhex(truth["payload_bytes_hex"]), truth["corners"],
-                            **{key: truth[key] for key in MAXICODE_CONTROL_FIELDS},
-                            **reference["required_metadata"]["maxicode_info"])})
+                     **_body("MAXICODE", truth["value"], bytes.fromhex(truth["payload_bytes_hex"]), truth["corners"],
+                             **{key: truth[key] for key in MAXICODE_CONTROL_FIELDS},
+                             **reference["required_metadata"]["maxicode_info"])})
     # A separately pinned profile writer supplies the counted UTF-8/ECI witness.
     contract = special_cases._contract("HAN_XIN")
     fingerprint = hashlib.sha256(special_cases._json_bytes(contract)).hexdigest()
@@ -366,8 +394,8 @@ def prepare_controls(output, *, workers=1):
     truth = reference["objects"][0]
     size = reference["image"]["width"], reference["image"]["height"]
     controls.append({**frame("hanxin-utf8-eci.gray", pixels, size, "hanxin-utf8-eci"),
-                     **body("HAN_XIN", truth["value"], bytes.fromhex(truth["payload_bytes_hex"]), truth["corners"],
-                            han_xin_info={**_han_xin_control(truth["han_xin_info"]), "corrected_codewords": 0})})
+                     **_body("HAN_XIN", truth["value"], bytes.fromhex(truth["payload_bytes_hex"]), truth["corners"],
+                             han_xin_info={**_han_xin_control(truth["han_xin_info"]), "corrected_codewords": 0})})
     named_scenes = {}
     for key, witnesses in (("databar_scene_checks", databar_named_controls),
                            ("dotcode_scene_checks", dotcode_named_controls),

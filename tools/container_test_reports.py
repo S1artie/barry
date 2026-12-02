@@ -131,20 +131,24 @@ def _completed_special(root, summary):
 
 
 def _validate_small_smoke(report, special, named):
-    from generated_smoke import DEPLOYMENTS, OPERATIONS, SMALL_FAMILY, SMALL_NAMED_CASE, SMALL_WITNESS, _itf_cases
+    from generated_smoke import (DEPLOYMENTS, OPERATIONS, SMALL_NAMED_CASE, SMALL_NAMED_FAMILY,
+                                 SMALL_WITNESS, _itf_cases, _small_scan_cases)
+    from raw_protocol import SYMBOLOGY_NAMES
 
     scopes = {(target, operation) for target in DEPLOYMENTS for operation in OPERATIONS}
-    filename = f"{SMALL_FAMILY.lower()}-{SMALL_WITNESS}.gray"
-    expected_cases = [{"control": filename, "check": check, "options": options}
-                      for check, _, options in _itf_cases(None, small=True)]
+    filename = f"{SMALL_NAMED_FAMILY.lower()}-{SMALL_WITNESS}.gray"
+    itf_cases = [{"control": filename, "check": check, "options": options}
+                 for check, _, options in _itf_cases(None, small=True)]
+    scan_cases = [{"control": file, "check": check, "options": options}
+                  for check, file, options in _small_scan_cases()] + itf_cases
     plan = report["ordinary_plan"]
-    if (report.get("selected_types") != [SMALL_FAMILY] or len(plan) != len(scopes)
+    if (report.get("selected_types") != list(SYMBOLOGY_NAMES) or len(plan) != len(scopes)
             or {(row["target"], row["operation"]) for row in plan} != scopes
-            or any(row["cases"] != expected_cases for row in plan)):
-        raise ValueError("small smoke must run the fixed ordinary checks on every deployment and operation")
-    if (special.get("selected_types") != [SMALL_FAMILY] or special.get("case_id") != SMALL_NAMED_CASE
+            or any(row["cases"] != (scan_cases if row["operation"] == "scan" else itf_cases) for row in plan)):
+        raise ValueError("small smoke must run the fixed family and ITF checks on every deployment and operation")
+    if (special.get("selected_types") != [SMALL_NAMED_FAMILY] or special.get("case_id") != SMALL_NAMED_CASE
             or {tuple(call) for call in special["expected_calls"]} != scopes
-            or named != {(*scope, SMALL_FAMILY, SMALL_NAMED_CASE, None) for scope in scopes}):
+            or named != {(*scope, SMALL_NAMED_FAMILY, SMALL_NAMED_CASE, None) for scope in scopes}):
         raise ValueError("small smoke must replay the fixed named case on every deployment and operation")
     for collection, targets in (
             ("cpp_witnesses", {"cpp"}), ("raw11", set(DEPLOYMENTS) - {"ctypes"}),

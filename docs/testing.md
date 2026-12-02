@@ -195,7 +195,7 @@ capabilities, in the same network-isolated invocation as compilation. Loopback
 and Unix IPC remain available. The source state is checked again after tests.
 
 The `Docker full build` workflow on native x86_64 `ubuntu-26.04` runs
-`tools/build.py --docker --suite integration-small`: Rust and Python integration
+`tools/build.py --docker --suite all-small`: unit, generated-data, and integration
 tests with reduced decoder smoke. PRs, pushes to any branch except `gh-pages`,
 and manual dispatch use the same command and upload the timestamped consumer
 archive on success. Manual direct-host and Apple-consumption checks and
@@ -466,13 +466,17 @@ Every selected case must pass independent exact truth and required metadata.
 Generated quality and conformance keep their own full named gates; benchmark
 correctness checks run their gate after every target's measured passes.
 
-`integration-small` and `all-small` use a fixed IATA 2 of 5 smoke sample:
-a padded positive, an invalid selection and a deadline check, plus a separate
-named reversed-print case. Each runs on Rust, static and shared C, Python
-`ctypes`, Java, and serial and threaded Wasm, for Scan, Decode Regions and
-Find Regions. The sample also runs the C++ ABI witness, raw-process rejection
-and recovery, and a reduced public API self-test on both browser modes. It
-checks the integration paths, not all barcode families or edge cases.
+`integration-small` and `all-small` run a fixed pair of Scan checks for each
+supported family on Rust, static and shared C, Python `ctypes`, Java, and serial
+and threaded Wasm. With only that family enabled, read one independently
+generated clean print exactly, then require a complete no-read on a print
+from another family. The HTML report lists both checks for each family.
+These are family checks, not a sweep of every subtype.
+
+The same deployments still run the padded IATA 2 of 5 positive, invalid
+selection, one-millisecond deadline and named reversed-print checks for Scan,
+Decode Regions and Find Regions. The suite also keeps the C++ ABI witness,
+raw-process rejection and recovery, and both reduced browser API self-tests.
 
 Special calls use fresh owners only after all ordinary owners close and use
 Unlimited API budgets (cap32 for scan). Generated smoke defaults to each

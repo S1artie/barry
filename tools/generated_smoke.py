@@ -32,7 +32,7 @@ from generated_special_cases import comparison_error
 TARGETS = ("rust", "java", "wasm", "wasm-threads")
 DEPLOYMENTS = ("rust", "c-static", "c-shared", "ctypes", "java", "wasm", "wasm-threads")
 OPERATIONS = ("scan", "decode_regions", "find_regions")
-SMALL_FAMILY = "ITF"
+SMALL_NAMED_FAMILY = "ITF"
 SMALL_WITNESS = "itf-iata-00123"
 SMALL_NAMED_CASE = "itf-iata-reversed"
 _BROWSER_TARGETS = ("wasm", "wasm-threads")
@@ -275,6 +275,25 @@ def _itf_cases(control, *, small=False):
                "itf_min_length": 5, "itf_max_length": 5}
     yield "itf-deadline", control, {**checked, "budget_ms": 1}
     yield "itf-padded", control, checked
+
+
+def _small_scan_cases():
+    """Prescribed ordinary Scan rows, independent of produced input and evidence."""
+    from raw_protocol import SYMBOLOGY_NAMES, single_symbology_mask
+
+    for family in SYMBOLOGY_NAMES:
+        other = "CODE_128" if family == "DATA_MATRIX" else "DATA_MATRIX"
+        options = {"symbology_mask": single_symbology_mask(family)}
+        for verdict, source in (("positive", family), ("negative", other)):
+            yield f"small-{family.lower()}-{verdict}", f"{source}-000000.gray", options
+
+
+def _smoke_control(control):
+    if control["symbology"] != 20:
+        return control
+    info = control["han_xin_info"]
+    return {**control, "han_xin_info": {
+        **info, "eci_controls": [[item["offset"], item["assignment"]] for item in info["eci_controls"]]}}
 
 
 def _family_cases(family, controls):
@@ -533,7 +552,7 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
     from consumers import Session
     from consumer_receipts import c_consumer_command
     from prepare_consumers import ROOT
-    from generated_controls import generated_preflight, prepare_controls
+    from generated_controls import generated_preflight, prepare_controls, prepare_small_controls
     from raw_protocol import SYMBOLOGY_IDS, single_symbology_mask, supported_mask
     from generated_special_cases import (authenticate_special_cases, check_body_result, check_control_result,
                                          control_regions, execute_special_cases, prepare_special_cases, select_types)
@@ -543,14 +562,15 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
 
     if small and (symbologies is not None or special_only):
         raise ValueError("small smoke has a fixed input selection")
-    selected_types = [SMALL_FAMILY] if small else select_types(symbologies)
-    named_dotcode = "DOTCODE" in selected_types
-    named_retail = "EAN_UPC" in selected_types
-    named_itf = "ITF" in selected_types
-    named_databar = "GS1_DATABAR" in selected_types
-    named_families = [name for name in _FAMILY_WITNESSES if name in selected_types]
+    selected_types = select_types(symbologies)
+    named_types = [SMALL_NAMED_FAMILY] if small else selected_types
+    named_dotcode = "DOTCODE" in named_types
+    named_retail = "EAN_UPC" in named_types
+    named_itf = "ITF" in named_types
+    named_databar = "GS1_DATABAR" in named_types
+    named_families = [name for name in _FAMILY_WITNESSES if name in named_types]
     named_geometry = (named_dotcode or named_retail or named_itf or named_databar
-                      or bool(named_families) or "HAN_XIN" in selected_types)
+                      or bool(named_families) or "HAN_XIN" in named_types)
     named_operations = OPERATIONS if named_geometry else OPERATIONS[:2]
     named_options = {"operations": named_operations, **({"dotcode_both_masks": True} if named_dotcode else {})}
     named_scope = {"case_id": SMALL_NAMED_CASE} if small else {}
@@ -710,7 +730,7 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
                 on_mismatch=record_named_mismatch, **named_options, **named_scope)
         with timing.step("named authentication"):
             report["special_cases"] = authenticate_special_cases(
-                report["special_cases"], output_root=output, expected_types=selected_types,
+                report["special_cases"], output_root=output, expected_types=named_types,
                 expected_calls=[(target, operation) for target, _ in deployments for operation in named_operations],
                 dotcode_both_masks=named_dotcode, workers=workers, allocations=None if blocked_reason else weights,
                 shard_processes=True, **named_scope)
@@ -718,7 +738,7 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
     try:
         with timing.step("deployment and named input preparation"):
             products = prepare_products(proofs, output / "preparation", publication=publication)
-            bundle = prepare_special_cases(output, selected_types, workers=workers)
+            bundle = prepare_special_cases(output, named_types, workers=workers)
         report["special_case_inputs"] = {key: bundle[key] for key in ("marker", "selected_types", "datasets")}
         presented_cases = ([case for case in bundle["cases"] if case["case_id"] == SMALL_NAMED_CASE]
                            if small else bundle["cases"])
@@ -744,23 +764,27 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
         itf_controls = []
         family_controls = {}
         controls = []
+        small_controls = {}
+        small_directory = output / "controls"
         if small:
-            # Reuse the authenticated raw plane; do not generate the full ordinary catalogue.
+            # Keep the existing IATA witness and render only one clean print per family.
             case, = (case for case in bundle["cases"] if case["case_id"] == SMALL_WITNESS)
             path = Path(case["entry"]["path"])
             directory = path.parent
             itf_witness = {**case["control"], "file": path.name, "role": SMALL_WITNESS}
+            with timing.step("ordinary input preparation"):
+                manifest = prepare_small_controls(small_directory, workers=workers)
+            small_controls = {control["file"]: _smoke_control(control) for control in manifest["controls"]}
+            if (len(small_controls) != len(manifest["controls"]) or
+                    {file: SYMBOLOGY_IDS[control["symbology"]] for file, control in small_controls.items()} !=
+                    {f"{family}-000000.gray": family for family in selected_types}):
+                raise ValueError("small smoke input inventory differs from the supported families")
+            report["controls_sha256"] = hashlib.sha256((small_directory / "controls.json").read_bytes()).hexdigest()
         elif not special_only:
             with timing.step("ordinary input preparation"):
                 manifest = prepare_controls(output / "controls", workers=workers)
-            controls = [control for control in manifest["controls"]
+            controls = [_smoke_control(control) for control in manifest["controls"]
                         if SYMBOLOGY_IDS[control["symbology"]] in selected_types]
-            for index, control in enumerate(controls):
-                if control["symbology"] == 20:
-                    info = control["han_xin_info"]
-                    controls[index] = {**control, "han_xin_info": {
-                        **info, "eci_controls": [[item["offset"], item["assignment"]]
-                                                for item in info["eci_controls"]]}}
             if "AZTEC" in selected_types:
                 aztec_negatives = manifest["aztec_negative_checks"]
                 if {item["role"] for item in aztec_negatives} != {"beyond-radius", "rune", "art"} or len(aztec_negatives) != 3:
@@ -824,7 +848,7 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
         if not special_only:
             cpp_cases = []
             raw_cases = []
-            if "HAN_XIN" in selected_types:
+            if not small and "HAN_XIN" in selected_types:
                 han_xin = next(control for control in manifest["controls"]
                                if control["file"] == "hanxin-utf8-eci.gray")
                 cpp_cases.append(("--han-xin-utf8", han_xin))
@@ -919,7 +943,7 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
                     outcome = {"target": target, "operation": operation, "control": control["file"],
                                "check": label, "options": options}
                     with ordinary_case(owner, outcome, finite=bool(options.get("budget_ms")), stage=label):
-                        path = directory / control["file"]
+                        path = (small_directory if family == "small" else directory) / control["file"]
                         data = path.read_bytes()
                         width, height, stride = (control[k] for k in ("width", "height", "stride"))
                         if check == "padded":
@@ -946,7 +970,20 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
                             if _canonical(result.get("request_options")) != _canonical(expected):
                                 raise comparison_error(f"{family} response lost the submitted selection words",
                                                        "Request options", expected, result.get("request_options"))
-                            if check == "deadline" and family in ("itf", "qr", "pdf417"):
+                            if family == "small":
+                                if check.endswith("-positive"):
+                                    check_control_result(result, control, operation)
+                                else:
+                                    count = _record_count(result["barcodes"])
+                                    if (count != 0 or result.get("complete") is not True
+                                            or result.get("stop_reason") != "complete"):
+                                        raise comparison_error(
+                                            "other-family print did not give a complete no-read",
+                                            "Other-family rejection",
+                                            {"records": 0, "complete": True, "stop": "complete"},
+                                            {"records": count, "complete": result.get("complete"),
+                                             "stop": result.get("stop_reason")})
+                            elif check == "deadline" and family in ("itf", "qr", "pdf417"):
                                 field = "regions" if operation == "find_regions" else "barcodes"
                                 if result[field] or result["execution"]["participants_used"]:
                                     raise comparison_error(
@@ -1050,9 +1087,9 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
         for target, command in ([] if special_only else deployments):
             mask = supported_mask(target)
             selected = [control for control in controls if mask & (1 << (control["symbology"] - 1))]
-            has_aztec = "AZTEC" in selected_types and bool(mask & 0x2000)
-            has_maxicode = "MAXICODE" in selected_types and bool(mask & 0x4000)
-            has_databar = "GS1_DATABAR" in selected_types and bool(mask & 0x8000)
+            has_aztec = "AZTEC" in named_types and bool(mask & 0x2000)
+            has_maxicode = "MAXICODE" in named_types and bool(mask & 0x4000)
+            has_databar = named_databar and bool(mask & 0x8000)
             has_dotcode = named_dotcode and bool(mask & 0x10000)
             has_retail = named_retail and bool(mask & 0x20000)
             has_itf = named_itf and bool(mask & 0x40000)
@@ -1064,6 +1101,9 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
             resources = () if independent else (target,)
             for operation in operations:
                 witnesses = []
+                if small and operation == "scan":
+                    witnesses.extend((check, small_controls[filename], options)
+                                     for check, filename, options in _small_scan_cases())
                 if has_aztec:
                     witnesses.extend(_aztec_cases(selected, aztec_negatives, operation))
                 if has_maxicode:
@@ -1078,8 +1118,9 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
                     witnesses.extend(_itf_cases(itf_witness, small=small))
                 for family in active_families:
                     witnesses.extend(_family_cases(family, family_controls[family]))
-                shards = _ordinary_shards(operation, selected, witnesses, workers, weights[target],
-                                          independent=independent)
+                shards = ((witnesses,) if small else
+                          _ordinary_shards(operation, selected, witnesses, workers, weights[target],
+                                           independent=independent))
                 for index, requests in enumerate(shards, 1):
                     owner = len(jobs) + 1
                     key = f"{target}/{operation}" + (f"/shard-{index}" if len(shards) > 1 else "")
@@ -1106,6 +1147,11 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
             if small:
                 if hashlib.sha256((directory / itf_witness["file"]).read_bytes()).hexdigest() != itf_witness["sha256"]:
                     raise ValueError("small smoke witness input changed")
+                if hashlib.sha256((small_directory / "controls.json").read_bytes()).hexdigest() != report["controls_sha256"]:
+                    raise ValueError("small smoke control manifest changed")
+                for control in small_controls.values():
+                    if hashlib.sha256((small_directory / control["file"]).read_bytes()).hexdigest() != control["sha256"]:
+                        raise ValueError("small smoke family input changed")
             elif not special_only:
                 if hashlib.sha256((output / "controls/controls.json").read_bytes()).hexdigest() != report["controls_sha256"]:
                     raise ValueError("ordinary control manifest changed")

@@ -135,16 +135,27 @@ def ordinary_groups(plan):
             check = case["check"]
             if check in groups and operation in groups[check]["descriptions"]:
                 continue
-            if check not in _CHECKS:
+            if check in _CHECKS:
+                title, rule = _CHECKS[check]
+            elif operation == "scan" and check.startswith("small-"):
+                family, _, verdict = check[6:].rpartition("-")
+                name = _NAMES[family.upper()]
+                title, rule = {
+                    "positive": (f"{name} · exact read",
+                                 "Enable only this family. Match its independently generated text, counted bytes, and applicable metadata."),
+                    "negative": (f"{name} · other-family rejection",
+                                 "Keep this family enabled. Scan the other-family print and require a complete result with no barcode."),
+                }[verdict]
+            else:
                 continue
-            title, rule = _CHECKS[check]
             text = rule if isinstance(rule, str) else rule[_OPERATIONS[operation]]
             if text:
                 groups.setdefault(check, {"title": title, "descriptions": {}})["descriptions"][operation] = text
     return groups
 
 
-_NAMES = {"AZTEC": "Aztec", "DATA_MATRIX": "Data Matrix", "DOTCODE": "DotCode", "EAN_UPC": "EAN/UPC",
+_NAMES = {"AZTEC": "Aztec", "CODE_128": "Code 128", "CODE_39": "Code 39", "CODE_93": "Code 93",
+          "DATA_MATRIX": "Data Matrix", "DOTCODE": "DotCode", "EAN_UPC": "EAN/UPC",
           "GS1_DATABAR": "GS1 DataBar", "HAN_XIN": "Han Xin", "ITF": "ITF", "MAXICODE": "MaxiCode",
           "PDF417": "PDF417", "QR_CODE": "QR"}
 _TITLES = {"dm-12x12-missing-fixed-diagonal": "Data Matrix with two missing fixed modules",
