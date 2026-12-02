@@ -1672,6 +1672,26 @@
       ],
       "provenance": "Barry-maintained public project metadata; dependency references do not relicense external packages."
     },
+    "tests/barry_testdata/hanxin-bwipp.json": {
+      "license": "MIT",
+      "kind": "generated-fixture",
+      "notice": [
+        "LICENSE",
+        "src/rust/NOTICE-HanXin"
+      ],
+      "provenance": "Pinned BWIPP hanxin.ps.test GS1 inputs, bitstreams and generated matrices from commit 3f2f6f316c6647411614caf34ce2893725f553eb, captured with Ghostscript 9.56.0 for independent Han Xin regression tests.",
+      "sha256": "717b185ab9042d913768fe8a913a7af5deed8b0b404bac93aa33a9eb40eb2dba"
+    },
+    "tests/fixtures/hanxin_app_witnesses.json": {
+      "license": "MIT",
+      "kind": "generated-fixture",
+      "notice": [
+        "LICENSE",
+        "src/rust/NOTICE-HanXin"
+      ],
+      "provenance": "Barry-generated Han Xin opaque-binary and UTF-8 ECI application fixtures from Zint commit 4896136bdbebb1a0908a5cc419513efa5bf4bf70 via zint-bindings 1.2.2, with independently recorded payload and matrix truth.",
+      "sha256": "b3b7f4d1ba59eb5cc89cf063b80199791f61aed81bd9c14cd4202a9f114e2ab6"
+    },
     "tests/fixtures/python-desktop/normalization-golden.json": {
       "license": "MIT",
       "kind": "generated-fixture",
