@@ -35,6 +35,8 @@ import static org.junit.Assert.*;
 
 /** These tests load the staged, real JNI binary, not an injected native mock. */
 public class NativeLibraryLoaderTest {
+    private static final int EXPECTED_ABI = 16;
+
     /** Fresh per-test directories isolate runtime mutations and extraction side effects. */
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
 
@@ -46,7 +48,7 @@ public class NativeLibraryLoaderTest {
             for (int i = 0; i < 16; i++) futures.add(pool.submit(new Callable<Boolean>() {
                 public Boolean call() {
                     NativeLibrary.load();
-                    return de.firehead.barry.internal.NativeBridge.abiVersion() == 16
+                    return de.firehead.barry.internal.NativeBridge.abiVersion() == EXPECTED_ABI
                             && de.firehead.barry.internal.NativeBridge.bridgeVersion() == 12
                             && de.firehead.barry.internal.NativeBridge.optionsContractVersion() == 6
                             && de.firehead.barry.internal.NativeBridge.supportedSymbologyMask() == 0xfee70;
@@ -61,11 +63,10 @@ public class NativeLibraryLoaderTest {
         final File root = temporary.newFolder("processes").getCanonicalFile();
         final File foreign = new File(root, "foreign.txt");
         Files.write(foreign.toPath(), new byte[]{7});
-        final Process first = start(root, "single");
-        final Process second = start(root, "single");
-        try {
-            ready(first);
-            ready(second);
+        try (final LoaderProcess first = new LoaderProcess(start(root, "single"));
+                final LoaderProcess second = new LoaderProcess(start(root, "single"))) {
+            first.awaitReady();
+            second.awaitReady();
             final File[] directories = root.listFiles(File::isDirectory);
             assertNotNull(directories);
             assertEquals(2, directories.length);
@@ -79,7 +80,7 @@ public class NativeLibraryLoaderTest {
                             Files.getPosixFilePermissions(new File(directory, NativePlatform.current().fileName()).toPath()));
                 }
             }
-        } finally { try { stop(first); } finally { stop(second); } }
+        }
         assertTrue("Cleanup touched an unowned file", foreign.isFile());
         if (!System.getProperty("os.name").startsWith("Windows")) assertEquals(1, root.list().length);
     }
@@ -87,11 +88,10 @@ public class NativeLibraryLoaderTest {
     /** Independent defining classloaders map separate copies of the same authenticated code. */
     @Test public void concurrentIndependentClassloadersLoadRealNativeCode() throws Exception {
         final File root = temporary.newFolder("classloaders").getCanonicalFile();
-        final Process process = start(root, "classloaders");
-        try {
-            ready(process);
+        try (final LoaderProcess process = new LoaderProcess(start(root, "classloaders"))) {
+            process.awaitReady();
             assertEquals(4, root.listFiles(File::isDirectory).length);
-        } finally { stop(process); }
+        }
     }
 
     /** Invalid metadata or bytes fail terminally before any alternate library can be tried. */
@@ -242,7 +242,7 @@ public class NativeLibraryLoaderTest {
 
     /** Runtime ABI, bridge and options versions must match before results are accepted. */
     @Test public void abiAndBridgeMismatchCannotBecomeAResult() {
-        NativeLibrary.checkVersions(16, 12);
+        NativeLibrary.checkVersions(EXPECTED_ABI, 12);
         NativeLibrary.checkOptionsVersion(6);
         for (final int[] versions : new int[][]{{15, 11}, {16, 11}, {15, 12}, {17, 13}}) {
             assertThrows(UnsatisfiedLinkError.class, () -> NativeLibrary.checkVersions(versions[0], versions[1]));
@@ -437,29 +437,44 @@ public class NativeLibraryLoaderTest {
         args.add(Probe.class.getName()); args.add(mode);
         return new ProcessBuilder(args).redirectErrorStream(true).start();
     }
-    private void ready(final Process process) throws Exception {
-        final BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), "UTF-8"));
-        final ExecutorService waiter = Executors.newSingleThreadExecutor();
-        try {
-            final String output = waiter.submit(new Callable<String>() {
-                public String call() throws IOException {
-                    final StringBuilder text = new StringBuilder();
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        if (line.equals("LOADED")) return "LOADED";
-                        text.append(line).append('\n');
+
+    private static final class LoaderProcess implements AutoCloseable {
+        private final Process process;
+
+        private LoaderProcess(final Process process) {
+            this.process = process;
+        }
+
+        private void awaitReady() throws Exception {
+            final BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(process.getInputStream(), "UTF-8"));
+            final ExecutorService waiter = Executors.newSingleThreadExecutor();
+            try {
+                final String output = waiter.submit(new Callable<String>() {
+                    public String call() throws IOException {
+                        final StringBuilder text = new StringBuilder();
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            if (line.equals("LOADED")) return "LOADED";
+                            text.append(line).append('\n');
+                        }
+                        return text.toString();
                     }
-                    return text.toString();
-                }
-            }).get(60, TimeUnit.SECONDS);
-            assertEquals(output, "LOADED", output);
-        } finally { waiter.shutdownNow(); }
-    }
-    private void stop(final Process process) throws Exception {
-        try { process.getOutputStream().write('\n'); process.getOutputStream().flush(); }
-        catch (final IOException ignored) { }
-        if (!process.waitFor(60, TimeUnit.SECONDS)) { process.destroyForcibly(); fail("loader subprocess did not stop"); }
-        assertEquals(0, process.exitValue());
+                }).get(60, TimeUnit.SECONDS);
+                assertTrue("Loader subprocess exited before readiness:\n" + output, "LOADED".equals(output));
+            } finally { waiter.shutdownNow(); }
+        }
+
+        @Override public void close() throws InterruptedException {
+            // EOF releases the probe; try-with-resources preserves any earlier readiness failure.
+            try { process.getOutputStream().close(); }
+            catch (final IOException ignored) { }
+            if (!process.waitFor(60, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                fail("loader subprocess did not stop");
+            }
+            assertEquals("Loader subprocess exit status", 0, process.exitValue());
+        }
     }
     /** Separate actual JVM entrypoint, held alive until the test observes its extraction. */
     public static class Probe {
@@ -558,7 +573,7 @@ public class NativeLibraryLoaderTest {
             } else {
                 NativeLibrary.load();
                 NativeLibrary.load();
-                assertEquals("Native ABI after extraction", 15,
+                assertEquals("Native ABI after extraction", EXPECTED_ABI,
                         de.firehead.barry.internal.NativeBridge.abiVersion());
                 System.out.println("LOADED"); System.out.flush(); System.in.read();
             }
