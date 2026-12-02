@@ -15,6 +15,7 @@ from contextlib import nullcontext
 from io import BytesIO
 from pathlib import Path
 from threading import Lock
+from time import monotonic_ns
 
 MARKER = "predetermined-special-cases-v1"
 _AZTEC_CONTROL_FIELDS = ("compact", "layers", "gs1", "reader_initialization", "eci_controls",
@@ -39,6 +40,13 @@ _REFINED_FAMILIES = ("QR_CODE", "PDF417", "GS1_DATABAR")
 _REFINED_IDS = (10, 12, 16)
 RETAINED_EAN_ONLY = 0x20000
 _RETAINED_EAN_POLICIES = ("IGNORE", "READ_IF_FOUND", "REQUIRE_2", "REQUIRE_5", "REQUIRE_2_OR_5")
+
+
+def comparison_error(message, assertion, expected, observed):
+    """Keep the original assertion type and message in durable evidence."""
+    error = AssertionError(message)
+    error.mismatch = {"assertion": assertion, "expected": expected, "observed": observed}
+    return error
 
 
 def retained_ean_options(budget_ms, mask, policy, cap):
@@ -338,7 +346,8 @@ def check_body_result(result, control, operation, *, symbology_mask, budget_ms=N
         bodies = [{"corners": corners} for corners in locations]
         if "barcodes" in result or any(
                 "text" in r or any(key.endswith("_info") for key in r) for r in (records or ())):
-            raise AssertionError("Find Regions returned decoded data")
+            raise comparison_error("Find Regions returned decoded data", "Find Regions result shape",
+                                   "Geometry only", "Contains decoded data")
     else:
         records = result.get("barcodes")
         bodies = [body for body in bodies if eligible(body)]
@@ -349,7 +358,8 @@ def check_body_result(result, control, operation, *, symbology_mask, budget_ms=N
         if itf:
             bodies = list(_itf_bodies(bodies, itf_subtypes, itf_min_length, itf_max_length))
         if operation == "decode_regions" and result.get("localization_ms") != 0:
-            raise AssertionError("supplied-region decode unexpectedly localized")
+            raise comparison_error("supplied-region decode unexpectedly localized",
+                                   "Localization time (ms)", 0, result.get("localization_ms"))
     if not isinstance(records, (list, tuple)):
         raise AssertionError(f"{label} did not return a counted record list")
     if candidate_proposals:
@@ -364,7 +374,8 @@ def check_body_result(result, control, operation, *, symbology_mask, budget_ms=N
         if len(records) > 32 or (not effective_mask and records):
             raise AssertionError(f"{label} localization did not honor the selection or region cap")
     elif len(records) != len(bodies):
-        raise AssertionError(f"wrong number of {label} bodies: expected {len(bodies)}")
+        raise comparison_error(f"wrong number of {label} bodies: expected {len(bodies)}",
+                               "Body count", len(bodies), len(records))
     edges = []
     for record in records:
         if dotcode and operation != "find_regions":
@@ -471,10 +482,14 @@ def check_control_result(result, control, operation):
         return
     records = result.get("barcodes")
     if not isinstance(records, (list, tuple)) or len(records) != 1:
-        raise AssertionError(f"expected exactly one barcode, received {len(records) if isinstance(records, list) else records}")
+        count = len(records) if isinstance(records, (list, tuple)) else None
+        raise comparison_error(
+            f"expected exactly one barcode, received {len(records) if isinstance(records, list) else records}",
+            "Barcode count", 1, count)
     check_control_record(records[0], control)
     if operation == "decode_regions" and result.get("localization_ms") != 0:
-        raise AssertionError("supplied-region decode unexpectedly localized")
+        raise comparison_error("supplied-region decode unexpectedly localized",
+                               "Localization time (ms)", 0, result.get("localization_ms"))
 
 
 def check_control_record(record, control):
@@ -483,9 +498,11 @@ def check_control_record(record, control):
     name = SYMBOLOGY_IDS[control["symbology"]]
     expected_text = control["text"]
     if record.get("symbology") != name:
-        raise AssertionError("decoded family differs from independent truth")
+        raise comparison_error("decoded family differs from independent truth",
+                               "Decoded family", name, record.get("symbology"))
     if record.get("text") != ("" if expected_text is None else expected_text):
-        raise AssertionError("decoded text differs from independent truth")
+        raise comparison_error("decoded text differs from independent truth",
+                               "Decoded text", "" if expected_text is None else expected_text, record.get("text"))
     if name == "AZTEC":
         try:
             validate_aztec_info(record)
@@ -579,7 +596,8 @@ def check_control_record(record, control):
                 or record["text"].encode("ascii").hex() != control["payloadHex"]):
             raise AssertionError("ITF subtype or exact digits differ from independent truth")
     elif record["text"].encode("utf-8").hex() != control["payloadHex"]:
-        raise AssertionError("decoded UTF-8 payload differs from independent truth")
+        raise comparison_error("decoded UTF-8 payload differs from independent truth",
+                               "UTF-8 payload (hex)", control["payloadHex"], record["text"].encode("utf-8").hex())
 
 
 def control_regions(control, *, primary_only=False):
@@ -631,7 +649,9 @@ def _check_required_metadata(record, metadata):
             raise AssertionError("missing required special metadata: " + field)
         for name, value in expected.items():
             if type(actual.get(name)) is not type(value) or actual[name] != value:
-                raise AssertionError("wrong required special metadata: " + field + "." + name)
+                metric = field + "." + name
+                raise comparison_error("wrong required special metadata: " + metric,
+                                       metric, value, actual.get(name))
 
 
 def _source_imports():
@@ -850,6 +870,15 @@ def _authenticate_bundle(bundle):
     if actual != bundle:
         raise ValueError("changed special case inputs/truth")
     return actual
+
+
+def _named_subset(bundle, case_id):
+    if case_id is None:
+        return bundle
+    cases = [case for case in bundle["cases"] if case["case_id"] == case_id]
+    if len(cases) != 1:
+        raise ValueError(f"expected exactly one authenticated named case: {case_id}")
+    return {**bundle, "cases": cases, "case_id": case_id}
 
 
 _SPECIAL_OPERATIONS = ("scan", "decode_regions", "find_regions")
@@ -1274,11 +1303,12 @@ def _summarize(bundle, calls, rows, outcome_path, outcome_hash, *, masks_by_type
             **{key: entries for key, entries in shard_counts.items() if entries},
             **{name.lower() + "_by_operation": facts for name, facts in by_operation.items()},
             **({"input_storage": "memory"} if memory else {}),
+            **({"case_id": bundle["case_id"]} if "case_id" in bundle else {}),
             **({"dotcode_both_masks": True} if dotcode_both_masks else {})}
 
 
 def _execute_special_owner(deployment, operation, cases, *, memory, projections, blocked_reason,
-                           masks_by_type, dotcode_both_masks, retain, gate, request_timeout):
+                           masks_by_type, dotcode_both_masks, retain, gate, request_timeout, on_mismatch):
     from consumers import Session
 
     target, backend = deployment["target"], deployment["backend"]
@@ -1371,13 +1401,19 @@ def _execute_special_owner(deployment, operation, cases, *, memory, projections,
                     failure = f"{type(error).__name__}: {error}"
                     retain({**row, "status": "error", "passed": False, "error": failure})
                     continue
+                mismatch = None
                 try:
                     _check_named_result(result, case, target, operation, selection, mask, policy, nested, localization)
                 except (AssertionError, ValueError, TypeError, KeyError) as error:
                     row.update(status="failed", passed=False, error=f"{type(error).__name__}: {error}")
+                    if on_mismatch is not None:
+                        mismatch = getattr(error, "mismatch", None)
                 else:
                     row.update(status="success", passed=True)
                 retain(row)
+                if on_mismatch is not None and mismatch is not None:
+                    on_mismatch({"target": target, "operation": operation, "symbology": case["symbology"],
+                                 "case_id": case["case_id"], "selection": selection, "mismatch": mismatch})
                 if any(_canonical(value) != frozen for value, frozen in snapshots):
                     failure = "prior independent snapshot changed during reuse"
                     retain({"kind": "lifecycle-error", "target": target, "operation": operation, "error": failure})
@@ -1396,13 +1432,14 @@ def _execute_special_owner(deployment, operation, cases, *, memory, projections,
 
 def execute_special_cases(bundle, deployments, *, operations=("scan",), blocked_reason=None, masks_by_type=None,
                           dotcode_both_masks=False, live_projections=None, workers=1, allocations=None,
-                          shard_processes=False, request_timeout=120):
-    """Run fresh owners; named requests are unlimited. Non-smoke callers keep their defaults."""
+                          shard_processes=False, request_timeout=120, on_timing=None, on_mismatch=None, case_id=None):
+    """Run fresh owners; optionally observe live assertion comparisons on their owner threads."""
     from functools import partial
     from functional_workers import Job, SharedGate, run_jobs
     from generated_evidence import DurableRows, safe_directory
 
-    bundle = _authenticate_bundle(bundle)
+    authenticated = _authenticate_bundle(bundle)
+    bundle = _named_subset(authenticated, case_id)
     memory = bundle.get("input_storage") == "memory"
     if live_projections is not None and (not memory or type(live_projections) is not dict or live_projections):
         raise ValueError("live named projections require an empty memory projection dict")
@@ -1433,7 +1470,7 @@ def execute_special_cases(bundle, deployments, *, operations=("scan",), blocked_
 
         execute = partial(_execute_special_owner, cases=bundle["cases"], memory=memory, projections=projections,
                           blocked_reason=blocked_reason, masks_by_type=masks_by_type, dotcode_both_masks=dotcode_both_masks,
-                          retain=retain, gate=gate, request_timeout=request_timeout)
+                          retain=retain, gate=gate, request_timeout=request_timeout, on_mismatch=on_mismatch)
         if scheduled:
             jobs = []
             for deployment in deployments:
@@ -1454,13 +1491,22 @@ def execute_special_cases(bundle, deployments, *, operations=("scan",), blocked_
                                         weight=allocations[target], resources=resources))
             if shard_processes and workers > 1:
                 jobs.sort(key=lambda job: job.key.split("/")[1] != "scan")
-            run_jobs(jobs, workers, label="named owners", on_cancel=gate.cancel if gate is not None else None)
+            run_jobs(jobs, workers, label="named owners", on_cancel=gate.cancel if gate is not None else None,
+                     on_timing=on_timing)
         else:
             for deployment in deployments:
                 for operation in operations:
-                    execute(deployment, operation)
+                    if (on_timing is None or blocked_reason
+                            or not any(_case_applies(case["symbology"], operation) for case in bundle["cases"])):
+                        execute(deployment, operation)
+                    else:
+                        started = monotonic_ns()
+                        try:
+                            execute(deployment, operation)
+                        finally:
+                            on_timing(f"{deployment['target']}/{operation}", (monotonic_ns() - started) / 1e6)
         try:
-            _authenticate_bundle(bundle)
+            _authenticate_bundle(authenticated)
         except Exception as error:
             retain({"kind": "lifecycle-error", "target": "inputs", "operation": "authentication",
                     "error": f"{type(error).__name__}: {error}"})
@@ -1473,7 +1519,7 @@ def authenticate_special_cases(summary, *, output_root, expected_types, expected
                                dotcode_both_masks=False, retained_ean=False, retained_itf=False,
                                retained_subtypes=False,
                                input_storage="persistent", live_projections=None, workers=1, allocations=None,
-                               shard_processes=False):
+                               shard_processes=False, case_id=None):
     """Replay named evidence under its authenticated storage policy, not a tag from the evidence."""
     if type(summary) is not dict or summary.get("marker") != MARKER:
         raise ValueError("missing special result marker")
@@ -1525,6 +1571,7 @@ def authenticate_special_cases(summary, *, output_root, expected_types, expected
             bundle["cases"].extend(cases)
         if not retained:
             bundle = _authenticate_bundle(bundle)
+    bundle = _named_subset(bundle, case_id)
     partitions_by_scope = _owner_partitions(bundle["cases"], calls, workers, allocations,
                                             shard_processes=shard_processes)
     if summary.get("outcomes_path") != "special-cases/outcomes.jsonl":

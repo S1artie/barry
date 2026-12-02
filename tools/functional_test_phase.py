@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+import json
 import os
 from pathlib import Path
 import re
@@ -19,8 +20,8 @@ from time import monotonic
 import unittest
 
 from functional_workers import Job, positive_workers, run_jobs
-from generated_evidence import atomic_json
-from test import suite_inventory
+from generated_evidence import atomic_json, valid_duration
+from test import FUNCTIONAL_PHASES, SMALL_SUITES, suite_inventory
 from test_support import read_json
 
 
@@ -149,6 +150,41 @@ class PhaseError(RuntimeError):
     pass
 
 
+_EXCERPT_MARKER = b"\n... [truncated] ...\n"
+_EXCERPT_HALF = (4096 - len(_EXCERPT_MARKER)) // 2
+
+
+class _Excerpt:
+    """Keep the beginning and end of a diagnostic stream, not the whole log."""
+
+    def __init__(self):
+        self.head = bytearray()
+        self.tail = bytearray()
+        self.truncated = False
+
+    def feed(self, line):
+        room = _EXCERPT_HALF - len(self.head)
+        if len(line) > 2 * _EXCERPT_HALF:
+            if room:
+                self.head.extend(line[:room].encode("utf-8")[:room])
+            self.tail[:] = (line[-_EXCERPT_HALF:] + "\n").encode("utf-8")[-_EXCERPT_HALF:]
+            self.truncated = True
+            return
+        data = (line + "\n").encode("utf-8")
+        if room:
+            self.head.extend(data[:room])
+        if len(data) > room:
+            self.tail.extend(data[room:])
+            if len(self.tail) > _EXCERPT_HALF:
+                del self.tail[:-_EXCERPT_HALF]
+                self.truncated = True
+
+    def text(self):
+        if self.truncated:
+            return (self.head + _EXCERPT_MARKER + self.tail).decode("utf-8", errors="ignore").strip()
+        return (self.head + self.tail).decode("utf-8").strip()
+
+
 class Phase:
     """One synchronized checkpoint stream and the live subprocesses it owns."""
 
@@ -252,6 +288,7 @@ class Phase:
 RUST_ID = r"[^\s:]+(?:::[^\s:]+)*"
 RUST_LIST_ITEM = re.compile(rf"^({RUST_ID}): (test|benchmark)$")
 RUST_OUTCOME = re.compile(rf"^test ({RUST_ID})(?: - should panic)? \.\.\. (ok|FAILED|ignored(?:, .*)?)$")
+RUST_STDOUT = re.compile(rf"^---- ({RUST_ID}) stdout ----$")
 RUST_RUNNING = re.compile(r"^running (\d+) tests?$")
 RUST_SUMMARY = re.compile(r"^test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored; "
                           r"(\d+) measured; (\d+) filtered out(?:;.*)?$")
@@ -263,18 +300,54 @@ class RustVerdicts:
         self.cases = []
         self.running = []
         self.summary = []
+        self.failed = set()
+        self.panics = {}
+        self.failure_sections = 0
+        self.block = None
+        self.output = _Excerpt()
 
     def feed(self, line):
+        self._capture(line)
         if match := RUST_OUTCOME.fullmatch(line):
             ident, state = match.groups()
             status = "ignored" if state.startswith("ignored") else {"ok": "passed", "FAILED": "failed"}[state]
             self.cases.append(dict(id=ident, status=status))
+            if status == "failed":
+                self.failed.add(ident)
         elif match := RUST_RUNNING.fullmatch(line):
             self.running.append(int(match[1]))
         elif match := RUST_SUMMARY.fullmatch(line):
             self.summary.append(match.groups())
 
+    def _capture(self, line):
+        self.output.feed(line)
+        if line == "failures:" and self.failed:
+            self.failure_sections += 1
+            self.block = None
+        elif self.failure_sections == 1:
+            if (match := RUST_STDOUT.fullmatch(line)) and (ident := match[1]) in self.failed:
+                # Captured stdout can itself print protocol-looking headings.
+                self.panics[ident] = self.block = None if ident in self.panics else _Excerpt()
+            elif self.block is not None:
+                self.block.feed(line)
+
     def verdict(self, code, members=None, total=None):
+        result = self._terminal(code, members, total)
+        if result["verdict"] == 0:
+            return result
+        missing = False
+        for case in self.cases:
+            if case["status"] == "failed":
+                block = self.panics.get(case["id"]) if self.failure_sections <= 2 else None
+                if block is not None and (reason := block.text()):
+                    case["reason"] = reason
+                else:
+                    missing = True
+        if (missing or result["verdict"] == 2) and (excerpt := self.output.text()):
+            result["excerpt"] = excerpt
+        return result
+
+    def _terminal(self, code, members, total):
         result = {"verdict": 2, "error": "unverified libtest terminal IDs/counts or Cargo status",
                   "cases": self.cases}
         if len(self.summary) != 1:
@@ -329,8 +402,10 @@ def rust_phase(phase, cargo):
 
     inventory = []
     unexpected = []
+    output = _Excerpt()
 
     def observe(line):
+        output.feed(line)
         if match := RUST_LIST_ITEM.fullmatch(line):
             (inventory if match[2] == "test" else unexpected).append(match[1])
         elif line.endswith(": test") or line.endswith(": benchmark"):
@@ -341,8 +416,11 @@ def rust_phase(phase, cargo):
     phase.checkpoint()
     code, elapsed = phase.execute("enumerate", argv, observe)
     support.update(returncode=code, elapsed_ms=elapsed)
+    enumerated = code == 0 and inventory and len(inventory) == len(set(inventory)) and not unexpected
+    if not enumerated and (excerpt := output.text()):
+        support["excerpt"] = excerpt
     phase.checkpoint()
-    if code != 0 or not inventory or len(inventory) != len(set(inventory)) or unexpected:
+    if not enumerated:
         raise PhaseError("Cargo did not enumerate a unique, nonempty libtest inventory")
     entries = _rust_plan(inventory, phase.workers)
     if sum(len(entry["members"]) for entry in entries) != len(inventory):
@@ -481,11 +559,12 @@ FIXTURE_ID = re.compile(r"^(setUpClass|tearDownClass|setUpModule|tearDownModule)
 class PythonVerdicts(unittest.TextTestResult):
     """Record leaf verdicts, including unittest's synthetic fixture outcomes."""
 
-    def __init__(self, *args):
-        super().__init__(*args)
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
         self.cases = {}
         self.started = set()
         self.fixtures = []
+        self.elapsed = {}
 
     def startTest(self, test):
         super().startTest(test)
@@ -550,12 +629,20 @@ class PythonVerdicts(unittest.TextTestResult):
             self.subtest(test, subtest, "subtest_failure" if failure else "subtest_error",
                          (self.failures if failure else self.errors)[-1][1])
 
+    def addDuration(self, test, elapsed):
+        super().addDuration(test, elapsed)
+        millis = elapsed * 1000
+        if valid_duration(millis):
+            self.elapsed[test.id()] = millis
+
     def finish(self, planned):
         if not self.started <= planned.keys() or not self.cases.keys() <= self.started:
             raise PhaseError("unittest callbacks do not agree with the shard leaf IDs")
         cases = []
         for ident, case in planned.items():
             if ident in self.cases:
+                if ident in self.elapsed:
+                    self.cases[ident]["elapsed_ms"] = self.elapsed[ident]
                 cases.append(self.cases[ident])
                 continue
             if ident not in self.started:
@@ -622,6 +709,8 @@ def python_completion(code, output, members):
     for row in cases:
         status = row["status"]
         fixture = row.get("fixture")
+        if "elapsed_ms" in row and (fixture is not None or not valid_duration(row["elapsed_ms"])):
+            return dict(verdict=2, error="invalid unittest case duration")
         if (fixture is not None or status == "blocked") and (
                 not isinstance(fixture, str) or fixture not in setup
                 or (status, setup[fixture]) not in (("blocked", "error"), ("skipped", "skipped"))
@@ -641,11 +730,16 @@ def python_completion(code, output, members):
 
 def python_phase(phase, root, suite, inventory):
     # Discovery's load_tests hooks read this flag at import and stay authoritative.
-    os.environ["BARRY_PUBLIC_TEST_SUITE"] = suite
-    cases = python_cases(root, suite, inventory)
-    entries = python_plan(cases, phase.workers)
-    if {ident for entry in entries for ident in entry["members"]} != cases.keys():
-        raise PhaseError("unittest shards do not cover all selected leaf IDs")
+    started = monotonic()
+    inventory_suite = SMALL_SUITES.get(suite, suite)
+    try:
+        os.environ["BARRY_PUBLIC_TEST_SUITE"] = inventory_suite
+        cases = python_cases(root, inventory_suite, inventory)
+        entries = python_plan(cases, phase.workers)
+        if {ident for entry in entries for ident in entry["members"]} != cases.keys():
+            raise PhaseError("unittest shards do not cover all selected leaf IDs")
+    finally:
+        phase.report["discovery"] = {"elapsed_ms": (monotonic() - started) * 1000}
     phase.set_plan(entries)
     work = phase.path.with_name(phase.path.name + ".work")
     work.mkdir()
@@ -653,8 +747,15 @@ def python_phase(phase, root, suite, inventory):
     def execute(entry, manifest, output):
         argv = [sys.executable, "-u", str(Path(__file__).resolve()), "--python-shard", str(manifest), str(output)]
         env = {**os.environ, **PYTHON_NUMERICAL_LIMITS} if entry["numerical"] else None
-        return phase.child(entry["key"], argv, lambda _: None,
-                           lambda code: python_completion(code, output, entry["members"]), env=env)
+        diagnostic = _Excerpt()
+
+        def inspect(code):
+            fields = python_completion(code, output, entry["members"])
+            if fields["verdict"] == 2 and (excerpt := diagnostic.text()):
+                fields["excerpt"] = excerpt
+            return fields
+
+        return phase.child(entry["key"], argv, diagnostic.feed, inspect, env=env)
 
     jobs = []
     for index, entry in enumerate(entries):
@@ -686,8 +787,10 @@ class NodeVerdicts:
         self.counts = {}
         self.malformed = False
         self.signaled = False
+        self.output = _Excerpt()
 
     def feed(self, line):
+        self.output.feed(line)
         if match := NODE_SUMMARY.fullmatch(line):
             name, number = match.groups()
             self.malformed |= name in self.counts
@@ -695,23 +798,68 @@ class NodeVerdicts:
         elif NODE_SIGNAL.fullmatch(line):
             self.signaled = True
 
-    def verdict(self, code):
+    def verdict(self, code, output, members):
         counts = self.counts
         if (not self.signaled and not self.malformed and len(counts) == 6 and counts["tests"] > 0
                 and counts["tests"] == sum(value for key, value in counts.items() if key != "tests")
                 and code == int(bool(counts["fail"] or counts["cancelled"]))):
-            return dict(verdict=code, counts=counts)
-        return dict(verdict=2, counts=counts, error=f"unverified Node TAP summary or process status ({code})")
+            fields = dict(verdict=code, counts=counts)
+        else:
+            fields = dict(verdict=2, counts=counts, error=f"unverified Node TAP summary or process status ({code})")
+        rows, complete = _node_details(output, members)
+        if rows:
+            fields["cases"] = rows
+        if fields["verdict"] == 2 or not complete or not rows:
+            fields["detail_error"] = "Node reporter detail unavailable or incomplete"
+        attributed = any(row.get("file") and not row.get("wrapper") and row.get("reason")
+                         and row["status"] in ("failed", "cancelled") for row in rows)
+        if (fields["verdict"] == 2 or code == 1 and (not complete or not attributed)) and (excerpt := self.output.text()):
+            fields["excerpt"] = excerpt
+        return fields
+
+
+def _node_details(output, members):
+    """Attribute only to files from the actual shard plan; never use detail for totals."""
+    planned = {os.path.abspath(member): member for member in members}
+    rows = []
+    try:
+        with output.open(encoding="utf-8") as stream:
+            for line in stream:
+                if not line.endswith("\n"):
+                    return rows, False
+                row = json.loads(line)
+                if (type(row) is not dict or type(row.get("id")) is not str
+                        or row.get("status") not in ("passed", "failed", "cancelled", "skipped", "todo")
+                        or type(row.get("nesting")) is not int or row["nesting"] < 0
+                        or "elapsed_ms" in row and not valid_duration(row["elapsed_ms"])
+                        or "wrapper" in row and row["wrapper"] is not True
+                        or any(name in row and type(row[name]) is not str for name in ("file", "reason", "stack"))):
+                    return rows, False
+                if "file" in row:
+                    file = planned.get(os.path.abspath(row.pop("file")))
+                    if file is not None:
+                        row["file"] = file
+                rows.append(row)
+    except (OSError, ValueError):
+        return rows, False
+    return rows, True
 
 
 def node_phase(phase, node, files):
     entries = node_plan(files, phase.workers)
     phase.set_plan(entries)
+    work = phase.path.with_name(phase.path.name + ".work")
+    work.mkdir()
+    reporter = Path(__file__).with_name("functional_node_reporter.mjs").resolve()
     verdict = 0
-    for entry in entries:
-        argv = [node, "--test", "--test-reporter=tap", f"--test-concurrency={entry['concurrency']}", *entry["members"]]
+    for index, entry in enumerate(entries):
+        output = work / f"{index}.jsonl"
+        argv = [node, "--test", "--test-reporter=tap", "--test-reporter-destination=stdout",
+                f"--test-reporter={reporter}", f"--test-reporter-destination={output}",
+                f"--test-concurrency={entry['concurrency']}", *entry["members"]]
         outcomes = NodeVerdicts()
-        verdict = max(verdict, phase.child(entry["key"], argv, outcomes.feed, outcomes.verdict))
+        verdict = max(verdict, phase.child(entry["key"], argv, outcomes.feed,
+                                           lambda code: outcomes.verdict(code, output, entry["members"])))
     return verdict
 
 
@@ -731,7 +879,8 @@ def main(argv=None):
             return 2
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--phase", choices=("rust", "python", "node"), required=True)
-    parser.add_argument("--suite", choices=("unit", "generated", "integration", "all"), required=True)
+    parser.add_argument("--suite", choices=tuple(name for name in FUNCTIONAL_PHASES if name != "developer"),
+                        required=True)
     parser.add_argument("--functional-workers", type=positive_workers, required=True)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--cargo")
@@ -741,9 +890,10 @@ def main(argv=None):
         parser.error("--report requires an absolute path")
     if ((args.phase == "rust") != bool(args.cargo) or (args.phase == "node") != bool(args.node)):
         parser.error("Rust needs --cargo and Node needs --node; neither is used by Python")
-    if ((args.phase == "rust" and args.suite not in ("integration", "all"))
-            or (args.phase == "node" and args.suite not in ("unit", "all"))):
+    if args.phase not in FUNCTIONAL_PHASES[args.suite]:
         parser.error("phase does not apply to the selected suite")
+    if args.suite == "rust" and args.functional_workers != 1:
+        parser.error("the rust suite requires a single libtest thread")
     try:
         phase = Phase(args.phase, args.suite, args.functional_workers, args.report)
     except (OSError, ValueError) as exc:

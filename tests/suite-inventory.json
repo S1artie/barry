@@ -8,6 +8,7 @@
       "test_current_generated_quality.ProgressTests",
       "test_functional_workers",
       "test_functional_test_phase",
+      "test_test_report",
       "test_flutter_app_notices",
       "test_generated_decoding_quality_contract.PrerequisiteAndReportTests.test_live_quality_conjoins_independent_special_phase_after_random_owners_close",
       "test_generated_policy_replay.Pdf417SparseReplayTests.test_special_decode_miss_fails_complete_green_random_replay",

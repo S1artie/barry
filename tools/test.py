@@ -12,23 +12,37 @@ compilation performed by this runner; product libraries are never rebuilt.
 from __future__ import annotations
 
 import argparse
+import codecs
 import importlib.util
 import json
 import os
 from pathlib import Path
+import platform
 import re
 import signal
 import subprocess
 import sys
 from datetime import datetime, timezone
-import time
 import uuid
 
 from raw_protocol import SYMBOLOGY_NAMES
 
+FOCUSED_UNSET = ("BARRY_TEST_BACKEND", "BARRY_NATIVE_LIB", "BARRY_NATIVE_LIBRARY", "BARRY_BUILD_PROOF",
+                 "BARRY_RUST_CONSUMER_COMMANDS")
+
 ROOT = Path(__file__).resolve().parents[1]
 
-SUITES = ("unit", "generated", "integration", "developer")
+_UNITTEST_SUITES = ("unit", "generated", "integration", "developer")
+FUNCTIONAL_PHASES = {
+    "rust": ("rust",),
+    "unit": ("python", "node"),
+    "generated": ("python",),
+    "integration": ("rust", "python", "smoke"),
+    "developer": ("developer",),
+    "all": ("rust", "python", "node", "smoke"),
+}
+SMALL_SUITES = {"integration-small": "integration", "all-small": "all"}
+FUNCTIONAL_PHASES.update({small: FUNCTIONAL_PHASES[full] for small, full in SMALL_SUITES.items()})
 ALL_ENABLED_SUFFIX = "-allEnabled"
 QUALITY_SLUGS = {name.lower().replace("_", ""): name for name in SYMBOLOGY_NAMES}
 QUALITY_SUITES = {
@@ -44,7 +58,7 @@ _RUN_ID = re.compile(r"[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}")
 
 
 def add_suite_argument(parser, *, required):
-    parser.add_argument("--suite", metavar="SUITE", choices=(*SUITES, "all", *QUALITY_SUITES),
+    parser.add_argument("--suite", metavar="SUITE", choices=(*FUNCTIONAL_PHASES, *QUALITY_SUITES),
                         nargs="+", action="extend", required=required,
                         help="select one functional suite (all excludes developer and quality), or combine "
                              "quality selectors with spaces or repeated --suite; use -allEnabled on every "
@@ -56,7 +70,7 @@ def resolve_suite(selectors):
     if not selectors:
         return None, (), False
     for name in selectors:
-        if not isinstance(name, str) or name not in (*SUITES, "all") and name not in QUALITY_SUITES:
+        if not isinstance(name, str) or name not in FUNCTIONAL_PHASES and name not in QUALITY_SUITES:
             raise ValueError(f"unknown suite selector: {name!r}")
     if all(name in QUALITY_SUITES for name in selectors):
         selections = [QUALITY_SUITES[name] for name in selectors]
@@ -108,7 +122,7 @@ def suite_inventory(root=None):
     root = ROOT if root is None else root
     value = read_json(root / "tests/suite-inventory.json")
     if (not isinstance(value, dict) or value.get("schema_version") != 1
-            or set(value.get("suites", {})) != set(SUITES)):
+            or set(value.get("suites", {})) != set(_UNITTEST_SUITES)):
         raise ValueError("tests/suite-inventory.json has an invalid suite contract")
     node = value.get("node")
     if not isinstance(node, list) or not node:
@@ -120,7 +134,7 @@ def suite_inventory(root=None):
     if len(set(node)) != len(node):
         raise ValueError("duplicate Node unit test file")
     seen = set()
-    for name in SUITES:
+    for name in _UNITTEST_SUITES:
         entries = value["suites"][name]
         if not isinstance(entries, list) or not entries:
             raise ValueError(f"suite inventory has no explicit IDs for {name}")
@@ -341,8 +355,7 @@ def _environment(suite):
     # The Rust phase selects its own bounded libtest thread count per shard.
     # Child commands which launch their own libtest keep the isolated default.
     env["RUST_TEST_THREADS"] = "1"
-    for key in ("BARRY_TEST_BACKEND", "BARRY_NATIVE_LIB", "BARRY_NATIVE_LIBRARY", "BARRY_BUILD_PROOF",
-                "BARRY_RUST_CONSUMER_COMMANDS"):
+    for key in FOCUSED_UNSET:
         env.pop(key, None)
     return env
 
@@ -367,11 +380,65 @@ def _run_scheduled(argv, env):
                 signal.signal(sig, handler)
 
 
+def _run_developer(argv, env):
+    """Stream combined output while retaining only a bounded diagnostic."""
+    limit = 4096
+    marker = "\n… output truncated …\n"
+    payload = limit - len(marker.encode())
+    head_size = payload // 2
+    tail_size = payload - head_size
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    head = bytearray()
+    tail = bytearray()
+    total = 0
+    with subprocess.Popen(argv, cwd=ROOT, env=env, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT) as process:
+        while chunk := process.stdout.read1(limit):
+            print(decoder.decode(chunk), end="", flush=True)
+            total += len(chunk)
+            remaining = max(0, head_size - len(head))
+            head.extend(chunk[:remaining])
+            tail.extend(chunk[remaining:])
+            del tail[:-limit]
+        print(decoder.decode(b"", final=True), end="", flush=True)
+        code = process.wait()
+    if not code:
+        return code, None
+    if total > limit:
+        return code, head.decode(errors="replace") + marker + tail[-tail_size:].decode(errors="replace")
+    return code, (head + tail).decode(errors="replace")
+
+
+def _publish_report(run, report, exit_code, args, *, error=None, focused=None, timing=None):
+    """Derive and publish the optional view after the evidence is finalized."""
+    verdict = ("PASSED", "FAILED", "ERROR / INCOMPLETE")[exit_code]
+    try:
+        from test_report import write_report
+        from test_report_commands import FocusedCommands, standalone_rerun_argv
+        from test_support import TEST_RESULTS_HTML
+
+        destination = run / TEST_RESULTS_HTML
+
+        write_report(destination, run=run, report=report, exit_code=exit_code,
+                     selectors=args.suite, host=f"Standalone · {platform.system()} {platform.machine()}",
+                     engine=None, serial=False, rerun_argv=standalone_rerun_argv(args, python=sys.executable),
+                     elapsed_ms=timing["elapsed_ms"] if timing is not None else None, error=error,
+                     timing=timing if report is None else None,
+                     focused=FocusedCommands(**focused) if focused is not None else None)
+    except Exception as problem:
+        # A presentation failure cannot replace the authoritative test exit.
+        print(f"HTML report unavailable: {problem} | Evidence: {run}", file=sys.stderr, flush=True)
+        # Keep the actual verdict visible even when no HTML path can be advertised.
+        print(f"Tests: {verdict} (exit {exit_code}) | Evidence: {run}", flush=True)
+    else:
+        print(f"Tests: {verdict} (exit {exit_code}) | HTML: {destination}", flush=True)
+
+
 def main():
     """Preflight the complete selected closure, then run applicable phases in order."""
     parser = argparse.ArgumentParser(
         description=__doc__,
-        epilog=("Functional suites: " + ", ".join((*SUITES, "all"))
+        epilog=("Functional suites: " + ", ".join(FUNCTIONAL_PHASES)
                 + ". Quality suites: quality or quality-<slug>, optionally suffixed -allEnabled. Slugs: "
                 + ", ".join(QUALITY_SLUGS) + "."))
     add_suite_argument(parser, required=True)
@@ -399,75 +466,96 @@ def main():
             parser.error("--cache-root and --frozen-nonretail require --persistent-test-data")
         sys.path[:0] = [str(ROOT / name) for name in ("tools", "tests")]
         from current_generated_quality import run_quality
+
+        def final_report(run, report, exit_code):
+            _publish_report(run, report, exit_code, args)
+
         return run_quality(args.publication, args.cache_root, args.jobs,
                            selected_types=selected_types, all_enabled=all_enabled,
                            frozen_nonretail=args.frozen_nonretail,
                            persistent_test_data=args.persistent_test_data,
                            python_preflight=_python_prerequisites,
                            authenticate_publication=publication_products,
-                           run_id=args.run_id)
+                           run_id=args.run_id,
+                           final_report=final_report if args.run_id is None else None)
     if (args.jobs is not None or args.cache_root is not None or args.frozen_nonretail is not None
             or args.persistent_test_data):
         parser.error("--jobs, --cache-root, --frozen-nonretail and --persistent-test-data are only valid with quality suites")
+    phases = FUNCTIONAL_PHASES[suite]
+    base_suite = SMALL_SUITES.get(suite, suite)
+    rust_only = suite == "rust"
+    integration = "smoke" in phases
     run = evidence = None
-    from generated_evidence import atomic_json
+    from generated_evidence import Timing, atomic_json
 
+    timing = Timing()
+    inventory = env = node = cargo = budget = None
     selection_hash = None
+    inputs_authenticated = False
+    exit_code = 2
+    failure = None
     try:
-        inventory = suite_inventory()
-        _python_prerequisites(suite)
-        env = _environment(suite)
-        sys.path[:0] = env["PYTHONPATH"].split(os.pathsep)
-        integration = suite in ("integration", "all")
-        if suite in ("generated", "all", "integration"):
-            from generated_controls import generated_preflight
-            generated_preflight()
-        node = None
-        if suite in ("unit", "all", "integration"):
-            from browser_runtime import resolve_node
-            node = resolve_node()
-            # unittest's neutral Node containment case resolves through PATH too.
-            env["PATH"] = str(node.parent) + os.pathsep + env.get("PATH", "")
-            env["BARRY_PYTHON"] = str(Path(sys.executable).absolute())
-        proofs = {}
-        if integration:
-            from prepare_consumers import load_publication
-            selection = load_publication(args.publication.resolve(), verifier=publication_products)
-            selection_hash = selection.identity["sha256"]
-            proofs = selection.proofs
-            import rust_build_proof as proof
-            toolchain = proof.toolchain_dir(proof.STABLE)
-            cargo = toolchain / "bin/cargo"
-            rustc = toolchain / "bin/rustc"
-            if not cargo.is_file() or not rustc.is_file():
-                raise RuntimeError("Install the pinned Rust 1.99.1 toolchain explicitly with tools/provision_native.py --scope rust first")
-            env.update(CARGO_HOME=str(proof.cargo_home()), RUSTUP_HOME=str(proof.rustup_home()),
-                       RUSTC=str(rustc), RUSTDOC=str(toolchain / "bin/rustdoc"),
-                       BARRY_TEST_BACKEND="rust", BARRY_BUILD_PROOF=str(proofs["rust"]))
-            env["PATH"] = str(toolchain / "bin") + os.pathsep + env.get("PATH", "")
-            for target, path in proofs.items():
-                env[f"BARRY_{target.upper().replace('-', '_')}_BUILD_PROOF"] = str(path)
         run = create_test_run(ROOT / "build/test-runs", args.run_id)
-        scheduled = suite != "developer"
-        workers = None
-        if scheduled:
-            from functional_workers import resolve_workers
-            budget = resolve_workers()
-            workers = budget["workers"]
-            print("Functional worker budget:", json.dumps(budget, sort_keys=True), flush=True)
+        with timing.step("Preflight"):
+            if rust_only:
+                inventory = {}
+            else:
+                inventory = suite_inventory()
+                _python_prerequisites(base_suite)
+            env = _environment(base_suite)
+            sys.path[:0] = env["PYTHONPATH"].split(os.pathsep)
+            if base_suite == "generated" or integration:
+                from generated_controls import generated_preflight
+                generated_preflight()
+            if "node" in phases or integration:
+                from browser_runtime import resolve_node
+                node = resolve_node()
+                # unittest's neutral Node containment case resolves through PATH too.
+                env["PATH"] = str(node.parent) + os.pathsep + env.get("PATH", "")
+                env["BARRY_PYTHON"] = str(Path(sys.executable).absolute())
+            proofs = {}
+            if integration:
+                from prepare_consumers import load_publication
+                selection = load_publication(args.publication.resolve(), verifier=publication_products)
+                selection_hash = selection.identity["sha256"]
+                proofs = selection.proofs
+            if "rust" in phases:
+                import rust_build_proof as proof
+                toolchain = proof.toolchain_dir(proof.STABLE)
+                cargo = toolchain / "bin/cargo"
+                rustc = toolchain / "bin/rustc"
+                if not cargo.is_file() or not rustc.is_file():
+                    raise RuntimeError("Install the pinned Rust 1.99.1 toolchain explicitly with tools/provision_native.py --scope rust first")
+                env.update(CARGO_HOME=str(proof.cargo_home()), RUSTUP_HOME=str(proof.rustup_home()),
+                           RUSTC=str(rustc), RUSTDOC=str(toolchain / "bin/rustdoc"))
+                env["PATH"] = str(toolchain / "bin") + os.pathsep + env.get("PATH", "")
+            if integration:
+                env.update(BARRY_TEST_BACKEND="rust", BARRY_BUILD_PROOF=str(proofs["rust"]))
+                for target, path in proofs.items():
+                    env[f"BARRY_{target.upper().replace('-', '_')}_BUILD_PROOF"] = str(path)
+            scheduled = suite != "developer"
+            if rust_only:
+                # Preserve the snapshot's unfiltered, single-threaded libtest run.
+                workers = 1
+            elif scheduled:
+                from functional_workers import resolve_workers
+                budget = resolve_workers()
+                workers = budget["workers"]
+                print("Functional worker budget:", json.dumps(budget, sort_keys=True), flush=True)
         evidence = {"schema_version": 2 if scheduled else 1, "suite": suite,
                     "publication": str(args.publication.resolve()) if integration else None,
                     "publication_sha256": selection_hash, "commands": [], "qualification": False}
         if scheduled:
             evidence["workers"] = workers
         if integration:
-            from generated_smoke import prepare_products
-            prepared = prepare_products({target: proofs[target] for target in REQUIRED_PRODUCTS},
-                                        run / "preparation", publication=selection)
-            library = prepared["rust"]["product_artifacts"]["c_shared"]
-            env.update(BARRY_NATIVE_LIB=library, BARRY_NATIVE_LIBRARY=library)
-            for target in REQUIRED_PRODUCTS:
-                env[f"BARRY_{target.upper().replace('-', '_')}_CONSUMER_COMMANDS"] = str(run / "preparation" / f"{target}-commands.json")
+            with timing.step("Integration preparation"):
+                from generated_smoke import prepare_products
+                prepared = prepare_products({target: proofs[target] for target in REQUIRED_PRODUCTS},
+                                            run / "preparation", publication=selection)
+                library = prepared["rust"]["product_artifacts"]["c_shared"]
+                env.update(BARRY_NATIVE_LIB=library, BARRY_NATIVE_LIBRARY=library)
+                for target in REQUIRED_PRODUCTS:
+                    env[f"BARRY_{target.upper().replace('-', '_')}_CONSUMER_COMMANDS"] = str(run / "preparation" / f"{target}-commands.json")
         commands = []
         if scheduled:
             def driver(phase, *tool):
@@ -477,34 +565,40 @@ def main():
                         "--report", str(detail), *tool]
                 commands.append((phase, argv, detail))
 
-            if integration:
+            if "rust" in phases:
                 driver("rust", "--cargo", str(cargo))
-            driver("python")
-            if suite in ("unit", "all"):
+            if "python" in phases:
+                driver("python")
+            if "node" in phases:
                 driver("node", "--node", str(node))
             if integration:
                 smoke = [sys.executable, str(ROOT / "tools/generated_smoke.py"), "--output", str(run / "generated-smoke"),
                          "--publication", str(args.publication.resolve()),
                          "--functional-workers", str(budget["smoke_workers"])]
+                if suite in SMALL_SUITES:
+                    smoke.append("--small")
                 for target in REQUIRED_PRODUCTS:
                     smoke.extend(("--build-proof", f"{target}={proofs[target]}"))
                 commands.append(("smoke", smoke, None))
         else:
-            commands.append(("developer", [sys.executable, "-m", "unittest", "-v",
+            commands.append(("developer", [sys.executable, "-u", "-m", "unittest", "-v",
                                            *inventory["suites"][suite]], None))
         command_error = None
         for phase, command, detail in commands:
-            started = time.monotonic()
+            excerpt = None
             print("Running:", json.dumps(command), flush=True)
-            if scheduled:
-                code, interrupted = _run_scheduled(command, env)
-            else:
-                code = subprocess.run(command, cwd=ROOT, env=env, check=False).returncode
-                interrupted = None
-            row = {"argv": command, "returncode": code}
+            with timing.step(f"{phase.capitalize()} subprocess"):
+                if scheduled:
+                    code, interrupted = _run_scheduled(command, env)
+                else:
+                    code, excerpt = _run_developer(command, env)
+                    interrupted = None
+            row = {"argv": command, "returncode": code, "elapsed_ms": timing.steps[-1]["elapsed_ms"]}
+            if excerpt:
+                row["excerpt"] = excerpt
             evidence["commands"].append(row)
             if scheduled:
-                row.update(phase=phase, elapsed_ms=(time.monotonic() - started) * 1000)
+                row["phase"] = phase
                 print(f"Functional phase {phase}: exit={code} wall_ms={row['elapsed_ms']:.1f}",
                       flush=True)
                 if detail is not None:
@@ -518,36 +612,61 @@ def main():
                         row["detail_error"] = str(error)
                         command_error = f"{phase} phase evidence: {error}"
                 if interrupted is not None:
-                    command_error = command_error or f"{phase} received {interrupted} before shutdown"
+                    row["error"] = f"{phase} received {interrupted} before shutdown"
+                    command_error = command_error or row["error"]
                 if code not in (0, 1):
                     command_error = command_error or f"{phase} ended without an ordinary verdict (exit {code})"
             elif code < 0:
-                command_error = f"test command ended without an ordinary verdict (exit {code}): {command}"
+                command_error = row["error"] = f"test command ended without an ordinary verdict (exit {code})"
+            if command_error is not None:
+                evidence["command_error"] = command_error
             atomic_json(run / "results.json", evidence)
             if command_error is not None:
                 break
         if integration:
-            # Authenticates selected copies again; execution must not race a new
-            # publication or a mutable source/product/runtime replacement.
-            from prepare_consumers import authenticate_inputs
-            current_selection = load_publication(args.publication.resolve(), verifier=publication_products)
-            if current_selection.identity != selection.identity:
-                raise ValueError("publication selection changed during test execution")
-            for target in REQUIRED_PRODUCTS:
-                authenticate_inputs(run / "preparation" / f"{target}-commands.json", proofs[target],
-                                    required_targets=(target,), publication=current_selection)
+            with timing.step("Final publication and input authentication"):
+                # Authenticates selected copies again; execution must not race a new
+                # publication or a mutable source/product/runtime replacement.
+                from prepare_consumers import authenticate_inputs
+                current_selection = load_publication(args.publication.resolve(), verifier=publication_products)
+                if current_selection.identity != selection.identity:
+                    raise ValueError("publication selection changed during test execution")
+                for target in REQUIRED_PRODUCTS:
+                    authenticate_inputs(run / "preparation" / f"{target}-commands.json", proofs[target],
+                                        required_targets=(target,), publication=current_selection)
+                inputs_authenticated = True
         if command_error is not None:
             raise RuntimeError(command_error)
-        evidence["passed"] = all(row["returncode"] == 0 for row in evidence["commands"])
+        evidence.update(passed=all(row["returncode"] == 0 for row in evidence["commands"]),
+                        timing=timing.snapshot())
         atomic_json(run / "results.json", evidence)
         print(run / "results.json")
-        return 0 if evidence["passed"] else 1
+        exit_code = 0 if evidence["passed"] else 1
     except (OSError, ValueError, RuntimeError, KeyError, KeyboardInterrupt) as error:
+        failure = f"{type(error).__name__}: {error}"
         if run is not None and evidence is not None:
-            evidence.update(passed=False, error=f"{type(error).__name__}: {error}")
-            atomic_json(run / "results.json", evidence)
-            print(run / "results.json")
-        parser.exit(2, f"public test preflight/authentication: {error}\n")
+            evidence.update(passed=False, error=failure, timing=timing.snapshot())
+            try:
+                atomic_json(run / "results.json", evidence)
+            except (OSError, ValueError, RuntimeError, KeyboardInterrupt) as write_error:
+                diagnostic = f"writing {run / 'results.json'}: {type(write_error).__name__}: {write_error}"
+                print(diagnostic, file=sys.stderr)
+                failure = f"{failure}; {diagnostic}"
+            else:
+                print(run / "results.json")
+        print(f"public test preflight/authentication: {error}", file=sys.stderr)
+    if run is not None and args.run_id is None:
+        focused = None
+        if inventory is not None and env is not None:
+            focused = dict(root=ROOT, suite=suite, python=sys.executable, inventory=inventory,
+                           environment=env, node=node, cargo=cargo,
+                           publication=evidence["publication"] if inputs_authenticated else None,
+                           publication_sha256=selection_hash if inputs_authenticated else None,
+                           proofs=proofs if inputs_authenticated else None,
+                           smoke_workers=budget["smoke_workers"] if inputs_authenticated else None)
+        _publish_report(run, evidence, exit_code, args, error=failure, focused=focused,
+                        timing=evidence["timing"] if evidence is not None else timing.snapshot())
+    return exit_code
 
 
 if __name__ == "__main__":

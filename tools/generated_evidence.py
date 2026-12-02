@@ -5,9 +5,47 @@
 from __future__ import annotations
 import base64
 import hashlib
+import math
 import os
+import time
+from contextlib import contextmanager
 from pathlib import Path
 import test_support
+
+
+def valid_duration(value):
+    return type(value) in (int, float) and value >= 0 and (
+        type(value) is int or math.isfinite(value))
+
+
+def validate_timing(timing):
+    if (type(timing) is not dict or not valid_duration(timing.get("elapsed_ms"))
+            or type(timing.get("steps")) is not list
+            or any(type(step) is not dict or not isinstance(step.get("name"), str)
+                   or not step["name"] or not valid_duration(step.get("elapsed_ms"))
+                   for step in timing["steps"])):
+        raise ValueError("invalid native test timing")
+
+
+class Timing:
+    def __init__(self):
+        self.started = time.monotonic()
+        self.steps = []
+
+    def observe(self, name, elapsed_ms):
+        self.steps.append({"name": name, "elapsed_ms": elapsed_ms})
+
+    @contextmanager
+    def step(self, name):
+        started = time.monotonic()
+        try:
+            yield
+        finally:
+            self.observe(name, (time.monotonic() - started) * 1000)
+
+    def snapshot(self):
+        return {"elapsed_ms": (time.monotonic() - self.started) * 1000,
+                "steps": self.steps.copy()}
 
 
 def check_output_path(path):

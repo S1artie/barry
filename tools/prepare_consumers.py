@@ -28,8 +28,10 @@ _NATIVE_PLATFORM_SOURCE = ROOT / "src/python/src/barry/native.py"
 _EXECUTION_SOURCES = tuple(ROOT / "tools" / name for name in (
     "prepare_consumers.py", "test_support.py", "runtime_identity.py",
     "rust_build_proof.py", "consumers.py", "raw_protocol.py",
-    "generated_controls.py", "generated_smoke.py", "generated_special_cases.py", "test.py",
+    "generated_controls.py", "generated_smoke.py", "generated_smoke_presentation.py",
+    "generated_special_cases.py", "test.py",
     "functional_workers.py", "functional_test_phase.py", "container_test_reports.py",
+    "functional_node_reporter.mjs",
     "isolated_worker.py", "generated_evidence.py", "independent_decoding_audit.py",
     "consumer_receipts.py", "generated_decoding_quality.py", "qualification_runtime.py",
     "current_generated_quality.py",
@@ -305,7 +307,7 @@ def _prepared_command_scope(commands, required_targets, *, raw_stdin=False):
             or evaluation != {target: [*normal[target], *flags]}):
         raise ValueError("incomplete readiness-enabled scoped consumer commands")
     if any(arg in ("--ready", "--raw-stdin", "--localize", "--decode-regions", "--self-test",
-                   "--self-test-localization", "--self-test-decode-regions") for arg in normal[target]):
+                   "--self-test-localization", "--self-test-decode-regions", "--self-test-small") for arg in normal[target]):
         raise ValueError("prepared command must have no operation, readiness or transport flags")
     allocation = commands.get("allocation")
     if not isinstance(allocation, dict):

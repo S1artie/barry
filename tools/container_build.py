@@ -21,6 +21,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 
 import build as public_build
 import check_release
@@ -30,6 +31,7 @@ from llvm_lipo import DOCUMENT as LIPO_CUSTODY
 import rust_build_proof as proof
 import test as public_test
 from native_tools import JNI_PLATFORMS, IOS_SLICES
+from test_support import TEST_RESULTS_HTML
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_STATE = "build/container-source-before.json"
@@ -351,11 +353,11 @@ def _run_suite(pending, suites, publication, publication_hash, selection, host):
         raise ValueError(f"container test run already exists: {run_id}")
     run = pending / "tests" / run_id
     run.mkdir(parents=True, exist_ok=False)
-    exit_code = _stream_runner(
-        [str(_python()), "tools/test.py", "--suite", *suites, "--publication", str(publication),
-         "--run-id", run_id],
-        run / "runner.log",
-    )
+    argv = [str(_python()), "tools/test.py", "--suite", *suites, "--publication", str(publication),
+            "--run-id", run_id]
+    started = time.monotonic()
+    exit_code = _stream_runner(argv, run / "runner.log")
+    elapsed_ms = (time.monotonic() - started) * 1000
     if exit_code not in ATTEMPT_STATUS:
         raise RuntimeError(f"container test runner exited without a suite verdict: {exit_code}")
     native = _member(ROOT, relative)
@@ -369,17 +371,18 @@ def _run_suite(pending, suites, publication, publication_hash, selection, host):
             _copy(source, run / name)
     report = validate_native_report(run, suites=suites, exit_code=exit_code,
                                     publication=str(publication), publication_sha256=publication_hash)
-    attempt = run / "attempt.json"
-    _write(attempt, {
-        "schema_version": 1, "run_id": run_id, "host": host,
+    attempt = {
+        "schema_version": 2, "run_id": run_id, "host": host,
         "library_version": selection["library_version"], "publication_sha256": publication_hash,
         "suites": list(suites), "exit_code": exit_code, "status": ATTEMPT_STATUS[exit_code],
         "qualification": False,
+        "elapsed_ms": elapsed_ms,
         "files": {name: proof.facts(run / name) for name in ("runner.log", *REPORT_MEMBERS)
                   if (run / name).is_file()},
-    })
+    }
+    _write(run / "attempt.json", attempt)
     _summarize_attempt(run, report, suites, exit_code)
-    return exit_code, proof.facts(attempt)["sha256"]
+    return run, report, attempt
 
 
 def _compatibility_evidence(stage, host):
@@ -431,7 +434,7 @@ def _deliver(pending, output):
         raise
 
 
-def export_release(output: Path, *, suites: tuple[str, ...], serial=False) -> None:
+def export_release(output: Path, *, suites: tuple[str, ...], serial=False, engine="docker") -> None:
     """Deliver the verified release or a finalized diagnostics-only failed attempt."""
     from functional_workers import process_capacity
 
@@ -447,15 +450,18 @@ def export_release(output: Path, *, suites: tuple[str, ...], serial=False) -> No
         temporary = Path(temporary)
         pending = temporary / "result"
         pending.mkdir()
-        exit_code, attempt_hash = (_run_suite(pending, suites, publication, publication_hash, selection, host)
-                                   if suites else (0, None))
+        run = attempt_hash = None
+        if suites:
+            run, report, attempt = _run_suite(pending, suites, publication, publication_hash, selection, host)
         _source_unchanged()
         _selection(workers)
         if proof.facts(publication)["sha256"] != publication_hash:
             raise ValueError("publication changed during container verification")
-        if exit_code:
+        if run is not None and attempt["exit_code"]:
             _deliver(pending, output)
             return
+        if run is not None:
+            attempt_hash = proof.facts(run / "attempt.json")["sha256"]
         _write(ROOT / "build/container-build.json", {
             "schema_version": 2, "host": host, "publication_sha256": publication_hash,
             "suites": list(suites), "attempt_sha256": attempt_hash, "qualification": False,
@@ -488,10 +494,16 @@ def export_release(output: Path, *, suites: tuple[str, ...], serial=False) -> No
         _authenticate_staged(stage, workers)
         product_name, raw_name = archive_names(selection["library_version"])
         dist = stage / "dist"
-        write_archive(pending / product_name, dist, (p for p in dist.rglob("*") if p != dist / "publication.json"))
         write_archive(pending / raw_name, stage, chain(
             (dist, stage / "build", generation.parent, generation, stage / "build/container-build.json"),
             dist.rglob("*"), generation.rglob("*")))
+        if run is not None:
+            from test_report import write_container_report
+
+            html = dist / TEST_RESULTS_HTML
+            write_container_report(html, run=run, report=report, attempt=attempt, engine=engine, serial=serial)
+            html.chmod(0o644)
+        write_archive(pending / product_name, dist, (p for p in dist.rglob("*") if p != dist / "publication.json"))
         _source_unchanged()
         _deliver(pending, output)
 
@@ -508,6 +520,7 @@ def main():
             command.add_argument("--output", type=Path, required=True)
         if name != "provision":
             command.add_argument("--serial", action="store_true")
+            command.add_argument("--engine", choices=("docker", "podman"), default="docker")
     args = parser.parse_args()
     try:
         suites = public_test.decode_suites_json(args.suites_json) if hasattr(args, "suites_json") else ()
@@ -518,7 +531,7 @@ def main():
     elif args.phase in ("export", "build-and-export"):
         if args.phase == "build-and-export":
             build(serial=args.serial)
-        export_release(args.output, suites=suites, serial=args.serial)
+        export_release(args.output, suites=suites, serial=args.serial, engine=args.engine)
     elif args.phase == "build":
         build(serial=args.serial)
     else:

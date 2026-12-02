@@ -192,11 +192,12 @@ def fake_preflight(root, *, count=1):
           patch.object(quality, '_physical_cores', return_value=('fixture', 2)),
           redirect_stderr(io.StringIO())):
         def invoke(cache=None, *, selected_types=('CODE_128',), all_enabled=False, suite_args=None,
-                   persistent=True, jobs=1):
+                   persistent=True, jobs=1, final_report=None):
             if suite_args is None:
                 code = quality.run_quality(publication, cache, jobs, selected_types=selected_types,
                                            all_enabled=all_enabled, python_preflight=lambda suite: None,
-                                           authenticate_publication=authenticate, persistent_test_data=persistent)
+                                           authenticate_publication=authenticate, persistent_test_data=persistent,
+                                           final_report=final_report)
             else:
                 args = ['test.py', '--suite', *suite_args, '--publication', str(publication), '--jobs', str(jobs)]
                 if persistent:
@@ -665,6 +666,9 @@ class PolicyAndReportTests(unittest.TestCase):
                     executed.assert_called_once()
                     self.assertEqual((code, report['exit_code']), (expected, expected))
                     self.assertEqual((report['complete'], report['passed']), (expected != 2, expected == 0))
+                    stages = [step['name'] for step in report['timing']['steps']]
+                    self.assertLess(stages.index('ordinary-replay'), stages.index('named-case-checking'))
+                    self.assertLess(stages.index('named-case-checking'), stages.index('final-authentication'))
                     self.assertEqual(len(rows), 2)
                     expected_cells = {
                         'success': ['2', '0', '0', '0', '0'],
@@ -738,12 +742,13 @@ class PolicyAndReportTests(unittest.TestCase):
         self.assertEqual({row['symbology'] for row in rows}, set(types))
         self.assertEqual(report['per_type']['CODE_128']['counts_by_status'], dict.fromkeys(statuses, 1))
         self.assertEqual(report['per_type']['CODE_39']['counts_by_status'], {'success': 1})
-        header, first, second, third, compact, full, legend = stdout.getvalue().splitlines()
+        header, first, second, third, compact, full, legend, delivery = stdout.getvalue().splitlines()
         self.assertRegex(header, r'^Symbology\s+Success\s+Fail\s+Deadline misses\s+Error\s+Not run$')
         self.assertEqual(first.split(), ['CODE_128', '1', '3', '2', '0', '0'])
         self.assertEqual(second.split(), ['CODE_39', '1', '0', '0', '0', '0'])
         self.assertEqual(third.split(), ['AZTEC', '1', '0', '0', '0', '0'])
         self.assertIn('deadline + over_budget', legend)
+        self.assertRegex(delivery, r'^Tests: FAILED \(exit 1\) \| HTML: .+/report\.html$')
 
     def test_preflight_failure_prints_no_ordinary_rows(self):
         with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()) as stdout:
@@ -763,6 +768,30 @@ class PolicyAndReportTests(unittest.TestCase):
         self.assertIn('phase=preflight start: mode=all-enabled selected_types=CODE_128',
                       stderr.getvalue().splitlines()[0])
         self.assertEqual(stdout.getvalue(), 'No ordinary quality results available.\n')
+        self.assertEqual([step['name'] for step in report['timing']['steps']], ['preflight', 'finalizing'])
+
+    def test_final_callback_observes_late_progress_failure_after_result_update(self):
+        observed = []
+        emit = quality.Progress._emit
+
+        def fail_final(progress, label, detail):
+            if label == 'error':
+                progress.error = 'final progress stream failed'
+            else:
+                emit(progress, label, detail)
+
+        def capture(run, report, exit_code):
+            observed.append((report, exit_code))
+            self.assertEqual(test_support.read_json(run / 'results.json')['errors'], report['errors'])
+
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()):
+            with (fake_preflight(Path(directory)) as (_, invoke),
+                  patch.object(quality, 'generated_preflight', side_effect=ValueError('writer unavailable')),
+                  patch.object(quality.Progress, '_emit', fail_final)):
+                code, report, _ = invoke(persistent=False, final_report=capture)
+        (final, final_code), = observed
+        self.assertEqual((code, final_code, final['exit_code']), (2, 2, 2))
+        self.assertEqual(report['errors'][-1], 'progress reporting: final progress stream failed')
 
     def test_container_quality_run_id_selects_exclusive_report_and_canonical_cohorts(self):
         run_id = '20261129T010203Z-0123456789ab'
@@ -1262,6 +1291,7 @@ class ProgressTests(unittest.TestCase):
                     elapsed = seconds
                     ticks.responses.put(False)
                     self.assertEqual(ticks.waits.get(timeout=5), 5.)
+                progress.stage('preparing', 'preparing another family')
                 progress.stage('scanning', 'scanning 0/3 (0.0%), in_flight=2/2, strict_successes=0')
                 elapsed = 115.
                 ticks.responses.put(False)
@@ -1272,12 +1302,17 @@ class ProgressTests(unittest.TestCase):
                 self.assertEqual(ticks.waits.get(timeout=5), 5.)
             finally:
                 progress.stop()
+            timing = progress.timing_snapshot()
             ticks.responses.put(False)
             lines = [line for line in output.getvalue().splitlines() if 'heartbeat' in line]
         self.assertEqual(len(lines), 4)
         self.assertTrue(all('phase=preparing' in line and 'preparing QR_CODE (10/13)' in line for line in lines[:2]))
         self.assertIn('scanning 0/3', lines[2])
         self.assertIn('scanning 1/3', lines[3])
+        self.assertEqual(timing['steps'], [{'name': 'preflight', 'elapsed_ms': 0.},
+                                           {'name': 'preparing', 'elapsed_ms': 10000.},
+                                           {'name': 'preparing', 'elapsed_ms': 0.},
+                                           {'name': 'scanning', 'elapsed_ms': 10000.}])
 
 
 class CurrentCacheTests(unittest.TestCase):

@@ -18,14 +18,23 @@ import os
 from pathlib import Path
 import signal
 import subprocess
+import sys
 from threading import Lock
+from time import monotonic_ns
 
 
 from current_generated_quality import ALL_ENABLED_BUDGET_MS
 from functional_workers import AdmissionCancelled, Job, SharedGate, positive_workers, run_jobs, session_shard_count
-from generated_evidence import DurableRows, atomic_json
+from generated_evidence import DurableRows, Timing, atomic_json
+from generated_smoke_presentation import named_cases, ordinary_groups
+from generated_special_cases import comparison_error
 
 TARGETS = ("rust", "java", "wasm", "wasm-threads")
+DEPLOYMENTS = ("rust", "c-static", "c-shared", "ctypes", "java", "wasm", "wasm-threads")
+OPERATIONS = ("scan", "decode_regions", "find_regions")
+SMALL_FAMILY = "ITF"
+SMALL_WITNESS = "itf-iata-00123"
+SMALL_NAMED_CASE = "itf-iata-reversed"
 _BROWSER_TARGETS = ("wasm", "wasm-threads")
 _STARTUP_WATCHDOG = 60
 _FINITE_WATCHDOG = 120
@@ -253,13 +262,15 @@ def _retail_cases(controls, operation):
     yield "retail-padded", two, only
 
 
-def _itf_cases(control):
+def _itf_cases(control, *, small=False):
     from raw_protocol import single_symbology_mask
 
-    for invalid in ({"symbology_mask": 0x3fff0}, {"symbology_mask": 0, "itf_subtypes": 8},
-                    {"symbology_mask": 0, "itf_min_length": -1}, {"itf_max_length": -2},
-                    {"itf_min_length": 5, "itf_max_length": 4}):
-        yield "itf-invalid-option", control, invalid
+    yield "itf-invalid-option", control, {"symbology_mask": 0x3fff0}
+    if not small:
+        for invalid in ({"symbology_mask": 0, "itf_subtypes": 8},
+                        {"symbology_mask": 0, "itf_min_length": -1}, {"itf_max_length": -2},
+                        {"itf_min_length": 5, "itf_max_length": 4}):
+            yield "itf-invalid-option", control, invalid
     checked = {"symbology_mask": single_symbology_mask("ITF"), "itf_subtypes": 2,
                "itf_min_length": 5, "itf_max_length": 5}
     yield "itf-deadline", control, {**checked, "budget_ms": 1}
@@ -330,14 +341,16 @@ def _browser_proof(command, *, wire=None, timeout):
     return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
-def _browser_selftest(target, command, outcome):
-    command = [*command, "--self-test"]
+def _browser_selftest(target, command, outcome, *, small=False):
+    command = [*command, "--self-test-small" if small else "--self-test"]
     proof = _browser_proof(command, timeout=480)
     outcome.update(command=command, exit_code=proof.returncode, stdout=proof.stdout, stderr=proof.stderr)
     if proof.returncode != 0:
         raise AssertionError(f"browser subtype selftest exited {proof.returncode}: {proof.stderr}")
     expected = {"self_test": True, "operation": "scan", "engine": command[command.index("--engine") + 1],
                 "execution": "threads" if target == "wasm-threads" else "serial"}
+    if small:
+        expected["profile"] = "small"
     if json.loads(proof.stdout) != expected:
         raise AssertionError("browser subtype selftest did not acknowledge the selected runtime")
 
@@ -365,7 +378,7 @@ def _require_body(result, control, present, family):
         if not any(polygon_iou(region["corners"], control["corners"]) >= .80 for region in regions):
             raise AssertionError(f"{family} body was not localized")
     elif regions:
-        raise AssertionError(f"negative {family} control produced a region")
+        raise comparison_error(f"negative {family} control produced a region", "Region count", 0, len(regions))
 
 
 def _check_multi(result, control):
@@ -376,7 +389,7 @@ def _check_multi(result, control):
     records = result["barcodes"]
     bodies = control["bodies"]
     if len(records) != len(bodies):
-        raise AssertionError("wrong number of independently decoded bodies")
+        raise comparison_error("wrong number of independently decoded bodies", "Body count", len(bodies), len(records))
     edges = []
     for record in records:
         compatible = []
@@ -499,7 +512,16 @@ def _cpp_witness(cpp, flag, control, directory, outcome):
         raise AssertionError("C++ witness did not acknowledge the ABI and operation coverage")
 
 
-def run_smoke(proofs, output, *, symbologies=None, special_only=False, publication=None, workers=1):
+def _record_count(records):
+    return len(records) if isinstance(records, (list, tuple)) else None
+
+
+def _participants(result):
+    execution = result.get("execution")
+    return execution.get("participants_used") if isinstance(execution, dict) else None
+
+
+def run_smoke(proofs, output, *, symbologies=None, special_only=False, publication=None, workers=1, small=False):
     """Write evidence in a fresh directory and return true only if every call passes.
 
     A transport failure is recorded for each affected attempt, never retried with
@@ -517,42 +539,70 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
     if type(workers) is not int or workers < 1:
         raise ValueError("functional workers must be a positive integer")
 
-    selected_types = select_types(symbologies)
+    if small and (symbologies is not None or special_only):
+        raise ValueError("small smoke has a fixed input selection")
+    selected_types = [SMALL_FAMILY] if small else select_types(symbologies)
     named_dotcode = "DOTCODE" in selected_types
     named_retail = "EAN_UPC" in selected_types
     named_itf = "ITF" in selected_types
     named_databar = "GS1_DATABAR" in selected_types
     named_families = [name for name in _FAMILY_WITNESSES if name in selected_types]
     named_geometry = named_dotcode or named_retail or named_itf or named_databar or bool(named_families)
-    named_operations = ("scan", "decode_regions", "find_regions") if named_geometry else ("scan", "decode_regions")
+    named_operations = OPERATIONS if named_geometry else OPERATIONS[:2]
     named_options = {"operations": named_operations, **({"dotcode_both_masks": True} if named_dotcode else {})}
+    named_scope = {"case_id": SMALL_NAMED_CASE} if small else {}
 
     output = Path(output).resolve()
     if output.exists():
         raise ValueError(f"refusing existing smoke directory: {output}")
     if publication is None:
         publication = ROOT / "dist/publication.json"
-    generated_preflight()
-    output.mkdir(parents=True, exist_ok=False)
+    timing = Timing()
+    with timing.step("preflight"):
+        generated_preflight()
+        output.mkdir(parents=True, exist_ok=False)
     report = {"schema_version": 2, "kind": "generated-functional-smoke", "qualification": False,
               "proofs": {key: str(value) for key, value in proofs.items()}, "outcomes": [], "errors": [],
               "selected_types": selected_types, "special_only": special_only,
               "passed": False, "executable_transport_watchdogs_seconds": {
                   "initialization": _STARTUP_WATCHDOG, "finite_request": _FINITE_WATCHDOG,
                   "unlimited_request": _UNLIMITED_WATCHDOG}}
+    if small:
+        report["profile"] = "small"
     report_path = output / "results.json"
     journal_path = output / "outcomes.jsonl"
     journal = DurableRows(journal_path)
     recorder = Lock()
     ordinals = {}
+    ordinary_details, named_details = {}, []
     gate = SharedGate()
 
-    def retain(collection, owner, row):
+    def retain(collection, owner, row, detail=None):
         key = collection, owner
         with recorder:
             ordinal = ordinals.get(key, 0)
             journal.append({"collection": collection, "owner": owner, "ordinal": ordinal, "row": row})
             ordinals[key] = ordinal + 1
+            if detail is not None:
+                ordinary_details[owner, ordinal] = detail
+
+    def snapshot_comparison(mismatch):
+        if mismatch is not None:
+            try:
+                encoded = _canonical(mismatch)
+            except (TypeError, ValueError):
+                return None
+            if len(encoded) <= 4096:  # _canonical emits ASCII.
+                return json.loads(encoded)
+        return None
+
+    def describe(project, *args, default):
+        try:
+            return project(*args)
+        except (LookupError, TypeError, ValueError) as error:
+            # Optional prose cannot invalidate a finished test attempt.
+            print(f"Smoke report intent unavailable ({project.__name__}): {error}", file=sys.stderr)
+            return default
 
     def checkpoint(*, final=False):
         """Only the coordinator materializes the original ordered report, after owners drain."""
@@ -573,28 +623,53 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
                             and all(row["passed"] for row in report["outcomes"])
                             and report.get("special_cases", {}).get("complete") is True
                             and report["special_cases"]["passed"] is True)
+        if final:
+            report["timing"] = timing.snapshot()
+            report["presentation"] = {
+                "schema_version": 1,
+                "ordinary_groups": describe(ordinary_groups, report.get("ordinary_plan", ()), default={}),
+                "named_cases": describe(named_cases, presented_cases, named_operations, default=[])
+                if bundle is not None else [],
+                "ordinary_details": [
+                    {"ordinal": index, **ordinary_details[owner, ordinal]}
+                    for index, (owner, ordinal, _) in enumerate(collections["outcomes"], 1)
+                    if (owner, ordinal) in ordinary_details
+                ],
+                "named_details": sorted(named_details, key=lambda row: (
+                    row["target"], row["operation"], row["symbology"], row["case_id"], row["selection"] or "")),
+            }
         atomic_json(report_path, report)
 
     @contextmanager
     def ordinary_case(owner, outcome, *, finite=False, stage="invocation/ownership"):
         with gate.hold(exclusive=finite):
+            detail = None
             try:
                 yield
             except AdmissionCancelled:
                 raise
             except Exception as error:
-                if not isinstance(error, AssertionError) or "independent snapshot" in str(error):
+                infrastructure = not isinstance(error, AssertionError) or "independent snapshot" in str(error)
+                if infrastructure:
                     retain("errors", owner, {"target": outcome["target"], "operation": outcome["operation"],
                                             "stage": stage, "error": str(error)})
                 outcome.update(passed=False, error=f"{type(error).__name__}: {error}")
+                detail = {"status": "error" if infrastructure else "failed"}
+                if (mismatch := snapshot_comparison(getattr(error, "mismatch", None))) is not None:
+                    detail["mismatch"] = mismatch
             else:
                 outcome["passed"] = True
-            retain("outcomes", owner, outcome)
+            retain("outcomes", owner, outcome, detail)
 
     def probe(key, target, stage, run, *args, **details):
         outcome = {"target": target, **details}
+        started = monotonic_ns()
         try:
-            run(*args, outcome)
+            try:
+                run(*args, outcome)
+            finally:
+                outcome["elapsed_ms"] = (monotonic_ns() - started) / 1e6
+                timing.observe(f"witness probe: {target}/{stage}", outcome["elapsed_ms"])
             outcome["passed"] = True
         except Exception as error:
             outcome.update(passed=False, error=f"{type(error).__name__}: {error}")
@@ -602,6 +677,7 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
         retain(key, 0, outcome)
 
     bundle = None
+    presented_cases = ()
     deployments = []
     special_started = False
     rust_native = None
@@ -616,22 +692,33 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
             for target, command in deployments
         ]
 
+    def record_named_mismatch(detail):
+        if (mismatch := snapshot_comparison(detail["mismatch"])) is not None:
+            with recorder:
+                named_details.append({**detail, "mismatch": mismatch})
+
     def run_named(blocked_reason=None):
         # Keep the executor's evidence available even if independent replay rejects it.
-        report["special_cases"] = execute_special_cases(
-            bundle, named_deployments(), blocked_reason=blocked_reason, workers=workers, allocations=weights,
-            shard_processes=True, request_timeout=_UNLIMITED_WATCHDOG,
-            **named_options)
-        report["special_cases"] = authenticate_special_cases(
-            report["special_cases"], output_root=output, expected_types=selected_types,
-            expected_calls=[(target, operation) for target, _ in deployments for operation in named_operations],
-            dotcode_both_masks=named_dotcode, workers=workers, allocations=None if blocked_reason else weights,
-            shard_processes=True)
+        with timing.step("named execution"):
+            report["special_cases"] = execute_special_cases(
+                bundle, named_deployments(), blocked_reason=blocked_reason, workers=workers, allocations=weights,
+                shard_processes=True, request_timeout=_UNLIMITED_WATCHDOG,
+                on_timing=lambda key, ms: timing.observe(f"named owner: {key}", ms),
+                on_mismatch=record_named_mismatch, **named_options, **named_scope)
+        with timing.step("named authentication"):
+            report["special_cases"] = authenticate_special_cases(
+                report["special_cases"], output_root=output, expected_types=selected_types,
+                expected_calls=[(target, operation) for target, _ in deployments for operation in named_operations],
+                dotcode_both_masks=named_dotcode, workers=workers, allocations=None if blocked_reason else weights,
+                shard_processes=True, **named_scope)
 
     try:
-        products = prepare_products(proofs, output / "preparation", publication=publication)
-        bundle = prepare_special_cases(output, selected_types, workers=workers)
+        with timing.step("deployment and named input preparation"):
+            products = prepare_products(proofs, output / "preparation", publication=publication)
+            bundle = prepare_special_cases(output, selected_types, workers=workers)
         report["special_case_inputs"] = {key: bundle[key] for key in ("marker", "selected_types", "datasets")}
+        presented_cases = ([case for case in bundle["cases"] if case["case_id"] == SMALL_NAMED_CASE]
+                           if small else bundle["cases"])
         for target, auth in products.items():
             command = auth["commands"]["evaluation_commands"][target]
             deployments.append((target, command))
@@ -653,10 +740,16 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
         retail_controls = []
         itf_controls = []
         family_controls = {}
-        if special_only:
-            controls = []
-        else:
-            manifest = prepare_controls(output / "controls", workers=workers)
+        controls = []
+        if small:
+            # Reuse the authenticated raw plane; do not generate the full ordinary catalogue.
+            case, = (case for case in bundle["cases"] if case["case_id"] == SMALL_WITNESS)
+            path = Path(case["entry"]["path"])
+            directory = path.parent
+            itf_witness = {**case["control"], "file": path.name, "role": SMALL_WITNESS}
+        elif not special_only:
+            with timing.step("ordinary input preparation"):
+                manifest = prepare_controls(output / "controls", workers=workers)
             controls = [control for control in manifest["controls"]
                         if SYMBOLOGY_IDS[control["symbology"]] in selected_types]
             if "AZTEC" in selected_types:
@@ -710,7 +803,7 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
                         control["role"]: {key: value for key, value in control.items() if key not in ("file", "role")}
                         for control in itf_controls} != expected:
                     raise ValueError("named ITF controls differ from the independent source corpus")
-                itf_witness = next(control for control in itf_controls if control["role"] == "itf-iata-00123")
+                itf_witness = next(control for control in itf_controls if control["role"] == SMALL_WITNESS)
             for family in named_families:
                 group, witnesses = _FAMILY_WITNESSES[family]
                 family_controls[family] = _authenticated_named_controls(controls, manifest[group], bundle, family)
@@ -719,6 +812,7 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
             directory = output / "controls"
             report["controls_sha256"] = hashlib.sha256((directory / "controls.json").read_bytes()).hexdigest()
 
+        if not special_only:
             cpp_cases = []
             raw_cases = []
             if named_itf:
@@ -751,10 +845,11 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
                     if command is not None:
                         probe("raw10", target, "raw10 malformed-wire witness", _raw10_witness,
                               target, command, raw_requests, directory)
-            if named_families or named_databar:
+            if small or named_families or named_databar:
                 for target in ("wasm", "wasm-threads"):
                     if target in products:
-                        probe("browser_selftests", target, "browser public API subtype selftest", _browser_selftest,
+                        browser_probe = partial(_browser_selftest, small=True) if small else _browser_selftest
+                        probe("browser_selftests", target, "browser public API selftest", browser_probe,
                               target, products[target]["commands"]["selftest_commands"][target])
 
         def run_owner(owner, target, command, operation, mask, requests):
@@ -790,7 +885,7 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
                     outcome = {"target": target, "operation": operation, "control": control["file"],
                                "check": label, "options": opts}
                     with ordinary_case(owner, outcome):
-                        path = output / "controls" / control["file"]
+                        path = directory / control["file"]
                         data = path.read_bytes()
                         entry = {"path": str(path), **{key: control[key] for key in ("width", "height", "stride")}}
                         regions = control_regions(control) if operation == "decode_regions" else None
@@ -810,7 +905,7 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
                     outcome = {"target": target, "operation": operation, "control": control["file"],
                                "check": label, "options": options}
                     with ordinary_case(owner, outcome, finite=bool(options.get("budget_ms")), stage=label):
-                        path = output / "controls" / control["file"]
+                        path = directory / control["file"]
                         data = path.read_bytes()
                         width, height, stride = (control[k] for k in ("width", "height", "stride"))
                         if check == "padded":
@@ -827,18 +922,23 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
                             except ValueError:
                                 outcome["rejected"] = True
                             else:
-                                raise AssertionError("invalid selection accepted")
+                                raise comparison_error("invalid selection accepted", "Invalid request",
+                                                       "Rejected", "Accepted")
                         else:
                             result = invoke(data, entry, regions, options)
                             outcome["result"] = result
                             snapshots.append((result, _canonical(result)))
                             expected = _request_echo(options, mask, 32 if regions is None else len(regions))
                             if _canonical(result.get("request_options")) != _canonical(expected):
-                                raise AssertionError(f"{family} response lost the submitted selection words")
+                                raise comparison_error(f"{family} response lost the submitted selection words",
+                                                       "Request options", expected, result.get("request_options"))
                             if check == "deadline" and family in ("itf", "qr", "pdf417"):
                                 field = "regions" if operation == "find_regions" else "barcodes"
                                 if result[field] or result["execution"]["participants_used"]:
-                                    raise AssertionError(f"expired {family} request entered recognition")
+                                    raise comparison_error(
+                                        f"expired {family} request entered recognition", "Expired request work",
+                                        {"records": 0, "participants_used": 0},
+                                        {"records": _record_count(result[field]), "participants_used": _participants(result)})
                             elif (family in ("retail", "itf", "qr", "pdf417")
                                   or family == "dotcode" and check in ("only", "all-enabled", "databar-and-dotcode", "padded")
                                   or family == "databar" and check in ("only", "all-enabled", "subtypes")):
@@ -859,17 +959,21 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
                                 check_control_result(result, control, operation)
                                 if family == "maxicode":
                                     from barry.geometry import polygon_iou
-                                    if polygon_iou(result["barcodes"][0]["corners"], control["corners"]) < .80:
-                                        raise AssertionError("MaxiCode body polygon IoU below .80")
+                                    overlap = polygon_iou(result["barcodes"][0]["corners"], control["corners"])
+                                    if overlap < .80:
+                                        raise comparison_error("MaxiCode body polygon IoU below .80",
+                                                               "Body polygon IoU", "At least 0.80", overlap)
                             elif check == "old-subset":
                                 if any(record.get("symbology") == family.upper() for record in result["barcodes"]):
                                     raise AssertionError(f"explicit old subset admitted {family}")
                             elif result.get("barcodes") != []:
                                 raise AssertionError(f"negative, empty or expired {family} request emitted a barcode")
                             if check == "empty" and result.get("complete") is not True:
-                                raise AssertionError("empty format selection must finish without search")
+                                raise comparison_error("empty format selection must finish without search",
+                                                       "Complete", True, result.get("complete"))
                             if check == "deadline" and result.get("stop_reason") != "deadline":
-                                raise AssertionError("expired request lost its original deadline")
+                                raise comparison_error("expired request lost its original deadline",
+                                                       "Stop reason", "deadline", result.get("stop_reason"))
                         require_snapshots(f"prior independent snapshot changed during {family} reuse")
                 padded_checks = [(check, control, options) for check, control, options in requests
                                  if check in _PADDED_NAMES]
@@ -878,7 +982,7 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
                 independent = padded_checks[0][1]
                 with gate.hold():
                     try:
-                        pixels = (output / "controls" / independent["file"]).read_bytes()
+                        pixels = (directory / independent["file"]).read_bytes()
                         width, height = independent["width"], independent["height"]
                         stride = width + 17
                         padded = b"".join(pixels[row * width:(row + 1) * width]
@@ -902,11 +1006,20 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
                             check_control_result(result, independent, operation)
                         elif check == "empty-formats":
                             if result.get("barcodes") != [] or result.get("complete") is not True:
-                                raise AssertionError("explicit empty format set did not validate and return empty")
+                                raise comparison_error(
+                                    "explicit empty format set did not validate and return empty", "Empty format selection",
+                                    {"barcode_count": 0, "complete": True},
+                                    {"barcode_count": _record_count(result.get("barcodes")),
+                                     "complete": result.get("complete")})
                         elif (result.get("barcodes") != [] or result.get("complete") is not False
                               or result.get("stop_reason") != "deadline"
                               or result.get("execution", {}).get("participants_used") != 0):
-                            raise AssertionError("1-ms valid call did not return empty deadline without participants")
+                            raise comparison_error(
+                                "1-ms valid call did not return empty deadline without participants", "One-millisecond expiry",
+                                {"barcode_count": 0, "complete": False, "stop_reason": "deadline", "participants_used": 0},
+                                {"barcode_count": _record_count(result.get("barcodes")),
+                                 "complete": result.get("complete"), "stop_reason": result.get("stop_reason"),
+                                 "participants_used": _participants(result)})
                         require_snapshots("prior independent snapshot changed after options/reuse")
             finally:
                 if session is not None:
@@ -930,9 +1043,9 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
             has_retail = named_retail and bool(mask & 0x20000)
             has_itf = named_itf and bool(mask & 0x40000)
             active_families = [family for family in family_controls if mask & single_symbology_mask(family)]
-            operations = (("scan", "decode_regions", "find_regions")
+            operations = (OPERATIONS
                           if has_aztec or has_maxicode or has_databar or has_dotcode or has_retail or has_itf or active_families
-                          else ("scan", "decode_regions"))
+                          else OPERATIONS[:2])
             independent = command is not None
             resources = () if independent else (target,)
             for operation in operations:
@@ -948,7 +1061,7 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
                 if has_retail:
                     witnesses.extend(_retail_cases(retail_controls, operation))
                 if has_itf:
-                    witnesses.extend(_itf_cases(itf_witness))
+                    witnesses.extend(_itf_cases(itf_witness, small=small))
                 for family in active_families:
                     witnesses.extend(_family_cases(family, family_controls[family]))
                 shards = _ordinary_shards(operation, selected, witnesses, workers, weights[target],
@@ -965,13 +1078,21 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
         phase_owner = len(jobs) + 1
         if workers > 1:
             jobs.sort(key=lambda job: job.key.split("/")[1] != "scan")
-        run_jobs(jobs, workers, label="generated ordinary smoke", on_cancel=gate.cancel)
+        if jobs:
+            with timing.step("ordinary execution"):
+                run_jobs(jobs, workers, label="generated ordinary smoke", on_cancel=gate.cancel,
+                         on_timing=lambda key, ms: timing.observe(f"ordinary owner: {key}", ms))
+        else:
+            run_jobs(jobs, workers, label="generated ordinary smoke", on_cancel=gate.cancel)
         # Reauthenticate before opening special owners, then again after they close.
 
         def authenticate_ordinary():
             if authenticate_products(proofs, output / "preparation", publication) != products:
                 raise ValueError("prepared deployment or publication changed during smoke execution")
-            if not special_only:
+            if small:
+                if hashlib.sha256((directory / itf_witness["file"]).read_bytes()).hexdigest() != itf_witness["sha256"]:
+                    raise ValueError("small smoke witness input changed")
+            elif not special_only:
                 if hashlib.sha256((output / "controls/controls.json").read_bytes()).hexdigest() != report["controls_sha256"]:
                     raise ValueError("ordinary control manifest changed")
                 family_members = [control for group in family_controls.values() for control in group.values()]
@@ -982,11 +1103,12 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
 
         checkpoint()
         try:
-            authenticate_ordinary()
-            if not report["errors"]:
-                from container_test_reports import validate_ordinary_coverage
+            with timing.step("ordinary authentication"):
+                authenticate_ordinary()
+                if not report["errors"]:
+                    from container_test_reports import validate_ordinary_coverage
 
-                validate_ordinary_coverage(report)
+                    validate_ordinary_coverage(report)
         except Exception as error:
             retain("errors", phase_owner, {"stage": "ordinary authentication",
                                             "error": f"{type(error).__name__}: {error}"})
@@ -996,7 +1118,8 @@ def run_smoke(proofs, output, *, symbologies=None, special_only=False, publicati
         except (Exception, KeyboardInterrupt) as error:
             retain("errors", phase_owner, {"stage": "named execution/authentication",
                                             "error": f"{type(error).__name__}: {error}"})
-        authenticate_ordinary()
+        with timing.step("final authentication"):
+            authenticate_ordinary()
         finished = True
     except (Exception, KeyboardInterrupt) as error:
         retain("errors", phase_owner, {"stage": "preparation/authentication", "error": f"{type(error).__name__}: {error}"})
@@ -1019,7 +1142,9 @@ def main():
     parser.add_argument("--build-proof", action="append", required=True, metavar="TARGET=PATH")
     parser.add_argument("--publication", type=Path, help="exact installed selection (default: dist/publication.json)")
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--symbology", nargs="+", default=["all"])
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--symbology", nargs="+")
+    selection.add_argument("--small", action="store_true", help="run a fixed integration sample across the selected targets")
     parser.add_argument("--special-only", action="store_true")
     parser.add_argument("--functional-workers", type=positive_workers, default=1, help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -1031,7 +1156,7 @@ def main():
     try:
         passed = run_smoke(proof_assignments(args.build_proof), args.output,
                            symbologies=args.symbology, special_only=args.special_only, publication=args.publication,
-                           workers=args.functional_workers)
+                           workers=args.functional_workers, small=args.small)
     except (OSError, ValueError, RuntimeError, KeyboardInterrupt) as error:
         parser.exit(2, f"generated smoke: {error}\n")
     finally:

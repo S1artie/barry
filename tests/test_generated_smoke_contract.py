@@ -3,7 +3,8 @@
 # Copyright (c) 2026 Barry contributors
 """Functional correctness is exact truth, not exhaustive-search completion."""
 from __future__ import annotations
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, redirect_stderr
+from io import StringIO
 import copy
 import hashlib
 import json
@@ -48,7 +49,7 @@ def _ordinary_manifest(root, *, workers):
 
 
 @contextmanager
-def _mock_smoke(products, owner, *, controls=_ordinary_manifest, authenticate=None, empty=False):
+def _mock_smoke(products, owner, *, controls=_ordinary_manifest, authenticate=None, empty=False, fixture=None):
     """Replace product and corpus producers, not the owner planner or evidence replay."""
     import generated_smoke
     import generated_special_cases as gate
@@ -57,7 +58,7 @@ def _mock_smoke(products, owner, *, controls=_ordinary_manifest, authenticate=No
     source_bundle = {}
 
     def prepare(root, selected, *, workers):
-        source_bundle.update(special_fixture(root, empty=empty))
+        source_bundle.update((fixture or special_fixture)(root, empty=empty))
         for name in selected:
             if name not in source_bundle["selected_types"]:
                 source_bundle["datasets"].append({"symbology": name, "path": "special-cases/" + name,
@@ -424,6 +425,14 @@ class FunctionalGradingTests(unittest.TestCase):
                 _browser_selftest(target, command, {})
                 proof.assert_called_once_with([*command, "--self-test"], timeout=480)
                 proof.reset_mock()
+                proof.return_value.stdout = json.dumps({**ack, "profile": "small"})
+                _browser_selftest(target, command, {}, small=True)
+                proof.assert_called_once_with([*command, "--self-test-small"], timeout=480)
+                proof.reset_mock()
+                proof.return_value.stdout = json.dumps(ack)
+                with self.assertRaisesRegex(AssertionError, "selected runtime"):
+                    _browser_selftest(target, command, {}, small=True)
+                proof.reset_mock()
             with self.assertRaisesRegex(AssertionError, "selected runtime"):
                 _browser_selftest("wasm", command, {})
 
@@ -463,6 +472,98 @@ class FunctionalGradingTests(unittest.TestCase):
             self.assertEqual(fields[prefix + "role"], item["case_id"])
             self.assertEqual(fields[prefix + "symbology"], "ITF")
 
+    def test_small_smoke_covers_every_deployment_and_operation_without_the_full_corpus(self):
+        import generated_smoke as smoke
+        from container_test_reports import _smoke
+        from raw_protocol import ALL_FAMILIES, single_symbology_mask
+        from test_support import canonical
+        from test_generated_special_cases import retail_region, special_fixture
+
+        corners = [0, 0, 4, 0, 4, 4, 0, 4]
+        itf_mask = single_symbology_mask("ITF")
+        subtype = "IATA_2_OF_5"
+
+        def fixture(root, *, empty):
+            bundle = special_fixture(root, empty=empty)
+            original, = bundle["cases"]
+            original_path = Path(original["entry"]["path"])
+            control = {**original["control"], "symbology": 19, "text": "00123", "payloadHex": b"00123".hex(),
+                       "itfSubtype": subtype, "decode_corners": [corners], "localization_corners": [corners],
+                       "sha256": original["input"]["raw_sha256"]}
+            case_ids = ("itf-iata-00123", "itf-iata-reversed")
+            cases = []
+            for ident in case_ids:
+                path = original_path.with_name(f"itf-{ident}.gray")
+                path.write_bytes(original_path.read_bytes())
+                cases.append({**original, "symbology": "ITF", "case_id": ident, "control": control,
+                              "required_metadata": {}, "entry": {**original["entry"], "path": str(path)}})
+            bundle["selected_types"] = ["ITF"]
+            bundle["datasets"][0].update(symbology="ITF", case_ids=list(case_ids))
+            bundle["cases"] = cases
+            return bundle
+
+        class Owner:
+            def __init__(self, _target, _command, *, operation, **_):
+                self.operation = operation
+
+            def request(self, _pixels, _width, _height, _stride, *args, **options):
+                mask = options.pop("symbology_mask", ALL_FAMILIES)
+                if mask not in (itf_mask, ALL_FAMILIES):
+                    raise ValueError("invalid format mask")
+                cap = len(args[0]) if self.operation == "decode_regions" else options.pop("max_regions", 32)
+                expiry = bool(options.get("budget_ms"))
+                field = "regions" if self.operation == "find_regions" else "barcodes"
+                row = retail_region(corners)
+                if field == "barcodes":
+                    row.update(symbology="ITF", text="00123", itf_info={"subtype": subtype}, votes=3, scanlines=4)
+                return {"complete": not expiry, "stop_reason": "deadline" if expiry else "complete",
+                        "elapsed_ms": 1.0, "outer_elapsed_ms": 2.0, "localization_ms": 0.0,
+                        "execution": {"participants_used": 0 if expiry else 1},
+                        field: [] if expiry else [row],
+                        "request_options": smoke._request_echo({**options, "symbology_mask": mask,
+                                                                 "budget_ms": options.get("budget_ms") or 0},
+                                                                ALL_FAMILIES, cap)}
+
+            scan = decode_regions = find_regions = request
+
+            def close(self):
+                pass
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "generated-smoke"
+            products = _prepared_products(rust=1, java=1, wasm=1, **{"wasm-threads": 1})
+            products["rust"]["product_artifacts"]["cpp_smoke"] = "cpp-owner"
+            for target in ("wasm", "wasm-threads"):
+                products[target]["commands"]["selftest_commands"] = {target: [target + "-selftest"]}
+            with (_mock_smoke(products, Owner, fixture=fixture) as full_corpus,
+                  mock.patch.object(smoke, "_cpp_witness"), mock.patch.object(smoke, "_raw10_witness"),
+                  mock.patch.object(smoke, "_browser_selftest")):
+                self.assertTrue(smoke.run_smoke({key: Path(key) for key in products}, output, workers=4, small=True))
+            full_corpus.assert_not_called()
+            _smoke(root, 0, scheduled=True, small=True)
+            with self.assertRaisesRegex(ValueError, "profile differs"):
+                _smoke(root, 0, scheduled=True)
+            report = json.loads((output / "results.json").read_text())
+            expected = {(target, operation) for target in
+                        ("rust", "c-static", "c-shared", "ctypes", "java", "wasm", "wasm-threads")
+                        for operation in ("scan", "decode_regions", "find_regions")}
+            self.assertEqual({(row["target"], row["operation"]) for row in report["outcomes"]}, expected)
+            self.assertEqual(len(report["outcomes"]), 3 * len(expected))
+            self.assertEqual(report["special_cases"]["completed"], len(expected))
+            self.assertEqual([row["case_id"] for row in report["presentation"]["named_cases"]], ["itf-iata-reversed"])
+            removed = len(report["ordinary_plan"].pop()["cases"])
+            del report["outcomes"][-removed:]
+            binding, rows = _ordinary_rows(output)
+            last_owner = len(report["ordinary_plan"]) + 1
+            data = b"".join(canonical(row) for row in rows
+                            if row["collection"] != "outcomes" or row["owner"] != last_owner)
+            (output / binding["path"]).write_bytes(data)
+            report["ordinary_journal"]["sha256"] = hashlib.sha256(data).hexdigest()
+            (output / "results.json").write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError, "every deployment and operation"):
+                _smoke(root, 0, scheduled=True, small=True)
+
     def test_smoke_keeps_passing_ordinary_rows_but_rejects_one_special_miss(self):
         """Exercise the enclosing runner, real special executor and retained evidence."""
         import generated_smoke
@@ -487,7 +588,7 @@ class FunctionalGradingTests(unittest.TestCase):
                     if self.named:
                         result = _named_result(self.target, self.operation, args, kwargs)
                         if self.target == "rust" and self.operation == "scan":
-                            result["barcodes"] = []
+                            result["barcodes"][0]["data_matrix_info"]["corrected_codewords"] = 1
                         return result
                     return special_result()
 
@@ -514,14 +615,175 @@ class FunctionalGradingTests(unittest.TestCase):
             self.assertEqual(report["special_cases"]["completed"], 8)
             self.assertTrue(report["special_cases"]["complete"])
             self.assertFalse(report["special_cases"]["passed"])
+            steps = {step["name"]: step["elapsed_ms"] for step in report["timing"]["steps"]}
+            owner_steps = {f"{kind} owner: {target}/{operation}"
+                           for kind in ("ordinary", "named")
+                           for target in ("rust", "c-static", "c-shared", "ctypes")
+                           for operation in ("scan", "decode_regions")}
+            self.assertEqual({name for name in steps if " owner: " in name}, owner_steps)
+            self.assertIn("final authentication", steps)
             binding, ordinary = _ordinary_rows(output)
             self.assertEqual(report["ordinary_journal"], binding)
             self.assertEqual(ordinary, [{"collection": "outcomes", "owner": ordinal, "ordinal": 0, "row": row}
                                         for ordinal, row in enumerate(report["outcomes"], 1)])
             rows = [json.loads(line) for line in (output / "special-cases/outcomes.jsonl").read_text().splitlines()]
             self.assertEqual(sum(row["status"] == "failed" for row in rows), 1)
+            failed, = (row for row in rows if row["status"] == "failed")
+            self.assertEqual(failed["error"], "AssertionError: wrong required special metadata: data_matrix_info.corrected_codewords")
+            self.assertEqual(failed["result"]["barcodes"][0]["data_matrix_info"]["payload_bytes"], list(b"9751220"))
+            self.assertEqual(set(failed), {"target", "operation", "symbology", "case_id", "input",
+                                           "request_options", "result", "status", "passed", "error"})
+            presentation = report["presentation"]
+            notes, = presentation["named_cases"]
+            self.assertIn("non-codeword corner", notes["design"])
+            self.assertIn("(9, 9), (10, 10)", notes["design"])
+            self.assertIn("0 corrected codewords", notes["expectations"]["scan"])
+            self.assertIn("Do not localize again", notes["expectations"]["decode_regions"])
+            self.assertNotIn("find_regions", notes["expectations"])
+            self.assertEqual(presentation["ordinary_details"], [])
+            self.assertEqual(presentation["named_details"], [{
+                "target": "rust", "operation": "scan", "symbology": "DATA_MATRIX",
+                "case_id": "dm-12x12-missing-fixed-diagonal", "selection": None,
+                "mismatch": {"assertion": "data_matrix_info.corrected_codewords", "expected": 0, "observed": 1},
+            }])
             self.assertEqual(len(owners), 16)
             self.assertTrue(all(owner.closed for owner in owners))
+
+    def test_presentation_distinguishes_ordinary_contract_misses_from_transport_errors(self):
+        from generated_smoke import run_smoke
+        from test_generated_special_cases import special_result
+
+        def prepare(root, *, workers):
+            manifest = {"controls": [_ordinary_control(root, filename="ean-independent.gray")]}
+            (root / "controls.json").write_text(json.dumps(manifest))
+            return manifest
+
+        class Owner:
+            def __init__(self, _target, _command, *, operation, **_):
+                self.operation = operation
+
+            def request(self, *args, **options):
+                if options.get("symbology_mask") == 0:
+                    if self.operation == "decode_regions":
+                        raise RuntimeError("controlled transport failure")
+                    return {"barcodes": [], "complete": False}
+                if options.get("budget_ms"):
+                    if self.operation == "scan":
+                        return {"barcodes": [], "complete": False, "stop_reason": "work_limit",
+                                "execution": {"participants_used": 2}}
+                    return {"barcodes": [], "complete": False, "stop_reason": "deadline",
+                            "execution": {"participants_used": 0}}
+                result = special_result()
+                if self.operation == "decode_regions" and Path(args[-1]["path"]).name.endswith("-padded.gray"):
+                    del result["barcodes"][0]["data_matrix_info"]
+                return result
+
+            scan = decode_regions = request
+
+            def close(self):
+                pass
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "run"
+            with _mock_smoke(_prepared_products(java=1), Owner, controls=prepare):
+                self.assertFalse(run_smoke({"java": Path("proof")}, output, symbologies=["DATA_MATRIX"]))
+            report = json.loads((output / "results.json").read_text())
+            mirroring = [item["row"] for item in _ordinary_rows(output)[1] if item["collection"] == "outcomes"]
+            self.assertEqual(report["outcomes"], mirroring)
+            self.assertEqual([row["error"] for row in report["errors"]], ["controlled transport failure"])
+            presentation = report["presentation"]
+            self.assertEqual(set(presentation["ordinary_groups"]), {
+                "exact", "padded-stride-no-final-padding", "empty-formats", "one-ms-deadline"})
+            meanings = presentation["ordinary_groups"]["exact"]["descriptions"]
+            self.assertIn("Scan the control", meanings["scan"])
+            self.assertIn("without localizing", meanings["decode_regions"])
+            failures = {(row["operation"], row["check"]): detail
+                        for detail in presentation["ordinary_details"]
+                        for row in [report["outcomes"][detail["ordinal"] - 1]]}
+            self.assertEqual(len(failures), 4)
+            empty = failures["scan", "empty-formats"]
+            self.assertEqual(empty["status"], "failed")
+            self.assertEqual(empty["mismatch"], {
+                "assertion": "Empty format selection", "expected": {"barcode_count": 0, "complete": True},
+                "observed": {"barcode_count": 0, "complete": False},
+            })
+            deadline = failures["scan", "one-ms-deadline"]
+            self.assertEqual(deadline["status"], "failed")
+            self.assertEqual(deadline["mismatch"]["observed"]["stop_reason"], "work_limit")
+            self.assertEqual(deadline["mismatch"]["expected"]["participants_used"], 0)
+            self.assertEqual(deadline["mismatch"]["observed"]["participants_used"], 2)
+            transport = failures["decode_regions", "empty-formats"]
+            self.assertEqual(transport["status"], "error")
+            self.assertNotIn("mismatch", transport)
+            fallback = failures["decode_regions", "padded-stride-no-final-padding"]
+            self.assertEqual(fallback["status"], "failed")
+            self.assertNotIn("mismatch", fallback)
+            self.assertEqual(report["outcomes"][fallback["ordinal"] - 1]["error"],
+                             "AssertionError: counted payload/text-presence differs from independent truth")
+            self.assertNotIn("mismatch", report["outcomes"][empty["ordinal"] - 1])
+
+    def test_presentation_attributes_named_miss_to_only_the_failing_selection(self):
+        from generated_smoke import run_smoke
+        from generated_special_cases import dotcode_control
+        from raw_protocol import request_options, single_symbology_mask, supported_mask
+        from test_generated_decoding_quality_contract import dotcode_record, dotcode_truth
+        from test_generated_special_cases import special_fixture
+
+        truth = dotcode_truth()
+        identifier = "dotcode-one-word"
+        quad = truth["corners"]
+        metadata = {"dotcode_info": {"corrected_codewords": 1}}
+        reference = {"image": {"width": 120, "height": 120, "normalized_sha256": "pixels"},
+                     "objects": [truth], "decode_corners": [quad], "localization_corners": [quad],
+                     "required_metadata": metadata}
+        mask = single_symbology_mask("DOTCODE")
+
+        def fixture(root, *, empty):
+            bundle = special_fixture(root, empty=empty)
+            bundle["selected_types"] = ["DOTCODE"]
+            bundle["datasets"][0].update(symbology="DOTCODE", case_ids=[identifier])
+            bundle["cases"][0].update(symbology="DOTCODE", case_id=identifier, control=dotcode_control(reference),
+                                      required_metadata=metadata)
+            return bundle
+
+        class Owner:
+            def __init__(self, target, _command, *, operation, **_):
+                self.target, self.operation = target, operation
+
+            def request(self, _pixels, _width, _height, _stride, *args, **options):
+                selection = options.get("symbology_mask", supported_mask(self.target))
+                cap = len(args[0]) if self.operation == "decode_regions" else options["max_regions"]
+                complete = {"complete": True, "stop_reason": "complete", "localization_ms": 0.0,
+                            "elapsed_ms": 3.0, "outer_elapsed_ms": 4.0,
+                            "request_options": request_options(0, selection, 15, 0, cap)}
+                if self.operation == "find_regions":
+                    return {**complete, "regions": [{"corners": quad}]}
+                emitted = [] if self.operation == "scan" and selection == mask else [dotcode_record(truth, corrections=1)]
+                return {**complete, "barcodes": emitted}
+
+            scan = decode_regions = find_regions = request
+
+            def close(self):
+                pass
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "run"
+            with _mock_smoke(_prepared_products(java=1), Owner, fixture=fixture):
+                self.assertFalse(run_smoke({"java": Path("proof")}, output, symbologies=["DOTCODE"], special_only=True))
+            report = json.loads((output / "results.json").read_text())
+            self.assertEqual(report["errors"], [])
+            presentation = report["presentation"]
+            self.assertEqual(presentation["named_details"], [{
+                "target": "java", "operation": "scan", "symbology": "DOTCODE",
+                "case_id": identifier, "selection": "dotcode-only",
+                "mismatch": {"assertion": "Body count", "expected": 1, "observed": 0},
+            }])
+            notes, = presentation["named_cases"]
+            self.assertIn("without regenerating parity", notes["design"])
+            self.assertIn("Return geometry only", notes["expectations"]["find_regions"])
+            rows = [json.loads(line) for line in (output / "special-cases/outcomes.jsonl").read_text().splitlines()]
+            self.assertEqual({row["selection"]: row["status"] for row in rows if row["operation"] == "scan"},
+                             {"dotcode-only": "failed", "default-all": "success"})
 
     def test_special_only_empty_selection_does_not_construct_baseline(self):
         import generated_smoke
@@ -537,6 +799,27 @@ class FunctionalGradingTests(unittest.TestCase):
             report = json.loads((output / "results.json").read_text())
             self.assertEqual(report["outcomes"], [])
             self.assertEqual(report["special_cases"]["scheduled"], 0)
+
+    def test_unavailable_intent_does_not_change_the_native_smoke_verdict(self):
+        import generated_smoke
+
+        def unavailable(*_):
+            raise ValueError("fixture has no design projection")
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "run"
+            stderr = StringIO()
+            with (_mock_smoke(_prepared_products(java=1), mock.Mock(), empty=True),
+                  mock.patch.object(generated_smoke, "named_cases", unavailable),
+                  redirect_stderr(stderr)):
+                self.assertTrue(generated_smoke.run_smoke({"java": Path("proof")}, output,
+                                                         symbologies=["CODE_128"], special_only=True))
+            report = json.loads((output / "results.json").read_text())
+            self.assertIn("Smoke report intent unavailable", stderr.getvalue())
+            self.assertTrue(report["passed"])
+            self.assertTrue(report["special_cases"]["passed"])
+            self.assertEqual(report["errors"], [])
+            self.assertEqual(report["presentation"]["named_cases"], [])
 
     def test_ordinary_preparation_failure_retains_blocked_special_coverage(self):
         import generated_smoke
@@ -921,6 +1204,12 @@ class FunctionalGradingTests(unittest.TestCase):
             self.assertEqual([row["control"] for row in report["outcomes"] if row["operation"] == "scan"], ["second.gray"])
             self.assertIn("controlled shard interruption", report["errors"][-1]["error"])
             self.assertEqual(report["special_cases"]["completed"], 0)
+            steps = [step["name"] for step in report["timing"]["steps"]]
+            self.assertCountEqual([name for name in steps if "/scan" in name],
+                                  ["ordinary owner: wasm-threads/scan/shard-1",
+                                   "ordinary owner: wasm-threads/scan/shard-2"])
+            self.assertFalse(any(name.startswith("named owner: ") for name in steps))
+            self.assertNotIn("final authentication", steps)
             container_test_reports._smoke(run, expected_code=2, scheduled=True)
 
     def test_interruption_retains_finished_rows_and_post_close_checks(self):

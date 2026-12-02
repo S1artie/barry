@@ -25,7 +25,7 @@ from generated_decoding_quality import (
     BUDGET_MS, grade_result, itf_reference_info, pdf417_reference_subtype,
     qr_reference_info, retail_reference_info,
 )
-from generated_evidence import DurableRows, atomic_json
+from generated_evidence import DurableRows, Timing, atomic_json
 from generated_special_cases import (
     RETAINED_EAN_ALL, RETAINED_EAN_ONLY, RETAINED_EAN_TYPES, retained_ean_options,
     authenticate_special_cases, execute_special_cases, prepare_special_cases, special_call_count,
@@ -183,6 +183,8 @@ class Progress:
 
     def __init__(self):
         self._started = time.monotonic()
+        self._timing = Timing()
+        self._stage_started = None
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._tick, name='quality-progress')
@@ -204,8 +206,21 @@ class Progress:
 
     def stage(self, phase, detail=''):
         with self._lock:
+            now = time.monotonic()
+            self._close_stage(now)
+            self._stage_started = now
             self.phase, self._detail = phase, detail
             self._emit('start', detail)
+
+    def _close_stage(self, now):
+        if self._stage_started is not None:
+            self._timing.observe(self.phase, (now - self._stage_started) * 1000)
+            self._stage_started = None
+
+    def timing_snapshot(self):
+        with self._lock:
+            self._close_stage(time.monotonic())
+            return self._timing.snapshot()
 
     def line(self, label, detail):
         with self._lock:
@@ -1294,8 +1309,8 @@ def _verdict(per_type, special, errors):
 
 def run_quality(publication, cache_root, requested_jobs, *, selected_types: tuple[str, ...],
                 all_enabled: bool, python_preflight, authenticate_publication, frozen_nonretail=None,
-                persistent_test_data=False, run_id=None):
-    """Run a fresh quality invocation and return the public runner's exit code."""
+                persistent_test_data=False, run_id=None, final_report=None):
+    """Return the public exit code and notify final_report(run, report, exit_code) if owned."""
     from barry_testdata import default_count
     memory = not persistent_test_data
     if memory and (cache_root is not None or frozen_nonretail is not None):
@@ -1409,6 +1424,7 @@ def run_quality(publication, cache_root, requested_jobs, *, selected_types: tupl
             errors.append(f'closing ordinary journal: {_error(error)}')
         else:
             if outcomes is not None:
+                progress.stage('ordinary-replay', 'authenticating the ordinary outcome journal')
                 try:
                     if memory:
                         checked = Outcomes(outcomes.planned, None, None, memory=True)
@@ -1484,6 +1500,7 @@ def run_quality(publication, cache_root, requested_jobs, *, selected_types: tupl
             complete, passed, exit_code = _verdict(per_type, special, errors)
             report.update(per_type=per_type, counts_by_status=dict(counts), special=special,
                           complete=complete, passed=passed, exit_code=exit_code)
+            report['timing'] = progress.timing_snapshot()
             result = run / 'results.json' if run is not None else None
             if result is not None:
                 try:
@@ -1491,6 +1508,7 @@ def run_quality(publication, cache_root, requested_jobs, *, selected_types: tupl
                 except (Exception, KeyboardInterrupt) as error:
                     errors.append(f'writing {result}: {_error(error)}')
                     exit_code, result = 2, None
+                    report.update(complete=False, passed=False, exit_code=exit_code)
         finally:
             progress.stop()
     location = f'report={result}' if result is not None else 'report unavailable'
@@ -1499,12 +1517,15 @@ def run_quality(publication, cache_root, requested_jobs, *, selected_types: tupl
     if progress.error and f'progress reporting: {progress.error}' not in errors:
         # Publication of the report can outlast the last successful heartbeat.
         errors.append(f'progress reporting: {progress.error}')
+        exit_code = 2
+        report.update(complete=False, passed=False, exit_code=exit_code)
         if result is not None:
             try:
-                atomic_json(result, {**report, 'complete': False, 'passed': False, 'exit_code': 2})
+                atomic_json(result, report)
             except (Exception, KeyboardInterrupt) as error:
                 progress.line('error', f'updating {result}: {_error(error)}')
-        return 2
+    if run is not None and final_report is not None:
+        final_report(run, report, exit_code)
     return exit_code
 
 

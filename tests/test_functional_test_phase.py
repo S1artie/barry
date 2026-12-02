@@ -160,7 +160,7 @@ class FunctionalPythonPhaseTests(PhaseFixture):
             self.assertIn(f"peak_child_processes={workers}", log)
             self.assertIn("[python/batch-", log)
             self.assertTrue(next(entry for entry in data["planned"] if entry["key"] == "test_z_exclusive.Guard")["exclusive"])
-            results.append(self.cases(data))
+            results.append({ident: row["status"] for ident, row in self.cases(data).items()})
         self.assertEqual(*results)
 
     def test_assertions_subtests_and_class_fixture_verdicts_do_not_block_later_jobs(self):
@@ -189,6 +189,8 @@ class FunctionalPythonPhaseTests(PhaseFixture):
                 def setUpClass(cls):
                     raise RuntimeError('class setup failure')
                 def test_never_started(self):
+                    self.fail('broken class setup was ignored')
+                def test_second_blocked_method(self):
                     self.fail('broken class setup was ignored')
             class CFixtureSkip(unittest.TestCase):
                 @classmethod
@@ -220,22 +222,35 @@ class FunctionalPythonPhaseTests(PhaseFixture):
         ])
         data, log = self.run_phase("python", "unit", 2, 1)
         ids = self.cases(data)
+        self.assertGreaterEqual(data["discovery"]["elapsed_ms"], 0)
         self.assertEqual({ident.rsplit(".", 1)[1]: row["status"] for ident, row in ids.items()}, {
             "test_assertion": "failed", "test_preserved_class_setup": "passed", "test_subtests": "subtest_error",
             "test_never_started": "blocked", "test_setup_skip": "skipped", "test_expected_failure": "expected_failure",
+            "test_second_blocked_method": "blocked",
             "test_skip": "skipped", "test_subtest_skip": "skipped", "test_passes": "passed",
         })
         row, later = data["children"]
         self.assertEqual(row["key"], "test_verdicts")
         self.assertEqual((row["returncode"], later["returncode"]), (1, 0))
-        fixtures = {row["id"]: row["status"] for row in row["fixtures"]}
-        self.assertEqual(fixtures, {
+        fixtures = {item["id"]: item for item in row["fixtures"]}
+        self.assertEqual({key: item["status"] for key, item in fixtures.items()}, {
             "setUpClass (test_verdicts.BFixtureError)": "error", "setUpClass (test_verdicts.CFixtureSkip)": "skipped",
         })
-        blocked = ids["test_verdicts.BFixtureError.test_never_started"]
-        self.assertEqual(blocked["fixture"], "setUpClass (test_verdicts.BFixtureError)")
+        fixture = "setUpClass (test_verdicts.BFixtureError)"
+        self.assertIn("class setup failure", fixtures[fixture]["reason"])
+        for method in ("test_never_started", "test_second_blocked_method"):
+            blocked = ids[f"test_verdicts.BFixtureError.{method}"]
+            self.assertEqual(blocked["fixture"], fixture)
+            self.assertNotIn("elapsed_ms", blocked)
+        self.assertNotIn("elapsed_ms", ids["test_verdicts.CFixtureSkip.test_setup_skip"])
+        self.assertIn("ordinary assertion failure", ids["test_verdicts.AFirst.test_assertion"]["reason"])
+        for ident in ("test_verdicts.AFirst.test_assertion", "test_verdicts.AFirst.test_subtests",
+                      "test_z_later.AfterFailure.test_passes"):
+            self.assertGreaterEqual(ids[ident]["elapsed_ms"], 0)
         subtests = ids["test_verdicts.AFirst.test_subtests"]["subtests"]
         self.assertEqual([item["status"] for item in subtests], ["subtest_failure", "subtest_error"])
+        self.assertIn("subtest failure", subtests[0]["reason"])
+        self.assertIn("subtest error", subtests[1]["reason"])
         self.assertIn("ordinary assertion failure", log)
         self.assertIn("[python/test_z_later.AfterFailure]", log)
 
@@ -259,7 +274,24 @@ class FunctionalPythonPhaseTests(PhaseFixture):
         self.assertEqual((finished["returncode"], finished["cases"][0]["status"]), (0, "passed"))
         self.assertEqual((missing["returncode"], missing["verdict"], missing["state"]), (0, 2, "error"))
         self.assertEqual((pending["returncode"], pending["state"]), (None, "not_run"))
+        self.assertIn("test_process_disappears", missing["excerpt"])
+        self.assertNotIn("elapsed_ms", pending)
         self.assertIn("missing or unreadable unittest completion", log)
+
+    def test_small_suites_keep_the_corresponding_python_coverage(self):
+        self.file("tests/test_unit_fixture.py", """
+            import unittest
+            class Fixture(unittest.TestCase):
+                def test_check(self):
+                    self.assertEqual(bytes([66]), b'B')
+            """)
+        self.inventory(["test_unit_fixture"])
+        for full, small in (("integration", "integration-small"), ("all", "all-small")):
+            with self.subTest(suite=small):
+                original, _ = self.run_phase("python", full, 1, 0)
+                reduced, _ = self.run_phase("python", small, 1, 0)
+                self.assertEqual({name: row["status"] for name, row in self.cases(original).items()},
+                                 {name: row["status"] for name, row in self.cases(reduced).items()})
 
     def test_all_rejects_discovery_inventory_drift_before_execution(self):
         self.file("tests/test_coverage.py", """
@@ -271,6 +303,7 @@ class FunctionalPythonPhaseTests(PhaseFixture):
         self.inventory(["test_coverage.Cases.test_suffix"])
         data, log = self.run_phase("python", "all", 2, 2)
         self.assertEqual(data["planned"], [])
+        self.assertGreaterEqual(data["discovery"]["elapsed_ms"], 0)
         self.assertIn("unittest case has 0 applicable inventory selectors: test_coverage.Cases.test_suffix_change", log)
 
     def test_dataset_methods_overlap_as_processes_and_two_run_exclusively(self):
@@ -382,7 +415,14 @@ class FunctionalRustPhaseTests(PhaseFixture):
                     PAIR.wait();
                 }
             }
-            #[test] fn a_new_case() { rendezvous(); panic!("fixture assertion"); }
+            #[test] fn a_new_case() {
+                rendezvous();
+                println!("capture start: {}", "é".repeat(3000));
+                if std::env::var_os("PHASE_FIXTURE_AMBIGUOUS_CAPTURE").is_some() {
+                    println!("failures:");
+                }
+                panic!("fixture assertion");
+            }
             #[test] fn b_new_case() { rendezvous(); }
             mod execution { mod native { mod tests {
                 #[test] fn parked_lanes_complete_repeated_samples_expiry_reuse_and_shutdown() {}
@@ -405,6 +445,8 @@ class FunctionalRustPhaseTests(PhaseFixture):
             assert sys.argv[1:8] == ['test', '--locked', '--offline', '-p', 'barry', '--lib', '--'], sys.argv
             env = os.environ.copy()
             env.pop('BARRY_FIXTURE_OVERLAP', None)
+            env.pop('RUST_TEST_NOCAPTURE', None)
+            env['RUST_BACKTRACE'] = '0'
             if 'a_new_case' in sys.argv and '--test-threads=4' in sys.argv:
                 env['BARRY_FIXTURE_OVERLAP'] = '1'
             sys.exit(subprocess.run([{str(harness)!r}, *sys.argv[8:]], env=env, timeout=5).returncode)
@@ -424,19 +466,35 @@ class FunctionalRustPhaseTests(PhaseFixture):
                 self.assertCountEqual(parallel["members"], ["a_new_case", "b_new_case", "ignored", isolated + "_extended"])
                 self.assertTrue(all(ident.startswith("execution::native::tests::") for ident in wide["members"]))
                 self.assertEqual(sliced["enumeration"]["argv"][-3:], ["--list", "--format", "terse"])
+                self.assertGreaterEqual(sliced["enumeration"]["elapsed_ms"], 0)
                 self.assertEqual([row["returncode"] for row in sliced["children"]], [101, 0, 0])
+                self.assertGreaterEqual(sliced["children"][0]["elapsed_ms"], 0)
                 self.assertIn("fixture assertion", log)
                 self.assertIn("[rust/parallel] test ignored ... ignored", log)
                 self.assertLess(log.index("[rust/wide] finished:"), log.index(f"[rust/serial] test {isolated}"))
                 validate_phase_detail(sliced, "rust", "integration", budget, 1)
                 all_ids = self.cases(sliced)
                 self.assertEqual(len(all_ids), 7)
+                panic = all_ids["a_new_case"]["reason"]
+                self.assertIn("capture start:", panic)
+                self.assertIn("[truncated]", panic)
+                self.assertIn("fixture assertion", panic)
+                self.assertLessEqual(len(panic.encode("utf-8")), 4096)
+                self.assertTrue(all("elapsed_ms" not in row for row in all_ids.values()))
+                self.assertNotIn("reason", all_ids["b_new_case"])
                 self.assertEqual(all_ids["ignored"]["status"], "ignored")
                 self.assertEqual(all_ids[isolated + "_extended"]["status"], "passed")
         inline, _ = self.run_phase("rust", "integration", 1, 1, "--cargo", str(launcher))
         self.assertNotIn("enumeration", inline)
         self.assertEqual(inline["children"][0]["argv"][-1], "--test-threads=1")
-        self.assertEqual(self.cases(inline), all_ids)
+        inline_ids = self.cases(inline)
+        self.assertEqual({key: row["status"] for key, row in inline_ids.items()},
+                         {key: row["status"] for key, row in all_ids.items()})
+        self.assertIn("fixture assertion", inline_ids["a_new_case"]["reason"])
+        ambiguous, _ = self.run_phase("rust", "integration", 1, 1, "--cargo", str(launcher),
+                                      env={"PHASE_FIXTURE_AMBIGUOUS_CAPTURE": "1"})
+        self.assertNotIn("reason", self.cases(ambiguous)["a_new_case"])
+        self.assertIn("fixture assertion", ambiguous["children"][0]["excerpt"])
 
 
 class FunctionalNodePhaseTests(PhaseFixture):
@@ -462,18 +520,67 @@ class FunctionalNodePhaseTests(PhaseFixture):
         target_inventory = self.root / "tests/suite-inventory.json"
         inventory = json.loads(target_inventory.read_text(encoding="utf-8"))
         inventory["node"] = json.loads(source_inventory.read_text(encoding="utf-8"))["node"]
+        failed_file = "tests/browser_api_values.test.mjs"
         for file in inventory["node"]:
-            body = ("assert.fail('ordinary neutral assertion');"
-                    if file == "tests/browser_api_values.test.mjs" else "assert.ok(true);")
-            self.file(file, f"import test from 'node:test';\nimport assert from 'node:assert/strict';\n"
-                            f"test('fixture {Path(file).stem}', () => {{ {body} }});\n")
+            if file == failed_file:
+                body = dedent("""
+                    test('parent', async t => {
+                        await t.test('same title', () => assert.fail('ordinary neutral assertion'));
+                    });
+                    test('skipped fixture', { skip: 'not available' }, () => assert.fail('unexpected execution'));
+                    test('todo fixture', { todo: 'known shortfall' }, () => assert.fail('not ready'));
+                    test('cancelled fixture', () => new Promise(() => {}));
+                    """)
+            else:
+                body = "test('same title', () => assert.ok(true));"
+            self.file(file, f"import test from 'node:test';\nimport assert from 'node:assert/strict';\n{body}\n")
         target_inventory.write_text(json.dumps(inventory), encoding="utf-8")
         report, log = self.run_phase("node", "unit", 2, 1, "--node", str(node))
         self.assertEqual([row["verdict"] for row in report["children"]], [1, 0, 0])
         for entry, row in zip(report["planned"], report["children"]):
             self.assertEqual(row["argv"][-len(entry["members"]):], entry["members"])
             self.assertGreaterEqual(row["counts"]["tests"], len(entry["members"]))
+        neutral = report["children"][0]
+        self.assertEqual(neutral["counts"]["tests"], len(report["planned"][0]["members"]) + 4)
+        rows = [row for row in neutral["cases"] if row["id"] == "same title"]
+        self.assertCountEqual([row["file"] for row in rows], report["planned"][0]["members"])
+        failed = next(row for row in rows if row["file"] == failed_file)
+        self.assertEqual((failed["status"], failed["nesting"]), ("failed", 1))
+        self.assertIn("ordinary neutral assertion", failed["reason"])
+        self.assertIn("browser_api_values.test.mjs", failed["stack"])
+        self.assertGreaterEqual(failed["elapsed_ms"], 0)
+        self.assertTrue(all(row["status"] == "passed" for row in rows if row["file"] != failed_file))
+        parent = next(row for row in neutral["cases"] if row["id"] == "parent")
+        self.assertTrue(parent["wrapper"])
+        outcomes = {row["id"]: row for row in neutral["cases"]}
+        self.assertEqual((neutral["counts"]["skipped"], neutral["counts"]["todo"], neutral["counts"]["cancelled"]),
+                         (1, 1, 1))
+        self.assertEqual(outcomes["skipped fixture"]["status"], "skipped")
+        self.assertEqual(outcomes["skipped fixture"]["reason"], "not available")
+        self.assertEqual(outcomes["todo fixture"]["status"], "todo")
+        self.assertIn("known shortfall", outcomes["todo fixture"]["reason"])
+        self.assertEqual(outcomes["cancelled fixture"]["status"], "cancelled")
+        self.assertIn("event loop", outcomes["cancelled fixture"]["reason"])
         self.assertIn("ordinary neutral assertion", log)
+
+    @unittest.skipUnless(os.name == "posix", "uses the child process's signal exit")
+    def test_signaled_file_retains_shard_diagnostic_instead_of_an_ordinary_failure(self):
+        try:
+            node = resolve_node()
+        except ValueError as exc:
+            self.skipTest(str(exc))
+        self.file("tests/test_placeholder.py", "# Only needed for the inventory.\n")
+        self.inventory(["test_placeholder"])
+        self.file("tests/browser_api_values.test.mjs", """
+            import test from 'node:test';
+            test('signal before completion', () => process.kill(process.pid, 'SIGTERM'));
+            """)
+        report, log = self.run_phase("node", "unit", 2, 2, "--node", str(node))
+        child, = report["children"]
+        self.assertEqual((child["returncode"], child["verdict"], child["state"]), (1, 2, "error"))
+        self.assertIn("SIGTERM", child["excerpt"])
+        self.assertLessEqual(len(child["excerpt"].encode("utf-8")), 4096)
+        self.assertIn("SIGTERM", log)
 
 
 if __name__ == "__main__":

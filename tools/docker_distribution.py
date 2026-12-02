@@ -28,7 +28,7 @@ from build_clean import build_lock
 from native_tools import DESKTOP_PLATFORMS, JNI_PLATFORMS
 from release_version import check_versions, validate_version
 import rust_build_proof as proof
-from test_support import read_json
+from test_support import TEST_RESULTS_HTML, read_json
 
 ALL_SCOPE = ("rust", "native", "java", "android", "wasm", "python", "desktop", "java-gui", "flutter")
 _ARCHES = {"x86_64": "amd64", "arm64": "arm64"}
@@ -591,6 +591,7 @@ def _validate_suites(suites):
 
 def _stage_attempt(output, work, *, entries, device, mounts, host, version, suites):
     from container_test_reports import ATTEMPT_STATUS, CONTAINER_PUBLICATION, REPORT_MEMBERS, validate_native_report
+    from generated_evidence import valid_duration
     from test import validate_run_id
 
     allowed_files = {_ATTEMPT, "runner.log", *REPORT_MEMBERS}
@@ -629,13 +630,18 @@ def _stage_attempt(output, work, *, entries, device, mounts, host, version, suit
         raise ValueError("Docker test delivery requires attempt.json and runner.log")
     attempt_sha256 = facts.pop(_ATTEMPT)["sha256"]
     attempt = read_json(run / _ATTEMPT)
-    if (not isinstance(attempt, dict)
-            or set(attempt) != {"schema_version", "run_id", "host", "library_version", "publication_sha256",
-                                "suites", "exit_code", "status", "qualification", "files"}):
+    if type(attempt) is not dict or type(schema := attempt.get("schema_version")) is not int or schema not in (1, 2):
         raise ValueError("invalid Docker test attempt metadata")
+    keys = {"schema_version", "run_id", "host", "library_version", "publication_sha256",
+            "suites", "exit_code", "status", "qualification", "files"}
+    if schema == 2:
+        keys.add("elapsed_ms")
+    if attempt.keys() != keys:
+        raise ValueError("invalid Docker test attempt metadata")
+    if schema == 2 and not valid_duration(attempt["elapsed_ms"]):
+        raise ValueError("invalid Docker test attempt elapsed_ms")
     exit_code, publication_sha256 = attempt["exit_code"], attempt["publication_sha256"]
-    if (type(attempt["schema_version"]) is not int or attempt["schema_version"] != 1
-            or attempt["run_id"] != run_id or attempt["host"] != host or attempt["library_version"] != version
+    if (attempt["run_id"] != run_id or attempt["host"] != host or attempt["library_version"] != version
             or attempt["suites"] != list(suites) or attempt["qualification"] is not False
             or type(exit_code) is not int or exit_code not in ATTEMPT_STATUS
             or attempt["status"] != ATTEMPT_STATUS[exit_code]
@@ -643,9 +649,9 @@ def _stage_attempt(output, work, *, entries, device, mounts, host, version, suit
         raise ValueError("Docker test attempt producer, version, request, verdict or publication fingerprint differs")
     if proof.canonical(attempt["files"]) != proof.canonical(facts):
         raise ValueError("Docker test attempt file inventory or fingerprints differ")
-    validate_native_report(run, suites=suites, exit_code=exit_code, publication=CONTAINER_PUBLICATION,
-                           publication_sha256=publication_sha256)
-    return run, exit_code, publication_sha256, attempt_sha256
+    report = validate_native_report(run, suites=suites, exit_code=exit_code,
+                                    publication=CONTAINER_PUBLICATION, publication_sha256=publication_sha256)
+    return run, report, attempt, attempt_sha256
 
 
 def _replace_selection(root, stage, generation, download, expected_host, *, run=None, serial=False):
@@ -722,9 +728,34 @@ def _replace_selection(root, stage, generation, download, expected_host, *, run=
         discard_backup()
 
 
-def install_docker_delivery(root: Path, output: Path, *, expected_host: str, suites: tuple[str, ...], serial=False) -> int:
+def _validate_product_report(archived, run, report, attempt, *, engine, serial):
+    from test_report import write_container_report
+
+    # Never install HTML supplied by the container. Reproduce the view locally
+    # from the validated evidence and require the download to contain that view.
+    html = run / TEST_RESULTS_HTML
+    write_container_report(html, run=run, report=report, attempt=attempt, engine=engine, serial=serial)
+    facts = proof.facts(html)
+    if archived != ("file", 0o644, facts["size"], facts["sha256"]):
+        raise ValueError("Docker product archive test report differs from the verified attempt")
+
+
+def _announce_attempt(target, exit_code, html_error):
+    verdict = ("PASSED", "FAILED", "ERROR / INCOMPLETE")[exit_code]
+    if html_error is None:
+        print(f"Retained test attempt: {target}", flush=True)
+        print(f"Tests: {verdict} (exit {exit_code}) | HTML: {target / TEST_RESULTS_HTML}", flush=True)
+    else:
+        print(f"HTML report unavailable: {html_error}", file=sys.stderr, flush=True)
+        print(f"Tests: {verdict} (exit {exit_code}) | Evidence: {target}", flush=True)
+
+
+def install_docker_delivery(root: Path, output: Path, *, expected_host: str, suites: tuple[str, ...],
+                            engine: str, serial=False) -> int:
     """Authenticate and install a release or append a failed attempt under the caller's build lock."""
     _validate_suites(suites)
+    if engine not in ("docker", "podman"):
+        raise ValueError("container delivery requires the invoking engine (docker or podman)")
     check_docker_paths(root)
     if expected_host not in _RUST_TARGETS:
         raise ValueError("Docker delivery requires a supported Linux producer")
@@ -747,15 +778,26 @@ def install_docker_delivery(root: Path, output: Path, *, expected_host: str, sui
         work = Path(temporary)
         run, attempt_sha256 = None, None
         if suites:
-            run, exit_code, publication_sha256, attempt_sha256 = _stage_attempt(
+            run, report, attempt, attempt_sha256 = _stage_attempt(
                 output, work, entries=entries, device=device, mounts=mounts, host=expected_host,
                 version=version, suites=suites)
+            exit_code, publication_sha256 = attempt["exit_code"], attempt["publication_sha256"]
             if (exit_code == 0) != (entries == archives | {_TESTS}):
                 raise ValueError("Docker delivery archives do not match the test attempt verdict")
             if exit_code != 0:
+                try:
+                    from test_report import write_container_report
+
+                    write_container_report(run / TEST_RESULTS_HTML, run=run, report=report, attempt=attempt,
+                                           engine=engine, serial=serial)
+                except Exception as error:
+                    # A view failure cannot change the verdict or prevent evidence installation.
+                    html_error = f"{type(error).__name__}: {error}"
+                else:
+                    html_error = None
                 with _append_target(root / "dist", run.name, root.stat().st_dev) as target:
                     _move_attempt(run, target)
-                print(f"Retained Docker test attempt: {target}", flush=True)
+                _announce_attempt(target, exit_code, html_error)
                 return exit_code
         stage = work / "raw"
         stage.mkdir()
@@ -768,6 +810,9 @@ def install_docker_delivery(root: Path, output: Path, *, expected_host: str, sui
         download = work / product_name
         _stage_download(output / product_name, download)
         product = _read_archive(download)
+        if run is not None:
+            _validate_product_report(product.pop(TEST_RESULTS_HTML, None), run, report, attempt,
+                                     engine=engine, serial=serial)
         if product != {name[5:]: record for name, record in raw.items()
                        if name.startswith("dist/") and name != f"dist/{_PUBLICATION}"}:
             raise ValueError("Docker product archive differs from the raw distribution (paths, bytes, modes or links)")
@@ -777,7 +822,7 @@ def install_docker_delivery(root: Path, output: Path, *, expected_host: str, sui
           f"Product archive: {root / 'dist' / product_name}\n"
           f"Release proof: {installed_generation}")
     if run is not None:
-        print(f"Retained Docker test attempt: {root / 'dist' / _TESTS / run.name}", flush=True)
+        _announce_attempt(root / "dist" / _TESTS / run.name, 0, None)
     return 0
 
 
@@ -846,7 +891,8 @@ def _build_with_podman(run, architecture, output, *, suites, serial):
         run([*phase, "--name", offline, "--network=none",
              "--env", "CARGO_NET_OFFLINE=true", "--env", "PIP_NO_INDEX=1",
              "--env", "npm_config_offline=true", prepared, *command,
-             "build-and-export", *selection, *(("--serial",) if serial else ()), "--output", "/out/result"],
+             "build-and-export", *selection, "--engine", "podman",
+             *(("--serial",) if serial else ()), "--output", "/out/result"],
             action="build and export the full Linux distribution offline")
         run(["cp", f"{offline}:/out/result", str(output)], action="copy the delivery to the checkout")
     finally:
@@ -898,4 +944,5 @@ def build_and_install(root: Path, *, engine: str, suites: tuple[str, ...], seria
         with tempfile.TemporaryDirectory(prefix=f".{engine}-delivery-", dir=build) as temporary:
             output = Path(temporary) / "output"
             build_delivery(run, _ARCHES[machine], output, suites=suites, serial=serial)
-            return install_docker_delivery(root, output, expected_host=f"linux-{machine}", suites=suites, serial=serial)
+            return install_docker_delivery(root, output, expected_host=f"linux-{machine}", suites=suites,
+                                           engine=engine, serial=serial)

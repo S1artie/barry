@@ -14,6 +14,9 @@ import hashlib
 import json
 from pathlib import Path
 
+TEST_RESULTS_HTML = "test-results.html"
+
+
 def canonical(value):
     """Encode finite JSON values as canonical UTF-8 bytes, including a final LF."""
     return (json.dumps(value, sort_keys=True, ensure_ascii=True, allow_nan=False,

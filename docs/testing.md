@@ -98,9 +98,9 @@ refresh (not a build/test action) is:
   -e . -e ./apps/barry-python-gui
 ```
 
-Before any lane runs, the runner requires `barry` to resolve exactly to this
-checkout's `src/python/src/barry/__init__.py`. It never installs or injects runtime source
-paths to repair an absent or wrong editable installation.
+Except for the Rust-only suite, the runner requires `barry` to resolve exactly
+to this checkout's `src/python/src/barry/__init__.py`. It never installs or injects
+runtime source paths to repair an absent or wrong editable installation.
 
 The runner never installs packages, downloads a writer/browser, builds product
 libraries or searches an old/newest release. The dev extra installs
@@ -172,13 +172,15 @@ python3 tools/build.py --docker --suite all
 python3 tools/build.py --podman --suite quality-qrcode-allEnabled --suite quality-itf-allEnabled
 ```
 
-Choose one functional suite (`unit`, `generated`, `integration`, `developer`,
-or `all`), or combine [quality selectors](#current-generated-quality-lane) with
-spaces or repeated `--suite` in the same mask mode. `all` runs unit, generated
-and integration once, including generated Rust/C/ctypes/Java and serial/threaded
-browser scans, all twelve families and mandatory named cases. `developer` alone
-adds its [optional dependencies](#optional-developer-tests) during online
-preparation. Neither developer nor quality runs as part of `all`. Runner
+Choose one functional suite (`rust`, `unit`, `generated`, `integration`,
+`integration-small`, `developer`, `all`, or `all-small`), or combine
+[quality selectors](#current-generated-quality-lane) with spaces or repeated
+`--suite` in the same mask mode. `all` runs unit, generated and integration
+once, including generated Rust/C/ctypes/Java and serial/threaded browser scans,
+all twelve families and mandatory named cases. `all-small` keeps the same tests
+except for the [reduced decoder smoke](#generated-smoke-contract). `developer`
+alone adds its [optional dependencies](#optional-developer-tests) during online
+preparation. Neither developer nor quality runs as part of `all` or `all-small`. Runner
 options such as `--jobs`, persistent data and frozen/cache controls are
 standalone only. Maven's existing build tests remain unchanged. Generated
 browser smoke uses Chromium; provisioning Firefox and WebKit does not run them.
@@ -193,49 +195,59 @@ capabilities, in the same network-isolated invocation as compilation. Loopback
 and Unix IPC remain available. The source state is checked again after tests.
 
 The `Docker full build` workflow on native x86_64 `ubuntu-26.04` runs
-`tools/build.py --docker` without `--suite`, then runs only the Rust library
-tests on the host (`cargo test --locked -p barry --lib -- --test-threads=1`).
-PRs, pushes to any branch except `gh-pages`, and manual dispatch use the same
-commands and upload the consumer archive on success. Manual direct-host and
-Apple-consumption checks and their authorized inputs are separate.
+`tools/build.py --docker --suite integration-small`: Rust and Python integration
+tests with reduced decoder smoke. PRs, pushes to any branch except `gh-pages`,
+and manual dispatch use the same command and upload the timestamped consumer
+archive on success. Manual direct-host and Apple-consumption checks and
+their authorized inputs are separate.
 
 The checkout build commands stream the runner's output to stdout, followed by
-the suite verdict and report location. The installer preserves each attempt
-at `dist/tests/<run-id>/`
-with `attempt.json`, `runner.log`, and any native result JSON and outcome
-journals produced. Early runner errors may have a log but no native report.
+the suite verdict and report location. Start with `dist/tests/<run-id>/test-results.html`
+for phase times, failures and scoped rerun commands. The single HTML file works
+offline without its siblings. The installer preserves the authoritative
+`attempt.json`, `runner.log`, and any native result JSON and outcome journals
+beside it. Early runner errors may have a log but no native report.
 Reports are not a replay workspace; there are no test images, prepared commands,
 live browser receipts, binaries or caches. On pass (exit 0) the reports are
 installed with the validated release; on a failed suite (exit 1) or runner
 error (exit 2) only diagnostics are installed, leaving the previous release
-untouched. Build-only runs add no report. Infrastructure failures are not test
-results. Neither archive contains test reports, and functional success is not
-platform qualification or legal clearance.
+untouched. A passing suite also puts `test-results.html` at the root of the consumer
+archive, with no raw test evidence alongside it. Build-only runs add no report.
+The raw archive contains no test reports. Infrastructure failures are not test
+results, and functional success is not platform qualification or legal clearance.
 
 Direct Buildx `--target artifacts` exports only the release pair and fails
 when a requested suite prevents release export. Use `--target delivery` to
 export detached diagnostics even if tests fail. The latter's transport status
-alone does not tell you the suite verdict. CI uses `delivery` and enforces the
-same installer's verdict against the actual runner checkout before uploading
-the original [versioned archives](native-build.md#tests-artifacts-and-consumption).
+alone does not tell you the suite verdict. CI enforces the checkout installer's
+verdict before uploading the [consumer archive](native-build.md#tests-artifacts-and-consumption).
 It checks the installed product inventory, full scope, versions, eight native
 platforms, three iOS slices and bundled Linux GUI notices on success. Reports
-are uploaded separately on pass or failure. Installation checks do not run
+are retained in `dist/tests/`. Installation checks do not run
 Linux products on the host; actual Ubuntu26 runtime, namespace teardown and
 displayed-GUI acceptance require separate observations.
 
 ## Suite runner
 
 ```sh
+.venv/bin/python tools/test.py --suite rust
 .venv/bin/python tools/test.py --suite unit
 .venv/bin/python tools/test.py --suite generated
 .venv/bin/python tools/test.py --suite integration \
   --publication "$PWD/dist/publication.json"
 .venv/bin/python tools/test.py --suite all
+.venv/bin/python tools/test.py --suite integration-small
+.venv/bin/python tools/test.py --suite all-small
 ```
 
-`--suite` accepts one of `unit`, `generated`, `integration`, `developer`, or
-`all`, or one or more [quality selectors](#current-generated-quality-lane).
+Standalone attempts write `build/test-runs/<run-id>/test-results.html`. Open it for
+the verdict and rerun scope; logs, result JSON, journals and the command's
+exit code remain authoritative. Legacy evidence may not have measured times
+or a recorded rerun command.
+
+`--suite` accepts one of `rust`, `unit`, `generated`, `integration`,
+`integration-small`, `developer`, `all`, or `all-small`, or one or more
+[quality selectors](#current-generated-quality-lane).
 `--publication PATH` defaults to `dist/publication.json`, the atomic
 exact selection written by a successful `Build.publish` or Docker installation.
 It is not a directory scan. Integration requires its complete scope; quality
@@ -248,6 +260,9 @@ consistency evidence, not trusted-publisher signatures.
 `tests/suite-inventory.json` is the sole dependency-classified unittest inventory.
 Mixed modules use class/method IDs so that each public case has one lane:
 
+- **rust:** the unfiltered Rust library libtest harness, single-threaded, with
+  the provisioned Rust toolchain and offline Cargo dependencies. No generated
+  smoke, Python test dependencies, Node, or prebuilt publication is required.
 - **unit:** public records/options/geometry, loader/build contracts, GUI state,
   and Node protocol/value tests using controlled peers; no actual Barry product or ML.
 - **generated:** real public generator/writer cases, including deterministic
@@ -256,14 +271,17 @@ Mixed modules use class/method IDs so that each public case has one lane:
 - **integration:** actual current native API/consumer execution with prepared
   proof-selected product paths, Cargo regressions and Java/browser/C/Python
   generated functional scans.
+- **integration-small:** the same Rust and Python integration tests and product
+  prerequisites as `integration`, with the reduced generated decoder smoke.
 - **developer:** optional offline model/export/ML cases and the independent
   optional QR reader check, never part of `all`.
 - **quality:** opt-in current generated Rust percentage regression, outside the
   unittest inventory. It uses no Cargo, Node, browser, ML or GUI runtime.
 
-`all` is unit + generated + integration, not developer or quality. After
-prerequisite and product preflight it runs Rust, Python, Node and generated
-smoke in that order. The runner logs its process-visible worker budget, fast
+`all` is unit + generated + integration; `all-small` substitutes
+`integration-small`. Neither includes developer or quality. After prerequisite
+and product preflight they run Rust, Python, Node and generated smoke in that
+order. The runner logs its process-visible worker budget, fast
 or physical core source, and visible Linux cgroup quota. It resolves capacity
 in the process doing the work, not on the Docker host. `--jobs` remains a
 quality-only option.
@@ -272,7 +290,7 @@ Cargo can compile its selected debug test harness; it does not rebuild product
 libraries. The Rust phase reserves two worker credits per ordinary test and
 four per test with a wider executor allocation. Eight credits admit four
 ordinary Rust tests or two wide tests; a one-worker run stays entirely serial.
-`all` discovers
+`all` and `all-small` discover
 Python tests once with `BARRY_PUBLIC_TEST_SUITE=all` and checks the discovered
 IDs against the inventory, then runs fixture-preserving subprocess shards.
 The independent `SyntheticDatasetTests` methods run in separate processes.
@@ -433,12 +451,28 @@ emulation can approach the former 30-second transport bound. Actual API/outer
 times, completion/stop flags and transport failures remain in the raw outcomes;
 this functional lane is not timing or quality qualification.
 
-The generated lane tests named-corpus construction and authentication; mandatory
-decoding belongs to integration's existing generated-smoke invocation. Every
-selected special must pass independent exact truth and required metadata,
-regardless of ordinary/random success percentages. No test-runner switch disables
-this side gate. Explicit generated quality and conformance also require it;
-benchmark correctness checks run it only after every target's measured passes.
+In the HTML report, expand a generated-smoke target and operation to see which
+behaviors it exercised, such as exact decode, option rejection, padded input,
+or deadline handling. **Named control designs** explains how the selected
+controls were made and what each recorded operation checks. A failed group
+links to a concrete check and shows expected versus observed values when
+recorded; open **Evidence and rerun** for its request, assertion, evidence
+location, and supported rerun scope. Older evidence may have check labels
+without design notes or comparison values.
+
+The generated lane tests named-corpus construction and authentication. The
+full `integration` and `all` suites also require all their named cases to decode.
+Every selected case must pass independent exact truth and required metadata.
+Generated quality and conformance keep their own full named gates; benchmark
+correctness checks run their gate after every target's measured passes.
+
+`integration-small` and `all-small` use a fixed IATA 2 of 5 smoke sample:
+a padded positive, an invalid selection and a deadline check, plus a separate
+named reversed-print case. Each runs on Rust, static and shared C, Python
+`ctypes`, Java, and serial and threaded Wasm, for Scan, Decode Regions and
+Find Regions. The sample also runs the C++ ABI witness, raw-process rejection
+and recovery, and a reduced public API self-test on both browser modes. It
+checks the integration paths, not all barcode families or edge cases.
 
 Special calls use fresh owners only after all ordinary owners close and use
 Unlimited API budgets (cap32 for scan). Generated smoke defaults to each

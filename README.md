@@ -239,14 +239,13 @@ privileged private namespace setup for the Android host tools.
 This route does not need the direct-host toolchains above. Both engines build
 the full product matrix. Without `--suite` they stop at a verified build. With
 `--suite`, they run the selected public tests in the same offline container
-invocation as compilation. Use one functional selector (`unit`, `generated`,
-`integration`, `developer`, or `all`), or combine
-[quality selectors](docs/testing.md#current-generated-quality-lane) in one mask
-mode. `all` is unit + generated + integration; developer and quality are opt-in.
+invocation as compilation. See the [test suite overview](#test-suites) for
+selectors and expected duration.
 
-Test output and a summary go to stdout, and reports are saved under
-`dist/tests/<run-id>/`, separate from the downloads. A failed suite exits 1
-(a suite error exits 2) and saves diagnostics without installing a new release.
+Test output streams to stdout. Open `dist/tests/<run-id>/test-results.html` for the
+verdict, phase timings, diagnostics and the command to build and test again.
+The raw evidence remains beside it, separate from the downloads. A failed
+suite exits 1 (a suite error exits 2) without installing a new release.
 A successful build **replaces, not merges**, the products and other contents
 of `dist/` except for the report history, which later container builds preserve.
 Keep any other files you need from the old `dist/` elsewhere. The verified proof
@@ -263,15 +262,18 @@ Successful builds produce two versioned Zstandard archives:
 plus `dist/publication.json`, the matching proof generation and the container
 receipt. Installations retain the manifest and license in `dist/`, but keep
 only the consumer download there, not the raw archive.
+When a requested suite passes, the consumer archive also contains its
+self-contained `test-results.html` at the root. Build-only archives omit it.
 Keep producer downloads separate because their host products differ. See
 [artifact layouts and verification](docs/native-build.md#tests-artifacts-and-consumption)
 and [container functional tests](docs/testing.md#docker-functional-builds).
 
-`Docker full build` CI runs `tools/build.py --docker` and the Rust library
-tests on a native x86_64 Ubuntu 26.04 runner for PRs, pushes to any branch
-except `gh-pages`, and manual dispatch. After both pass, download
-`barry-distribution-<version>.tar.zst` from the workflow run's **Artifacts**
-section. No other optional suites run.
+`Docker full build` CI runs `tools/build.py --docker --suite integration-small`
+on a native x86_64 Ubuntu 26.04 runner for PRs, pushes to any branch except
+`gh-pages`, and manual dispatch. It runs the Rust and Python integration tests
+with reduced decoder smoke. After the build and suite pass, download the timestamped
+`barry-distribution-<version>-<timestamp>.tar.zst` snapshot from the workflow
+run's **Artifacts** section and open its `test-results.html`.
 The authorized-input direct-host/Apple-consumption workflow stays separate.
 Configuration is not runtime acceptance or release qualification; existing
 [legal holds](docs/native-build.md#licensing-and-authorization-boundaries) remain.
@@ -311,12 +313,8 @@ the full build until that complete prerequisite closure is available:
 .venv/bin/python tools/test.py --suite all --publication "$PWD/dist/publication.json"
 ```
 
-`--suite all` runs the functional suites, including generated smoke and named
-barcode regressions. It does not run the opt-in [generated quality lane](#extended-decoding-quality)
-or reproduce frozen campaigns.
-It schedules independent functional owners within the executing process's
-CPU budget and isolates deadline-sensitive tests. See [suite scheduling and
-reports](docs/testing.md#suite-runner).
+See [Test suites](#test-suites) for coverage, expected duration, and shorter
+alternatives to `--suite all`.
 
 For only the Flutter path package:
 
@@ -553,6 +551,36 @@ Fitted polygons use unclipped submitted-frame coordinates, with clipped, half-op
 
 Quality tests use generated controls. Functional tests cover APIs and products,
 not field accuracy or performance.
+
+### Test suites
+
+Use `.venv/bin/python tools/test.py --suite <selector>` for a standalone run,
+or pass the same selector to `tools/build.py --docker` or `--podman`. Pick one
+functional suite or combine quality selectors in the same family-mask mode.
+Omitting `--suite` from a container build skips the optional test run.
+
+Times are rough planning estimates for the test phase, excluding provisioning
+and product builds. CPU quota, caches, and the number of workers can make a
+large difference.
+
+| `--suite` | What it tests | Expected duration |
+| --- | --- | --- |
+| `rust` | Rust library tests, single-threaded. No generated decoder smoke. | Around 40 minutes on a CI-class runner, including test compilation. |
+| `unit` | Python APIs and records, build and packaging contracts, Qt state, and Node protocol tests. No built scanner required. | Several minutes. |
+| `generated` | Barcode writers and test-data generation: determinism, independent fixture truth, and cache validation. No cross-runtime decoder smoke. | Several minutes, depending on rendering and filesystem speed. |
+| `integration-small` | All Rust and Python integration tests, plus a small decoder smoke sample for every backend and operation, including both Wasm modes and the C++ ABI witness. This is the GitHub snapshot suite. | Allow tens of minutes; Rust tests and starting the consumers still take time. |
+| `integration` | All Rust and Python integration tests, plus full generated decoder smoke and named cases across Rust, C/C++, Python, Java, and both Wasm modes. | Allow several hours; full decoder smoke is the main variable. |
+| `all-small` | `unit` + `generated` + `integration-small`. | Allow tens of minutes, including the unit and generator checks. |
+| `all` | `unit` + `generated` + `integration`. Includes Rust tests once and full decoder smoke; excludes developer and quality tests. | Allow several hours, plus the unit and generator checks. |
+| `developer` | Optional CNN localization, checkpoint and export tests, plus an independent QR-reader check. | Allow several minutes once the optional dependencies are installed. |
+| `quality` / `quality-<family>` | Rust decoder accuracy on all or selected generated cohorts, with percentage gates and mandatory named cases. Each scan enables only its cohort family. | Minutes per family; allow hours for all 13,000 images with one job. |
+| `quality-allEnabled` / `quality-<family>-allEnabled` | Same accuracy gates and input cohorts, but each scan enables all supported families. | Usually slower than single-family mode; allow several hours for all cohorts with one job. |
+
+See the [test guide](docs/testing.md#suite-runner) for prerequisites and
+coverage details. For measured phase times, open `build/test-runs/<run-id>/test-results.html`
+after a standalone run or `dist/tests/<run-id>/test-results.html` after a container run.
+
+### Generate test data
 
 Generators are available from a source checkout, not the library wheel.
 With the runtime installed, expose the checkout's `tests` directory to run

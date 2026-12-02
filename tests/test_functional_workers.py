@@ -134,6 +134,34 @@ class AdmissionTests(unittest.TestCase):
         with patch("builtins.print"):
             self.assertEqual(functional.run_jobs(jobs, 2, label="test"), ["first", "second", "independent"])
 
+    def test_timing_observes_failed_and_drained_jobs_not_unadmitted_work(self):
+        overlapping = threading.Barrier(2, timeout=5)
+        cancelled = threading.Event()
+        drained = threading.Event()
+        coordinator = threading.get_ident()
+        observations = []
+
+        def fail():
+            overlapping.wait()
+            raise RuntimeError("owner failed")
+
+        def drain():
+            overlapping.wait()
+            self.assertTrue(cancelled.wait(5))
+            drained.set()
+
+        def observe(key, elapsed_ms):
+            self.assertEqual(threading.get_ident(), coordinator)
+            self.assertGreaterEqual(elapsed_ms, 0)
+            observations.append(key)
+
+        jobs = [functional.Job("failed", fail), functional.Job("drained", drain),
+                functional.Job("pending", lambda: self.fail("admitted after failure"))]
+        with patch("builtins.print"), self.assertRaisesRegex(RuntimeError, "owner failed"):
+            functional.run_jobs(jobs, 2, label="test", on_cancel=cancelled.set, on_timing=observe)
+        self.assertEqual(observations, ["failed", "drained"])
+        self.assertTrue(drained.is_set())
+
     def test_single_oversized_session_uses_all_credits_and_runs_alone(self):
         order = []
         with patch("builtins.print") as progress:

@@ -314,11 +314,12 @@ function options(argv) {
     else if (arg === '--localize') result.operation = 'find_regions';
     else if (arg === '--decode-regions') result.operation = 'decode_regions';
     else if (arg === '--diagnostic-worker-crash') result.crashWorker = true;
-    else if (arg === '--self-test' || arg === '--self-test-localization') {
-      result.selftest = true;
+    else if (arg === '--self-test' || arg === '--self-test-localization' || arg === '--self-test-small') {
+      if (result.selftest) fail('select one browser selftest');
+      result.selftest = arg === '--self-test-small' ? 'small' : 'full';
       if (arg === '--self-test-localization') result.operation = 'find_regions';
     } else if (arg === '--help') {
-      console.log('Usage: node tools/browser_process_consumer.mjs --product ABSOLUTE_WASM_PACKAGE --execution serial|threads [--participants N (0 Auto)] [--engine chromium|firefox|webkit] [--browser-executable PINNED_EXECUTABLE] [--observer-python ABSOLUTE_PYTHON (required on macOS; or BARRY_PYTHON)] [--ready] [--localize|--decode-regions|--self-test|--self-test-localization|--describe-runtime|--diagnostic-worker-crash]');
+      console.log('Usage: node tools/browser_process_consumer.mjs --product ABSOLUTE_WASM_PACKAGE --execution serial|threads [--participants N (0 Auto)] [--engine chromium|firefox|webkit] [--browser-executable PINNED_EXECUTABLE] [--observer-python ABSOLUTE_PYTHON (required on macOS; or BARRY_PYTHON)] [--ready] [--localize|--decode-regions|--self-test|--self-test-localization|--self-test-small|--describe-runtime|--diagnostic-worker-crash]');
       process.exit(0);
     } else fail(`unknown option: ${arg}`);
   }
@@ -1122,6 +1123,9 @@ async function main(config) {
         const {directOwnerContract} = await import('../tests/browser_direct_product.mjs');
         await bounded(worker.evaluate(directOwnerContract, {execution: config.execution, maxParticipants: allocation.participantLimit}),
           60000, 'direct-owner browser selftest watchdog expired');
+      }
+      const small = config.selftest === 'small';
+      if (!small && config.operation === 'scan') {
         await bounded(familySubtypeSelfTest(page, config.execution, allocation.participantLimit),
           60000, 'QR/PDF417 browser subtype selftest watchdog expired');
         await bounded(maxicodeSelfTest(page, config.execution, allocation.participantLimit),
@@ -1134,9 +1138,10 @@ async function main(config) {
         await bounded(itfSelfTest(page, config.execution, allocation.participantLimit),
           60000, 'ITF browser selftest watchdog expired');
       }
-      await bounded(selfTest(page, config.operation, config.execution), 60000, 'browser selftest watchdog expired');
+      await bounded(selfTest(page, config.operation, config.execution, small), 60000, 'browser selftest watchdog expired');
       await dispose();
-      process.stdout.write(`${JSON.stringify({self_test: true, operation: config.operation, engine: config.engine, execution: config.execution})}\n`);
+      process.stdout.write(`${JSON.stringify({self_test: true, operation: config.operation, engine: config.engine,
+        execution: config.execution, ...(small ? {profile: 'small'} : {})})}\n`);
       return;
     }
     if (config.ready) process.stdout.write(`${JSON.stringify({ready: true, operation: config.operation,
@@ -1981,8 +1986,8 @@ async function exerciseItf({execution, maxParticipants, direct}) {
  * It checks empty/positive/binary ownership, validation and close behavior without
  * passing any expected payload or filename hint into the decoder.
  */
-async function selfTest(page, operation, execution) {
-  await page.evaluate(async ({operation, execution}) => {
+async function selfTest(page, operation, execution, small) {
+  await page.evaluate(async ({operation, execution, small}) => {
     const {classifyBarryError, createWorkerScanner, createWorkerRegionDecoder, workerProtocolVersion} = await import('/index.mjs');
     const owner = globalThis.__barryOwner;
     const pixels = new Uint8Array(35).fill(255);
@@ -2081,6 +2086,19 @@ async function selfTest(page, operation, execution) {
     globalThis.__barryTimings.length = 0;
     if (!empty.complete || empty.barcodes.length || empty.localizationMs !== 0) throw new Error('empty supplied selftest failed');
     const retained = JSON.stringify(empty);
+    const closeAndCheck = async () => {
+      await owner.close();
+      await owner.close();
+      let rejected = false;
+      try { await owner.scanGray(pixels, 7, 5, 7); } catch (error) { rejected = classifyBarryError(error) === 'CLOSED'; }
+      if (!rejected || JSON.stringify(empty) !== retained || JSON.stringify(positive) !== positiveSnapshot) {
+        throw new Error('closed public owner selftest failed');
+      }
+    };
+    if (small) {
+      await closeAndCheck();
+      return;
+    }
     const stale = {type: 'result', session: 'foreign-stale-session', requestId: -1, operation: 'scanGray'};
     const pending = owner.scanGray(padded, 7, 5, 9, {budgetMs: 0, maxRegions: 32});
     globalThis.__barryWorkers[0].dispatchEvent(new MessageEvent('message', {data: stale}));
@@ -2285,17 +2303,13 @@ async function selfTest(page, operation, execution) {
       await asyncOwner.close();
       globalThis.__barryTimings.length = 0;
     }
-    await owner.close();
-    await owner.close();
-    let rejected = false;
-    try { await owner.scanGray(pixels, 7, 5, 7); } catch (error) { rejected = classifyBarryError(error) === 'CLOSED'; }
+    await closeAndCheck();
     if (!sameBytes(binaryResult.payloadBytes, binaryBytes) ||
         !sameBytes(longResult.payloadBytes, longBytes) ||
         !sameBytes(appendResult.sequenceIdBytes, [73, 68, 52, 50])) {
       throw new Error('Aztec counted bytes or append ID changed after reuse and close');
     }
-    if (!rejected || JSON.stringify(empty) !== retained || JSON.stringify(positive) !== positiveSnapshot) throw new Error('closed public owner selftest failed');
-  }, {operation, execution});
+  }, {operation, execution, small});
 }
 
 export {request as parseRequest, dto as protocolDTO, normalizeArguments, processTable, descendants,

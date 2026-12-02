@@ -247,15 +247,18 @@ def _observe(job, label, credits, progress=None):
     except BaseException as failure:
         result, error = None, failure
     finished = time.monotonic_ns()
-    if progress is None:
-        print(f"functional {label} finish {job.key} (credits={credits})", flush=True)
-    else:
-        status = "failed" if error is not None else "ok"
-        progress(f"[{job.key}] {label} {status} ({(finished - started) / 1e6:.1f} ms)")
+    try:
+        if progress is None:
+            print(f"functional {label} finish {job.key} (credits={credits})", flush=True)
+        else:
+            status = "failed" if error is not None else "ok"
+            progress(f"[{job.key}] {label} {status} ({(finished - started) / 1e6:.1f} ms)")
+    except BaseException as failure:
+        result, error = None, failure
     return started, finished, result, error
 
 
-def _schedule(jobs, workers, label, executor, on_cancel=None, progress=None):
+def _schedule(jobs, workers, label, executor, on_cancel=None, progress=None, on_timing=None):
     jobs = list(jobs)
     if (type(workers) is not int or workers < 1 or len({job.key for job in jobs}) != len(jobs)
             or any(type(job.weight) is not int or job.weight < 1 for job in jobs)):
@@ -271,9 +274,14 @@ def _schedule(jobs, workers, label, executor, on_cancel=None, progress=None):
     def weight(job):
         return workers if job.exclusive else job.weight
 
-    def record(observation):
-        begin, end, result, error = observation
+    def observe(key, begin, end):
         events.extend(((begin, 1), (max(begin + 1, end), -1)))
+        if on_timing is not None:
+            on_timing(key, (end - begin) / 1e6)
+
+    def record(key, observation):
+        begin, end, result, error = observation
+        observe(key, begin, end)
         if error is not None:
             raise error
         return result
@@ -281,7 +289,7 @@ def _schedule(jobs, workers, label, executor, on_cancel=None, progress=None):
     try:
         if executor is None:
             for index, job in pending:
-                results[index] = record(_observe(job, label, weight(job), progress))
+                results[index] = record(job.key, _observe(job, label, weight(job), progress))
             return results
         while pending or active:
             for index, job in tuple(pending):
@@ -304,7 +312,7 @@ def _schedule(jobs, workers, label, executor, on_cancel=None, progress=None):
                 index, job, credits = active.pop(future)
                 free += credits
                 held.difference_update(job.resources)
-                results[index] = record(future.result())
+                results[index] = record(job.key, future.result())
         return results
     except BaseException:
         if on_cancel is not None:
@@ -315,10 +323,10 @@ def _schedule(jobs, workers, label, executor, on_cancel=None, progress=None):
     finally:
         if active:
             wait(active)
-            for future in active:
+            for future, (_, job, _) in active.items():
                 if not future.cancelled() and future.exception() is None:
                     begin, end, _, _ = future.result()
-                    events.extend(((begin, 1), (max(begin + 1, end), -1)))
+                    observe(job.key, begin, end)
         peak = running = 0
         for _, change in sorted(events):
             running += change
@@ -330,12 +338,12 @@ def _schedule(jobs, workers, label, executor, on_cancel=None, progress=None):
             progress(f"{label}: {timing}")
 
 
-def run_jobs(jobs, workers, *, label, on_cancel=None, progress=None):
-    """Pick fitting work; reserve its credits and unique resources until it exits."""
+def run_jobs(jobs, workers, *, label, on_cancel=None, progress=None, on_timing=None):
+    """Reserve credits/resources until exit; report finished work on the coordinator."""
     if workers == 1:
-        return _schedule(jobs, workers, label, None, on_cancel, progress)
+        return _schedule(jobs, workers, label, None, on_cancel, progress, on_timing)
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="functional") as executor:
-        return _schedule(jobs, workers, label, executor, on_cancel, progress)
+        return _schedule(jobs, workers, label, executor, on_cancel, progress, on_timing)
 
 
 def ordered_spawn(function, items, workers, *, label):

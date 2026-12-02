@@ -90,7 +90,7 @@ copying notices alone does not establish redistribution authority.
 
 The former `.github/workflows/build.yml` is not part of the current checkout.
 The record below describes its required operator authorization and its three
-stages; the maintained automatic Docker build and Rust library checks run through
+stages; the maintained automatic Docker build runs `integration-small` via
 [`docker-build.yml`](testing.md#docker-functional-builds).
 
 1. Audit/export on Linux, then transfer a tarball of **only that public tree**.

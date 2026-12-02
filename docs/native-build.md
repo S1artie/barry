@@ -294,8 +294,8 @@ The version of both archives comes from the authenticated publication:
 
 | Download | Contents |
 | --- | --- |
-| `barry-distribution-<version>.tar.zst` | Selected products, `README.md` and `LICENSE` at archive root; no root `publication.json`. |
-| `barry-distribution-raw-<version>.tar.zst` | Those files plus `publication.json` under `dist/`; the single generation under `build/releases/<generation>/`, with both Wasm proof trees and matching `README.md`, `LICENSE` and `publication.json`; and `build/container-build.json`. No enclosing checkout directory. |
+| `barry-distribution-<version>.tar.zst` | Selected products, `README.md` and `LICENSE` at archive root; also `test-results.html` at the root when a suite passes. No root `publication.json`. |
+| `barry-distribution-raw-<version>.tar.zst` | Selected products, `README.md`, `LICENSE` and `publication.json` under `dist/`; the single generation under `build/releases/<generation>/`, with both Wasm proof trees and matching `README.md`, `LICENSE` and `publication.json`; and `build/container-build.json`. No enclosing checkout directory. |
 
 The root `LICENSE` in the consumer archive and `dist/LICENSE` in the raw archive
 both match the checkout grant.
@@ -306,7 +306,7 @@ The raw archive's `build/container-build.json` uses schema 2 and records the
 actual `host`, exact `publication_sha256`, requested `suites` array, passing
 `attempt_sha256` (or null for build-only), and `qualification:false`. The
 staged release is still authenticated in a fresh process with staged tools and
-custody before export. Neither archive contains test reports. The raw archive
+custody before export. The raw archive contains no test reports. It
 contains the proof closure, not a source or test replay workspace: it excludes
 the checkout, installed tools, caches and logs. Product notices remain included,
 and the host products and frozen GUI still match the producer's Linux architecture.
@@ -322,9 +322,9 @@ tar --zstd -xpf "$archive" -C "$extracted"
 
 Product-only extraction does not install a verified workspace selection. Do
 not extract raw over an existing checkout. Workspace installation and CI
-compare the entire consumer inventory to raw `dist/` minus `dist/publication.json`
-and authenticate the raw proof closure and license against the checkout before
-selecting it.
+compare the consumer archive's products to raw `dist/` minus `dist/publication.json`,
+verify the root HTML against the detached attempt when a suite was requested,
+and authenticate the raw proof closure and license before selecting it.
 
 Receipts are unsigned consistency evidence, not publisher signatures. Full
 native acceptance additionally consumes the wheel/C self-test and displayed
@@ -337,9 +337,9 @@ were shipped or acquired merely from retrieval instructions.
 
 The `Docker full build` workflow uses one native x86_64 `ubuntu-26.04` runner
 for PRs, pushes to any branch except `gh-pages`, and manual dispatch. It runs
-`tools/build.py --docker` (including its transactional installer) and then the
-Rust library tests.
-After both pass, it uploads only the consumer archive to the run's artifacts.
+`tools/build.py --docker --suite integration-small`, which runs the Rust and
+Python integration tests with reduced decoder smoke. It uploads only the
+timestamped consumer archive after the build and suite pass.
 The existing manual authorized-input direct-host and Linux-to-Apple consumers
 remain unchanged. Distro ownership
 and upstream notice packs do **not** clear Apple declaration rights or

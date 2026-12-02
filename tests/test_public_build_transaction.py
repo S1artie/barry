@@ -1729,7 +1729,7 @@ def native_reports(suites, publication, publication_hash, exit_code, *, schedule
     if exit_code == 2:
         return {}
     passed = exit_code == 0
-    if suites == QUALITY_SELECTORS:
+    if set(suites) == set(QUALITY_SELECTORS):
         selected_types = ["QR_CODE", "ITF"]
         ordinary, named = "outcomes.jsonl", "special-cases/outcomes.jsonl"
         rows = [
@@ -1765,10 +1765,12 @@ def native_reports(suites, publication, publication_hash, exit_code, *, schedule
 
     suite, = suites
     integrated = suite in ("all", "integration")
+    rust_only = suite == "rust"
     python = [".venv/bin/python", "-m", "unittest", "-v", "FixturePublicSuite"]
     smoke = [".venv/bin/python", "tools/generated_smoke.py"]
-    commands = [(["cargo", "test"], 0)] if integrated else []
-    commands.append((python, exit_code))
+    commands = [(["cargo", "test"], exit_code if rust_only else 0)] if (integrated or rust_only) else []
+    if not rust_only:
+        commands.append((python, exit_code))
     if suite in ("all", "unit"):
         commands.append((["node", "--test"], 0))
     if integrated:
@@ -1777,9 +1779,10 @@ def native_reports(suites, publication, publication_hash, exit_code, *, schedule
               "publication": str(publication) if integrated else None,
               "publication_sha256": publication_hash if integrated else None,
               "commands": [{"argv": argv, "returncode": status} for argv, status in commands]}
-    if scheduled:
-        result.update(schema_version=2, workers=2)
-        phases = (["rust"] if integrated else []) + ["python"]
+    if scheduled or rust_only:
+        workers = 1 if rust_only else 2
+        result.update(schema_version=2, workers=workers)
+        phases = ["rust"] if rust_only else (["rust"] if integrated else []) + ["python"]
         if suite in ("all", "unit"):
             phases.append("node")
         if integrated:
@@ -1789,11 +1792,15 @@ def native_reports(suites, publication, publication_hash, exit_code, *, schedule
             if phase == "smoke":
                 continue
             status = row["returncode"]
+            child_code = status
             if phase == "rust":
                 members = ["fixture::member"]
-                argv = ["cargo", "test", "--", "--exact", "--test-threads=2", *members]
-                terminal = {"cases": [{"id": members[0], "status": "passed"}],
-                            "counts": {"passed": 1, "failed": 0, "ignored": 0, "measured": 0, "filtered_out": 0}}
+                argv = (["cargo", "test", "--locked", "--offline", "-p", "barry", "--lib", "--", "--test-threads=1"]
+                        if rust_only else ["cargo", "test", "--", "--exact", "--test-threads=2", *members])
+                terminal = {"cases": [{"id": members[0], "status": "failed" if status else "passed"}],
+                            "counts": {"passed": 1 - status, "failed": status, "ignored": 0, "measured": 0,
+                                       "filtered_out": 0}}
+                child_code = 101 if status else 0
             elif phase == "python":
                 members = ["test_fixture.FixturePublicSuite.test_named_barcode_fixture"]
                 argv = [".venv/bin/python", "tools/functional_test_phase.py", "--shard", "fixture-ids.json"]
@@ -1804,11 +1811,11 @@ def native_reports(suites, publication, publication_hash, exit_code, *, schedule
                 argv = ["node", "--test", "--test-concurrency=2", *members]
                 terminal = {"counts": {"tests": 1, "pass": 1, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0}}
             row["argv"] = [".venv/bin/python", "tools/functional_test_phase.py", "--phase", phase]
-            row["detail"] = {"phase": phase, "suite": suite, "workers": 2, "returncode": status,
+            row["detail"] = {"phase": phase, "suite": suite, "workers": workers, "returncode": status,
                              "planned": [{"key": phase, "members": members}],
-                             "children": [{"key": phase, "argv": argv, "returncode": status,
+                             "children": [{"key": phase, "argv": argv, "returncode": child_code,
                                            "state": "completed", "verdict": status, **terminal}]}
-            if phase == "rust":
+            if phase == "rust" and not rust_only:
                 row["detail"]["enumeration"] = {"argv": ["cargo", "test", "--", "--list", "--format", "terse"],
                                                 "returncode": 0}
     reports = {"results.json": report_bytes(result)}
@@ -1980,14 +1987,15 @@ class ContainerArtifactExportTests(unittest.TestCase):
             self.assertEqual(0o444, stat.S_IMODE((extracted / receipt).stat().st_mode))
             self.assertEqual(0o600, stat.S_IMODE((extracted / "README.md").stat().st_mode))
 
-    def assert_selected_dist(self, extracted, *, raw):
+    def assert_selected_dist(self, extracted, *, raw, root_report=False):
         source = self.root / "dist"
         selected = {"publication.json"} if raw else set()
         for row in self.selection["products"]:
             relative = Path(row["canonical"]).relative_to("dist")
             selected.add(relative.as_posix())
             selected.update(path.relative_to(source).as_posix() for path in (source / relative).rglob("*"))
-        self.assertEqual(selected, {path.relative_to(extracted).as_posix() for path in extracted.rglob("*")})
+        self.assertEqual(selected | ({"test-results.html"} if root_report else set()),
+                         {path.relative_to(extracted).as_posix() for path in extracted.rglob("*")})
         for relative in selected:
             member = source / relative
             restored = extracted / relative
@@ -2002,13 +2010,19 @@ class ContainerArtifactExportTests(unittest.TestCase):
                 self.assertTrue(restored.is_file() and not restored.is_symlink(), relative)
                 self.assertEqual(member.read_bytes(), restored.read_bytes(), relative)
 
-    def assert_delivery(self, *, suites=(), attempt=None):
+    def assert_delivery(self, *, suites=(), attempt=None, engine="docker", serial=False):
         expected = set(docker_archive_names(self.selection["library_version"]))
         if suites:
             expected.add("tests")
         self.assertEqual(expected, {path.name for path in self.output.iterdir()})
         extracted, raw = self.extract(), self.extract(raw=True)
-        self.assert_selected_dist(extracted, raw=False)
+        self.assert_selected_dist(extracted, raw=False, root_report=bool(suites))
+        if suites:
+            html = (extracted / "test-results.html").read_text(encoding="utf-8")
+            self.assertIn("<title>Barry tests · PASSED</title>", html)
+            self.assertIn(attempt.parent.name, html)
+            command = f"python3 tools/build.py --{engine}" + (" --serial" if serial else "")
+            self.assertIn(command + "".join(f" --suite {suite}" for suite in suites), html)
         self.assert_selected_dist(raw / "dist", raw=True)
         self.assertFalse((extracted / "publication.json").exists())
         for dist in (extracted, raw / "dist"):
@@ -2123,14 +2137,14 @@ sys.exit({exit_code})
         self.record(self.container.SOURCE_STATE, self.container.check_release.source_state())
         return reports, publication_hash
 
-    def invoke_runner(self, suites, exit_code, *, scheduled=False):
+    def invoke_runner(self, suites, exit_code, *, scheduled=False, engine="docker", serial=False):
         reports, publication_hash = self.write_test_runner(suites, exit_code, scheduled=scheduled)
         # A prior run must never be used as this invocation's report.
         self.file("build/test-runs/previous/results.json", b"unselected report")
         stdout = BytesIO()
         with TextIOWrapper(stdout, encoding="utf-8", write_through=True) as forwarded, redirect_stdout(forwarded):
             args = ["container_build.py", "build-and-export", "--suites-json", json.dumps(suites),
-                    "--output", str(self.output)]
+                    "--output", str(self.output), "--engine", engine, *(("--serial",) if serial else ())]
             with (patch.object(sys, "argv", args),
                   patch.object(self.container, "build", side_effect=lambda *, serial: self.file("build/compiled", b"fresh product"))):
                 self.container.main()
@@ -2145,8 +2159,12 @@ sys.exit({exit_code})
         log = delivered.pop("runner.log")
         self.assertIn(b"fixture runner started", log)
         self.assertEqual(reports, delivered)
+        elapsed_ms = recorded.pop("elapsed_ms")
+        self.assertIn(type(elapsed_ms), (int, float))
+        self.assertGreaterEqual(elapsed_ms, 0)
+        self.assertLess(elapsed_ms, float("inf"))
         self.assertEqual({
-            "schema_version": 1, "run_id": run.name, "host": self.host,
+            "schema_version": 2, "run_id": run.name, "host": self.host,
             "library_version": self.selection["library_version"], "publication_sha256": publication_hash,
             "suites": list(suites), "exit_code": exit_code, "status": ("passed", "failed", "error")[exit_code],
             "qualification": False, "files": {"runner.log": file_facts(log),
@@ -2171,16 +2189,26 @@ sys.exit({exit_code})
                   patch.object(self.container, "_run", side_effect=lambda argv, **_: operations.append(argv[1:])),
                   patch.object(self.container, "export_release", side_effect=lambda _, **options: operations.append(options))):
                 self.container.main()
-        self.assertEqual([["tools/build.py", "--target", "all"], {"suites": (), "serial": False},
-                          ["tools/build.py", "--target", "all", "--serial"], {"suites": (), "serial": True}], operations)
+        self.assertEqual([["tools/build.py", "--target", "all"], {"suites": (), "serial": False, "engine": "docker"},
+                          ["tools/build.py", "--target", "all", "--serial"],
+                          {"suites": (), "serial": True, "engine": "docker"}], operations)
 
-    def test_pass_keeps_both_archives_free_of_test_evidence(self):
+    def test_pass_archives_only_the_html_at_the_consumer_root(self):
         suites = ("all",)
         attempt, log, visible = self.invoke_runner(suites, 0)
         self.assertIn("test_named_barcode_fixture", log)
         self.assertIn("test_named_barcode_fixture", visible)
         self.assertIn("commands=4 passed=4 nonzero=0; exit=0", visible)
         self.assert_delivery(suites=suites, attempt=attempt)
+
+    def test_rust_only_suite_reports_rust_without_generated_smoke(self):
+        suites = ("rust",)
+        attempt, _, visible = self.invoke_runner(suites, 0)
+        self.assertIn("commands=1 passed=1 nonzero=0; exit=0", visible)
+        self.assert_delivery(suites=suites, attempt=attempt)
+        html = (self.outer / (self.output.name + "-unpacked") / "products/test-results.html").read_text(encoding="utf-8")
+        self.assertIn(">Rust</a>", html)
+        self.assertNotIn("Generated smoke", html)
 
     def test_failed_suite_keeps_native_test_names_smoke_misses_and_only_diagnostics(self):
         _, log, visible = self.invoke_runner(("all",), 1)
@@ -2215,12 +2243,12 @@ sys.exit({exit_code})
         for status in (0, 1):
             with self.subTest(status=status):
                 self.output = self.outer / f"quality-{status}"
-                attempt, _, visible = self.invoke_runner(QUALITY_SELECTORS, status)
+                attempt, _, visible = self.invoke_runner(QUALITY_SELECTORS, status, engine="podman", serial=True)
                 self.assertIn("QR_CODE=9/10 required=9 passed", visible)
                 self.assertIn("fixture QR threshold tolerates this miss", visible)
                 if status == 0:
                     self.assertIn("ITF=1/1 required=1 passed", visible)
-                    self.assert_delivery(suites=QUALITY_SELECTORS, attempt=attempt)
+                    self.assert_delivery(suites=QUALITY_SELECTORS, attempt=attempt, engine="podman", serial=True)
                 else:
                     self.assertIn("ITF=0/1 required=1 failed", visible)
                     self.assertIn("fixture ITF threshold miss", visible)
@@ -2373,6 +2401,9 @@ class DockerDistributionInstallTests(BuildCleanFixture):
         dist = producer / "dist"
         roots = (producer / "build", dist) if raw else sorted(
             path for path in dist.iterdir() if path != dist / "publication.json")
+        report = producer / "test-results.html"
+        if not raw and report.is_file():
+            roots.append(report)
         with zstd_writer(destination) as stream, tarfile.open(
                 fileobj=stream, mode="w|", format=tarfile.PAX_FORMAT) as archive:
             def filtered(member):
@@ -2388,7 +2419,8 @@ class DockerDistributionInstallTests(BuildCleanFixture):
             for member in extras:
                 archive.addfile(member)
 
-    def make_delivery(self, *, host="linux-x86_64", suites=(), exit_code=0, scheduled=False):
+    def make_delivery(self, *, host="linux-x86_64", suites=(), exit_code=0, scheduled=False,
+                      elapsed_ms=None, engine="docker", serial=False):
         self.producer = self.outer / "producer"
         write_docker_selection(self.producer, version=self.version, host=host)
         shutil.copyfile(CHECKOUT_LICENSE, self.producer / "LICENSE")
@@ -2410,9 +2442,18 @@ class DockerDistributionInstallTests(BuildCleanFixture):
                 "status": ("passed", "failed", "error")[exit_code], "qualification": False,
                 "files": {name: file_facts(data) for name, data in payload.items()},
             }
+            if elapsed_ms is not None:
+                self.attempt.update(schema_version=2, elapsed_ms=elapsed_ms)
             attempt_hash = self.write_attempt()
         if exit_code:
             return
+        if suites:
+            from test_report import write_container_report
+
+            html = self.producer / "test-results.html"
+            write_container_report(html, run=self.run, report=json.loads(payload["results.json"]),
+                                   attempt=self.attempt, engine=engine, serial=serial)
+            html.chmod(0o644)
         self.receipt = {
             "schema_version": 2, "host": host, "publication_sha256": publication_hash,
             "suites": list(suites), "attempt_sha256": attempt_hash, "qualification": False,
@@ -2446,7 +2487,8 @@ class DockerDistributionInstallTests(BuildCleanFixture):
         state["dist_inode"] = (self.root / "dist").stat().st_ino
         return state
 
-    def install(self, *, expected_host="linux-x86_64", suites=(), verifier=None):
+    def install(self, *, expected_host="linux-x86_64", suites=(), verifier=None, engine="docker",
+                serial=False):
         import docker_distribution
         import test as public_test
 
@@ -2457,9 +2499,10 @@ class DockerDistributionInstallTests(BuildCleanFixture):
         with patch.object(docker_distribution, "check_versions", return_value=self.version), \
                 patch.object(public_test, "ROOT", self.root), \
                 patch.object(public_test, "publication_products", side_effect=verifier), \
-                build_clean.build_lock(self.root, "docker"):
+                build_clean.build_lock(self.root, engine):
             return docker_distribution.install_docker_delivery(
-                self.root, self.output, expected_host=expected_host, suites=suites)
+                self.root, self.output, expected_host=expected_host, suites=suites, engine=engine,
+                serial=serial)
 
     def assert_refused(self, **options):
         before = self.workspace()
@@ -2507,9 +2550,19 @@ class DockerDistributionInstallTests(BuildCleanFixture):
         self.assertEqual(self.dist_inode, (self.root / "dist").stat().st_ino)
         self.assert_own_lock_released()
 
+    def assert_installed_report(self, target, payload, *, engine="docker", suites, serial=False):
+        files = read_delivery_files(target)
+        html = files.pop("test-results.html").decode()
+        self.assertEqual(payload, files)
+        command = f"python3 tools/build.py --{engine}" + (" --serial" if serial else "")
+        command += "".join(f" --suite {selector}" for selector in suites)
+        self.assertIn(command, html)
+        self.assertIn(self.attempt["publication_sha256"], html)
+        return html
+
     def test_shared_install_preserves_downloads_and_accepts_requested_test_receipt(self):
         suites = ("all",)
-        self.make_delivery(suites=suites, scheduled=True)
+        self.make_delivery(suites=suites, scheduled=True, elapsed_ms=1300.5)
         prior = "20261128T010203Z-111111111111"
         self.file(f"dist/tests/{prior}/runner.log", b"older diagnostic history\n")
         old_report = self.tree(self.root / "dist/tests" / prior)
@@ -2517,32 +2570,67 @@ class DockerDistributionInstallTests(BuildCleanFixture):
         self.assertEqual(0, self.install(suites=suites, verifier=self.assert_staged))
         self.assert_installed(preserved, downloads, runs=(prior, FIXTURE_RUN_ID))
         self.assertEqual(old_report, self.tree(self.root / "dist/tests" / prior))
-        self.assertEqual(read_delivery_files(self.run),
-                         read_delivery_files(self.root / "dist/tests" / FIXTURE_RUN_ID))
+        html = self.assert_installed_report(self.root / "dist/tests" / FIXTURE_RUN_ID, read_delivery_files(self.run),
+                                            suites=suites)
+        self.assertEqual((self.producer / "test-results.html").read_bytes(), html.encode())
 
     def test_authenticates_and_preserves_staged_report_instead_of_rereading_transport(self):
         import container_test_reports
 
-        suites = ("unit",)
+        suites = ("all",)
         self.make_delivery(suites=suites, exit_code=1)
+        smoke_name = "generated-smoke/results.json"
+        smoke_path = self.run / smoke_name
+        smoke = json.loads(smoke_path.read_bytes())
+        failed = next(row for row in smoke["outcomes"] if row["passed"] is False)
+        failed["check"] = "exact"
+        smoke["presentation"] = {
+            "schema_version": 1,
+            "ordinary_groups": {failed["check"]: {"title": "Exact decode", "descriptions": {
+                failed["operation"]: "Compare scanner output with independent fixture truth."}}},
+            "named_cases": [],
+            "ordinary_details": [{"ordinal": smoke["outcomes"].index(failed) + 1, "status": "failed",
+                                  "mismatch": {"assertion": "Payload bytes", "expected": "fixture",
+                                               "observed": "different"}}],
+            "named_details": [],
+        }
+        data = report_bytes(smoke)
+        smoke_path.write_bytes(data)
+        self.attempt["files"][smoke_name] = file_facts(data)
+        self.write_attempt()
         payload = read_delivery_files(self.run)
         validate = container_test_reports.validate_native_report
 
         def authenticate(run, **scope):
             self.assertTrue(run.is_relative_to(self.root / "build"))
             (self.run / "results.json").write_bytes(b"transport changed after copy\n")
+            (self.run / "generated-smoke/results.json").write_bytes(b"transport smoke changed after copy\n")
             return validate(run, **scope)
 
         with patch.object(container_test_reports, "validate_native_report", side_effect=authenticate) as verifier:
             self.assertEqual(1, self.install(suites=suites))
         verifier.assert_called_once()
-        self.assertEqual(payload, read_delivery_files(self.root / "dist/tests" / FIXTURE_RUN_ID))
+        html = self.assert_installed_report(self.root / "dist/tests" / FIXTURE_RUN_ID, payload, suites=suites)
+        self.assertIn("fixture smoke control mismatch", html)
+        self.assertIn("Payload bytes", html)
+        self.assertIn("<code>fixture</code>", html)
+        self.assertIn("<code>different</code>", html)
         self.assert_own_lock_released()
+
+    def test_quality_failure_offers_narrower_fresh_build_in_original_mode(self):
+        suites = QUALITY_SELECTORS
+        self.make_delivery(suites=suites, exit_code=1)
+        self.assertEqual(1, self.install(suites=suites, engine="podman", serial=True))
+        target = self.root / "dist/tests" / FIXTURE_RUN_ID
+        html = self.assert_installed_report(target, read_delivery_files(self.run), suites=suites,
+                                            engine="podman", serial=True)
+        self.assertIn("Fresh build + this family", html)
+        self.assertIn("python3 tools/build.py --podman --serial --suite quality-itf-allEnabled", html)
 
     def test_refuses_bad_attempt_metadata_unsafe_inventory_and_unauthentic_native_report(self):
         for damage in ("run id", "extra run", "attempt suite", "native suite", "native publication", "native verdict",
-                       "version", "producer", "digest", "size", "extra", "missing", "symlink", "ancestor symlink",
-                       "case alias", "special", "mixed", "unrequested"):
+                       "version", "producer", "digest", "size", "extra", "guest html", "missing", "symlink",
+                       "ancestor symlink", "case alias", "special", "mixed", "unrequested"):
             with self.subTest(damage=damage):
                 base = self.outer
                 self.make_workspace(base / damage)
@@ -2579,6 +2667,10 @@ class DockerDistributionInstallTests(BuildCleanFixture):
                         self.attempt["files"]["runner.log"]["size"] += 1
                     elif damage == "extra":
                         (self.run / "controls.gray").write_bytes(b"extra input")
+                    elif damage == "guest html":
+                        html = b"<p>Guest-supplied verdict</p>\n"
+                        (self.run / "test-results.html").write_bytes(html)
+                        self.attempt["files"]["test-results.html"] = file_facts(html)
                     elif damage == "missing":
                         results.unlink()
                     elif damage == "symlink":
@@ -2606,6 +2698,50 @@ class DockerDistributionInstallTests(BuildCleanFixture):
                     self.assert_refused(suites=suites)
                 finally:
                     self.outer = base
+
+    def test_refuses_missing_extra_or_invalid_container_attempt_clocks(self):
+        suites = ("unit",)
+        self.make_delivery(suites=suites, exit_code=2)
+        legacy = self.attempt.copy()
+        for schema, fields in ((2, {}), (1, {"elapsed_ms": 1}),
+                               *((2, {"elapsed_ms": value}) for value in (True, -1, "1", float("inf"), float("nan")))):
+            with self.subTest(schema=schema, fields=fields):
+                self.attempt = {**legacy, "schema_version": schema, **fields}
+                self.write_attempt()
+                self.assert_refused(suites=suites)
+
+    def test_refuses_invalid_optional_native_durations(self):
+        suites = ("all",)
+        self.make_delivery(suites=suites, scheduled=True, exit_code=1)
+        native_name = "results.json"
+        malformed = [
+            (native_name, ("timing",), {"elapsed_ms": 7, "steps": [{"name": "Preflight", "elapsed_ms": True}]},
+             "timing"),
+            (native_name, ("commands", 0, "detail", "enumeration", "elapsed_ms"), -1, "elapsed_ms"),
+            (native_name, ("commands", 1, "detail", "discovery"), {"elapsed_ms": False}, "elapsed_ms"),
+            (native_name, ("commands", 1, "detail", "children", 0, "elapsed_ms"), None, "elapsed_ms"),
+            (native_name, ("commands", 1, "detail", "children", 0, "cases", 0, "elapsed_ms"), "1", "elapsed_ms"),
+            ("generated-smoke/results.json", ("cpp_witnesses",), [{"passed": True, "elapsed_ms": False}],
+             "elapsed_ms"),
+        ]
+        for name, path, value, reason in malformed:
+            with self.subTest(path=path):
+                result = self.run / name
+                original = result.read_bytes()
+                native = json.loads(original)
+                row = native
+                for key in path[:-1]:
+                    row = row[key]
+                row[path[-1]] = value
+                data = report_bytes(native)
+                result.write_bytes(data)
+                self.attempt["files"][name] = file_facts(data)
+                self.write_attempt()
+                with self.assertRaisesRegex(ValueError, reason):
+                    self.install(suites=suites)
+                self.assertFalse((self.root / "dist/tests").exists())
+                result.write_bytes(original)
+                self.attempt["files"][name] = file_facts(original)
 
     def test_passing_downloads_bind_attempt_and_require_matching_passing_evidence(self):
         base = self.outer
@@ -2692,7 +2828,7 @@ class DockerDistributionInstallTests(BuildCleanFixture):
             if destination == commit and "raw" in path.parts:
                 reached.append(path)
                 self.assertTrue((self.root / self.lock).is_file())
-                self.assertEqual(read_delivery_files(self.run), read_delivery_files(selected))
+                self.assert_installed_report(selected, read_delivery_files(self.run), suites=suites)
                 raise OSError("injected publication commit failure")
             return rename(path, destination)
 
@@ -2700,6 +2836,33 @@ class DockerDistributionInstallTests(BuildCleanFixture):
             self.assert_refused(suites=suites, verifier=self.assert_staged)
         self.assertEqual(1, len(reached))
         self.assertFalse(selected.parent.exists())
+
+    def test_failed_suite_html_write_failure_reports_evidence_path_and_keeps_verdict(self):
+        suites = ("unit",)
+        self.make_delivery(suites=suites, exit_code=1)
+        stdout, stderr = StringIO(), StringIO()
+        with (patch("test_report.write_report", side_effect=OSError("report disk full")),
+              redirect_stdout(stdout), redirect_stderr(stderr)):
+            self.assertEqual(1, self.install(suites=suites))
+        target = self.root / "dist/tests" / FIXTURE_RUN_ID
+        self.assertEqual(read_delivery_files(self.run), read_delivery_files(target))
+        self.assertIn("HTML report unavailable: OSError: report disk full", stderr.getvalue())
+        self.assertNotIn(str(target / "test-results.html"), stdout.getvalue())
+        self.assertIn(f"(exit 1) | Evidence: {target}", stdout.getvalue().splitlines()[-1])
+        self.assertEqual(b"previous selection\n", (self.root / "dist/publication.json").read_bytes())
+        self.assert_own_lock_released()
+
+    def test_refuses_missing_or_changed_archived_html_for_passing_suite(self):
+        suites = ("unit",)
+        self.make_delivery(suites=suites)
+        for replacement in (None, b"<p>Changed verdict</p>\n"):
+            def damage(member):
+                return replacement if member.name == "test-results.html" else member
+
+            with self.subTest(replacement=replacement):
+                self.product.unlink()
+                self.write_archive(self.product, transform=damage)
+                self.assert_refused(suites=suites)
 
     def test_build_only_after_failed_tests_preserves_diagnostic_history(self):
         suites = ("unit",)
@@ -2749,7 +2912,7 @@ class DockerDistributionInstallTests(BuildCleanFixture):
     def test_refuses_product_archive_byte_mode_and_link_target_mismatches(self):
         self.make_delivery()
         for damage in ("file bytes", "file mode", "directory mode", "link target", "missing license",
-                       "extra publication.json", "extra publication.yaml"):
+                       "extra publication.json", "extra publication.yaml", "extra test-results.html"):
             def transform(member):
                 if damage == "file bytes" and member.name == RUST_C_CONTROL:
                     return b"modified product bytes"
@@ -3049,14 +3212,15 @@ class DockerDistributionInstallTests(BuildCleanFixture):
             if platform == "arm64":
                 self.assertEqual("0:0", phase[phase.index("--user") + 1])
         self.assertEqual(["build-and-export", "--suites-json", json.dumps(suites, separators=(",", ":")),
-                          *(("--serial",) if serial else ()), "--output", "/out/result"],
+                          "--engine", "podman", *(("--serial",) if serial else ()), "--output", "/out/result"],
                          offline[offline.index("build-and-export"):])
         self.assertEqual(f"{offline_name}:/out/result", copy[1])
         self.assertEqual(["rm", "--force", "--ignore", offline_name, online_name], rm)
         self.assertEqual(["rmi", "--no-prune", "--ignore", commit[2], base_image], rmi)
 
     def assert_cli_install(self, daemon, host, platform, *arguments, engine="docker", suites=()):
-        self.make_delivery(host=host, suites=suites)
+        serial = "--serial" in arguments
+        self.make_delivery(host=host, suites=suites, engine=engine, serial=serial)
         preserved, downloads = self.persistent(), self.tree(self.output)
         result, calls = self.cli(f"--{engine}", *arguments, daemon=daemon)
         self.assertEqual(0, result.returncode, result.stderr)
@@ -3064,15 +3228,21 @@ class DockerDistributionInstallTests(BuildCleanFixture):
         self.assertIn(str(self.root / "dist" / self.product.name), result.stdout)
         self.assertIn(str(self.root / self.generation), result.stdout)
         self.assertNotIn(self.raw.name, result.stdout)
+        if not suites:
+            self.assertNotIn("Tests:", result.stdout)
         if engine == "docker":
             self.assertIn("fixture Buildx plain progress", result.stdout)
             self.assertNotIn("fixture Buildx plain progress", result.stderr)
         (self.assert_buildx if engine == "docker" else self.assert_podman)(
-            calls, platform, suites=suites, serial="--serial" in arguments)
+            calls, platform, suites=suites, serial=serial)
         self.assert_installed(preserved, downloads, runs=(FIXTURE_RUN_ID,) if suites else ())
         if suites:
-            self.assertEqual(read_delivery_files(self.run),
-                             read_delivery_files(self.root / "dist/tests" / FIXTURE_RUN_ID))
+            target = self.root / "dist/tests" / FIXTURE_RUN_ID
+            html = self.assert_installed_report(target, read_delivery_files(self.run), suites=suites,
+                                                engine=engine, serial=serial)
+            self.assertEqual(f"Tests: PASSED (exit 0) | HTML: {target / 'test-results.html'}",
+                             result.stdout.splitlines()[-1])
+            self.assertIn("Not recorded", html)  # Legacy attempt with no total clock.
 
     def test_public_cli_normalizes_x86_64_daemon_to_amd64(self):
         self.assert_cli_install("linux/x86_64", "linux-x86_64", "amd64")
@@ -3088,13 +3258,16 @@ class DockerDistributionInstallTests(BuildCleanFixture):
 
     def test_both_public_cli_engines_deliver_exact_functional_and_quality_selectors(self):
         base = self.outer
+        repeated_quality = (QUALITY_SELECTORS[1], *QUALITY_SELECTORS)
         for engine in ("docker", "podman"):
-            for suites in (("unit",), ("all",), QUALITY_SELECTORS, ("developer",)):
+            for suites in (("unit",), ("all",), repeated_quality, ("developer",)):
                 with self.subTest(engine=engine, suites=suites):
                     self.make_workspace(base / f"{engine}-{suites[0]}")
                     arguments = [argument for suite in suites for argument in ("--suite", suite)]
-                    if engine == "podman" and suites == QUALITY_SELECTORS:
-                        arguments = ["--suite", *suites]
+                    if suites == repeated_quality:
+                        if engine == "podman":
+                            arguments = ["--suite", *suites]
+                        arguments.insert(0, "--serial")
                     self.assert_cli_install("linux/amd64", "linux-x86_64", "amd64", *arguments,
                                             engine=engine, suites=suites)
 
@@ -3105,7 +3278,7 @@ class DockerDistributionInstallTests(BuildCleanFixture):
                 with self.subTest(engine=engine, status=status):
                     self.make_workspace(base / f"{engine}-{status}")
                     suites = ("unit",)
-                    self.make_delivery(suites=suites, exit_code=status)
+                    self.make_delivery(suites=suites, exit_code=status, elapsed_ms=2500)
                     old_id = "20261128T010203Z-111111111111"
                     self.file(f"dist/tests/{old_id}/runner.log", b"older diagnostic history\n")
                     before = self.workspace()
@@ -3116,7 +3289,15 @@ class DockerDistributionInstallTests(BuildCleanFixture):
                     self.assertIn(f"dist/tests/{FIXTURE_RUN_ID}", result.stdout)
                     (self.assert_buildx if engine == "docker" else self.assert_podman)(calls, "amd64", suites=suites)
                     installed = self.root / "dist/tests" / FIXTURE_RUN_ID
-                    self.assertEqual(read_delivery_files(self.run), read_delivery_files(installed))
+                    html = self.assert_installed_report(installed, read_delivery_files(self.run),
+                                                        suites=suites, engine=engine)
+                    verdict = "FAILED" if status == 1 else "ERROR / INCOMPLETE"
+                    self.assertEqual(f"Tests: {verdict} (exit {status}) | HTML: {installed / 'test-results.html'}",
+                                     result.stdout.splitlines()[-1])
+                    self.assertIn("2.50 s", html)
+                    if status == 2:
+                        self.assertIn("No native test results were produced", html)
+                        self.assertIn("fixture native runner diagnostics", html)
                     after = self.workspace()
                     after["dist"] = {name: value for name, value in after["dist"].items()
                                      if not Path(name).is_relative_to(Path("tests") / FIXTURE_RUN_ID)}
