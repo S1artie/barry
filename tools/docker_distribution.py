@@ -484,13 +484,13 @@ def _append_target(dist, run_id, device):
         raise
 
 
-def _move_attempt(run, target):
+def _commit_directory(staged, target):
     # Reserve the name exclusively: POSIX rename can replace an empty directory.
     target.mkdir()
     try:
-        run.rename(target)
+        staged.rename(target)
     except BaseException:
-        if run.exists():
+        if staged.exists():
             target.rmdir()
         raise
 
@@ -654,20 +654,13 @@ def _stage_attempt(output, work, *, entries, device, mounts, host, version, suit
     return run, report, attempt, attempt_sha256
 
 
-def _replace_selection(root, stage, generation, download, expected_host, *, run=None, serial=False):
+def _verify_selection(root, stage, expected_host, *, serial):
     from functional_workers import process_capacity
     from test import ROOT as verifier_root, publication_products
 
     if root != verifier_root:
-        raise ValueError("Docker installation must use the target checkout's tools and publication verifier")
-
-    dist = root / "dist"
-    destination = root / generation.relative_to(stage)
-    if os.path.lexists(destination):
-        raise ValueError(f"Docker generation already exists: {destination}")
-    old, readonly = _old_entries(dist, root.stat().st_dev)
-    staged = stage / "dist"
-    selection = staged / _PUBLICATION
+        raise ValueError("Docker delivery must use the target checkout's tools and publication verifier")
+    selection = stage / "dist" / _PUBLICATION
     try:
         _, authenticated = publication_products(selection, selection_root=stage, workers=1 if serial else process_capacity())
     except (ValueError, OSError, RuntimeError) as error:
@@ -675,6 +668,17 @@ def _replace_selection(root, stage, generation, download, expected_host, *, run=
                          f"configuration or product proofs: {error}") from error
     if authenticated["rust"]["rust_build_info"]["producer"] != _RUST_TARGETS[expected_host]:
         raise ValueError("authenticated Rust producer disagrees with the Docker receipt")
+
+
+def _replace_selection(root, stage, generation, download, expected_host, *, run=None, serial=False):
+    dist = root / "dist"
+    destination = root / generation.relative_to(stage)
+    if os.path.lexists(destination):
+        raise ValueError(f"Docker generation already exists: {destination}")
+    old, readonly = _old_entries(dist, root.stat().st_dev)
+    staged = stage / "dist"
+    selection = staged / _PUBLICATION
+    _verify_selection(root, stage, expected_host, serial=serial)
     destination.parent.mkdir(exist_ok=True)
     new = [(generation, destination)]
     new.extend((path, dist / path.name) for path in staged.iterdir() if path != selection)
@@ -701,7 +705,7 @@ def _replace_selection(root, stage, generation, download, expected_host, *, run=
                 path.rename(backup / path.name)
             for source, target in new:
                 if source == run:
-                    _move_attempt(source, target)
+                    _commit_directory(source, target)
                 else:
                     source.rename(target)
             selection.rename(dist / _PUBLICATION)
@@ -750,10 +754,38 @@ def _announce_attempt(target, exit_code, html_error):
         print(f"Tests: {verdict} (exit {exit_code}) | Evidence: {target}", flush=True)
 
 
+def _snapshot_destination(root, output, suites):
+    if not suites:
+        raise ValueError("snapshot delivery requires a test suite")
+    output = Path(os.path.abspath(output))
+    output = output.parent.resolve(strict=True) / output.name
+    if (output.is_relative_to(root) or not output.parent.is_dir() or os.path.lexists(output)):
+        raise ValueError("--snapshot-output requires a nonexistent directory outside the checkout with an existing parent")
+    return output
+
+
+def _snapshot_download_name(product_name, run_id, exit_code, commit):
+    timestamp = run_id[:8] + run_id[9:13]
+    revision = f"-{commit[:7]}" if commit else ""
+    failure = "-testsFailed" if exit_code == 1 else ""
+    return f"{product_name.removesuffix('.tar.zst')}-{timestamp}{revision}{failure}.tar.zst"
+
+
+def _deliver_snapshot(snapshot, output, run, exit_code, *, download=None, html_error=None):
+    _commit_directory(snapshot, output)
+    if download is not None:
+        print(f"Snapshot archive: {output / download.name}", flush=True)
+    _announce_attempt(output / _TESTS / run.name, exit_code, html_error)
+    return exit_code
+
+
 def install_docker_delivery(root: Path, output: Path, *, expected_host: str, suites: tuple[str, ...],
-                            engine: str, serial=False) -> int:
-    """Authenticate and install a release or append a failed attempt under the caller's build lock."""
+                            engine: str, serial=False, snapshot_output: Path | None = None,
+                            snapshot_commit: str | None = None) -> int:
+    """Verify a delivery before installing it or committing a detached snapshot."""
     _validate_suites(suites)
+    if snapshot_output is not None:
+        snapshot_output = _snapshot_destination(root, snapshot_output, suites)
     if engine not in ("docker", "podman"):
         raise ValueError("container delivery requires the invoking engine (docker or podman)")
     check_docker_paths(root)
@@ -774,17 +806,24 @@ def install_docker_delivery(root: Path, output: Path, *, expected_host: str, sui
             _delivery_file(output / name, device, mounts, parent=source)
     build = root / "build"
     build.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".docker-install-", dir=build) as temporary:
+    snapshot_stage = (tempfile.TemporaryDirectory(prefix=".barry-snapshot-", dir=snapshot_output.parent)
+                      if snapshot_output is not None else nullcontext())
+    with tempfile.TemporaryDirectory(prefix=".docker-install-", dir=build) as temporary, snapshot_stage as staged:
         work = Path(temporary)
+        snapshot = Path(staged) / "snapshot" if staged is not None else None
+        reports = work if snapshot is None else snapshot / _TESTS
+        if snapshot is not None:
+            reports.mkdir(parents=True)
         run, attempt_sha256 = None, None
         if suites:
             run, report, attempt, attempt_sha256 = _stage_attempt(
-                output, work, entries=entries, device=device, mounts=mounts, host=expected_host,
+                output, reports, entries=entries, device=device, mounts=mounts, host=expected_host,
                 version=version, suites=suites)
             exit_code, publication_sha256 = attempt["exit_code"], attempt["publication_sha256"]
-            if (exit_code == 0) != (entries == archives | {_TESTS}):
+            has_archives = exit_code == 0 or (snapshot is not None and exit_code == 1)
+            if has_archives != (entries == archives | {_TESTS}):
                 raise ValueError("Docker delivery archives do not match the test attempt verdict")
-            if exit_code != 0:
+            if not has_archives:
                 try:
                     from test_report import write_container_report
 
@@ -795,8 +834,10 @@ def install_docker_delivery(root: Path, output: Path, *, expected_host: str, sui
                     html_error = f"{type(error).__name__}: {error}"
                 else:
                     html_error = None
+                if snapshot is not None:
+                    return _deliver_snapshot(snapshot, snapshot_output, run, exit_code, html_error=html_error)
                 with _append_target(root / "dist", run.name, root.stat().st_dev) as target:
-                    _move_attempt(run, target)
+                    _commit_directory(run, target)
                 _announce_attempt(target, exit_code, html_error)
                 return exit_code
         stage = work / "raw"
@@ -807,7 +848,8 @@ def install_docker_delivery(root: Path, output: Path, *, expected_host: str, sui
             raise ValueError("Docker test attempt and raw publication fingerprints differ")
         generation = _selection_closure(stage, raw, version=version, host=expected_host,
                                         suites=suites, attempt_sha256=attempt_sha256)
-        download = work / product_name
+        download = (work / product_name if snapshot is None else
+                    snapshot / _snapshot_download_name(product_name, run.name, exit_code, snapshot_commit))
         _stage_download(output / product_name, download)
         product = _read_archive(download)
         if run is not None:
@@ -816,6 +858,9 @@ def install_docker_delivery(root: Path, output: Path, *, expected_host: str, sui
         if product != {name[5:]: record for name, record in raw.items()
                        if name.startswith("dist/") and name != f"dist/{_PUBLICATION}"}:
             raise ValueError("Docker product archive differs from the raw distribution (paths, bytes, modes or links)")
+        if snapshot is not None:
+            _verify_selection(root, stage, expected_host, serial=serial)
+            return _deliver_snapshot(snapshot, snapshot_output, run, exit_code, download=download)
         _replace_selection(root, stage, generation, download, expected_host, run=run, serial=serial)
         installed_generation = root / generation.relative_to(stage)
     print(f"Installed {expected_host} distribution: {root / 'dist' / _PUBLICATION}\n"
@@ -837,7 +882,7 @@ def _engine_run(executable, root, engine, args, *, action, capture=False, merge_
         raise RuntimeError(f"{label} could not {action}: {reason}") from error
 
 
-def _build_with_docker(run, architecture, output, *, suites, serial):
+def _build_with_docker(run, architecture, output, *, suites, serial, snapshot):
     builder = f"barry-{uuid.uuid4().hex}"
     create = ["buildx", "create", "--name", builder, "--driver", "docker-container"]
     if suites:
@@ -854,6 +899,8 @@ def _build_with_docker(run, architecture, output, *, suites, serial):
                   "--progress=plain", "--build-arg", f"TEST_SUITES_JSON={json.dumps(suites, separators=(',', ':'))}"))
     if serial:
         build.extend(("--build-arg", "SERIAL_BUILD=1"))
+    if snapshot:
+        build.extend(("--build-arg", "CI_SNAPSHOT=1"))
     build.extend(("--output", spec.getvalue().removesuffix("\r\n"), "."))
     run(create, action="create the invocation builder")
     try:
@@ -868,7 +915,7 @@ def _build_with_docker(run, architecture, output, *, suites, serial):
             print(error, file=sys.stderr)
 
 
-def _build_with_podman(run, architecture, output, *, suites, serial):
+def _build_with_podman(run, architecture, output, *, suites, serial, snapshot):
     # Buildah can build the shared base, but does not implement BuildKit's
     # RUN --security=insecure. Grant equivalent privilege only to ARM phases.
     invocation = f"barry-{uuid.uuid4().hex}"
@@ -892,7 +939,8 @@ def _build_with_podman(run, architecture, output, *, suites, serial):
              "--env", "CARGO_NET_OFFLINE=true", "--env", "PIP_NO_INDEX=1",
              "--env", "npm_config_offline=true", prepared, *command,
              "build-and-export", *selection, "--engine", "podman",
-             *(("--serial",) if serial else ()), "--output", "/out/result"],
+             *(("--serial",) if serial else ()), *(("--snapshot",) if snapshot else ()),
+             "--output", "/out/result"],
             action="build and export the full Linux distribution offline")
         run(["cp", f"{offline}:/out/result", str(output)], action="copy the delivery to the checkout")
     finally:
@@ -915,9 +963,12 @@ def _build_with_podman(run, architecture, output, *, suites, serial):
             raise cleanup_error
 
 
-def build_and_install(root: Path, *, engine: str, suites: tuple[str, ...], serial: bool) -> int:
+def build_and_install(root: Path, *, engine: str, suites: tuple[str, ...], serial: bool,
+                      snapshot_output: Path | None = None, snapshot_commit: str | None = None) -> int:
     """Build on the engine's native Linux worker and return the authenticated suite verdict."""
     _validate_suites(suites)
+    if snapshot_output is not None:
+        snapshot_output = _snapshot_destination(root, snapshot_output, suites)
     _zstd_backend()
     executable = shutil.which(engine)
     if executable is None:
@@ -943,6 +994,8 @@ def build_and_install(root: Path, *, engine: str, suites: tuple[str, ...], seria
         build.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(prefix=f".{engine}-delivery-", dir=build) as temporary:
             output = Path(temporary) / "output"
-            build_delivery(run, _ARCHES[machine], output, suites=suites, serial=serial)
+            build_delivery(run, _ARCHES[machine], output, suites=suites, serial=serial,
+                           snapshot=snapshot_output is not None)
             return install_docker_delivery(root, output, expected_host=f"linux-{machine}", suites=suites,
-                                           engine=engine, serial=serial)
+                                           engine=engine, serial=serial, snapshot_output=snapshot_output,
+                                           snapshot_commit=snapshot_commit)

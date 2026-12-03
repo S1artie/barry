@@ -125,15 +125,17 @@ ENV CARGO_NET_OFFLINE=true PIP_NO_INDEX=1 npm_config_offline=true
 FROM provision AS build-amd64
 ARG TEST_SUITES_JSON
 ARG SERIAL_BUILD
+ARG CI_SNAPSHOT
 RUN --network=none env -u SDKROOT -u DEVELOPER_DIR python3.14 tools/container_admin.py run -- \
-    .venv/bin/python tools/container_build.py build-and-export --suites-json "$TEST_SUITES_JSON" --output /out/result ${SERIAL_BUILD:+--serial}
+    .venv/bin/python tools/container_build.py build-and-export --suites-json "$TEST_SUITES_JSON" --output /out/result ${SERIAL_BUILD:+--serial} ${CI_SNAPSHOT:+--snapshot}
 
 FROM provision AS build-arm64
 ARG TEST_SUITES_JSON
 ARG SERIAL_BUILD
+ARG CI_SNAPSHOT
 USER root
 RUN --network=none --security=insecure env -u SDKROOT -u DEVELOPER_DIR python3.14 tools/container_admin.py run -- \
-    .venv/bin/python tools/container_build.py build-and-export --suites-json "$TEST_SUITES_JSON" --output /out/result ${SERIAL_BUILD:+--serial}
+    .venv/bin/python tools/container_build.py build-and-export --suites-json "$TEST_SUITES_JSON" --output /out/result ${SERIAL_BUILD:+--serial} ${CI_SNAPSHOT:+--snapshot}
 USER barry
 
 FROM build-${TARGETARCH} AS build
@@ -143,10 +145,13 @@ COPY --from=build /out/result/ /
 
 FROM build AS release
 RUN --network=none PYTHONPATH=tools .venv/bin/python - <<'PY'
+import os
 from pathlib import Path
 from docker_distribution import archive_names
 from release_version import library_version
 
+if os.environ.get("CI_SNAPSHOT"):
+    raise SystemExit("Snapshots are not release artifacts; use --target delivery.")
 output = Path('/out/result')
 for name in archive_names(library_version(Path.cwd())):
     if not (output / name).is_file():

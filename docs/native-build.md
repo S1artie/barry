@@ -291,6 +291,10 @@ the pair plus `tests/` for a passing suite, or `tests/` alone for a failed suite
 or suite error. A successful `delivery` transport is **not** a passing verdict;
 use the checkout installer (`tools/build.py --docker` or `--podman`) for automatic
 verification and the suite's exit status. No target reruns tests to gate a release.
+The wrapper's opt-in `--snapshot-output DIR` uses verified archive transport
+even after a completed failed suite. It retains only the consumer archive and
+detached diagnostics, without installing a release. Direct `--target artifacts`
+does not accept snapshot mode.
 
 The version of both archives comes from the authenticated publication:
 
@@ -305,8 +309,8 @@ Barry source code and binaries are MIT-licensed; bundled third-party components
 retain their own licenses and notices.
 
 The raw archive's `build/container-build.json` uses schema 2 and records the
-actual `host`, exact `publication_sha256`, requested `suites` array, passing
-`attempt_sha256` (or null for build-only), and `qualification:false`. The
+actual `host`, exact `publication_sha256`, requested `suites` array,
+`attempt_sha256` (null for build-only), and `qualification:false`. The
 staged release is still authenticated in a fresh process with staged tools and
 custody before export. The raw archive contains no test reports. It
 contains the proof closure, not a source or test replay workspace: it excludes
@@ -339,9 +343,12 @@ were shipped or acquired merely from retrieval instructions.
 
 The `Docker full build` workflow uses one native x86_64 `ubuntu-26.04` runner
 for PRs, pushes to any branch except `gh-pages`, and manual dispatch. It runs
-`tools/build.py --docker --suite all-small`, which runs the unit, generated-data,
-and integration tests with reduced decoder smoke. It uploads only the
-timestamped consumer archive after the build and suite pass.
+`tools/build.py --docker --suite all-small --snapshot-output DIR`, which runs
+the unit, generated-data, and integration tests with reduced decoder smoke.
+The workflow uploads the consumer snapshot on a passing or failed suite, with
+the compact UTC timestamp and short commit hash in both names and `-testsFailed`
+on failure. It uploads diagnostics alone on an incomplete suite, then enforces
+the original verdict.
 The existing manual authorized-input direct-host and Linux-to-Apple consumers
 remain unchanged. Distro ownership
 and upstream notice packs do **not** clear Apple declaration rights or

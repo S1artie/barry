@@ -195,11 +195,14 @@ capabilities, in the same network-isolated invocation as compilation. Loopback
 and Unix IPC remain available. The source state is checked again after tests.
 
 The `Docker full build` workflow on native x86_64 `ubuntu-26.04` runs
-`tools/build.py --docker --suite all-small`: unit, generated-data, and integration
-tests with reduced decoder smoke. PRs, pushes to any branch except `gh-pages`,
-and manual dispatch use the same command and upload the timestamped consumer
-archive on success. Manual direct-host and Apple-consumption checks and
-their authorized inputs are separate.
+`tools/build.py --docker --suite all-small --snapshot-output DIR`: unit,
+generated-data, and integration tests with reduced decoder smoke. PRs,
+pushes to any branch except `gh-pages`, and manual dispatch upload the fresh
+archive on either a passing or failed suite. Both filenames include
+`YYYYMMDDHHMM` (UTC) followed by the seven-character commit prefix. Failed
+archives end in `-testsFailed.tar.zst`; the original verdict still determines job status.
+An incomplete suite uploads diagnostics only. Manual direct-host and
+Apple-consumption checks and their authorized inputs are separate.
 
 The checkout build commands stream the runner's output to stdout, followed by
 the suite verdict and report location. Start with `dist/tests/<run-id>/test-results.html`
@@ -216,14 +219,22 @@ archive, with no raw test evidence alongside it. Build-only runs add no report.
 The raw archive contains no test reports. Infrastructure failures are not test
 results, and functional success is not platform qualification or legal clearance.
 
+For the same detached delivery locally, select `--snapshot-output DIR` on
+either container engine with a suite. `DIR` must not exist, must be outside
+the checkout, and must have an existing parent. The wrapper writes diagnostics
+under `DIR/tests/<run-id>/` and adds a verified consumer archive on exit 0 or 1
+only. It does not install products or change the exit code. A build or
+verification error cannot produce a snapshot, and Maven's packaging tests
+remain mandatory.
+Add `--snapshot-commit SHA` to include the first seven characters of a full
+Git SHA-1 in the filename, immediately after the UTC timestamp.
+
 Direct Buildx `--target artifacts` exports only the release pair and fails
 when a requested suite prevents release export. Use `--target delivery` to
 export detached diagnostics even if tests fail. The latter's transport status
-alone does not tell you the suite verdict. CI enforces the checkout installer's
-verdict before uploading the [consumer archive](native-build.md#tests-artifacts-and-consumption).
-It checks the installed product inventory, full scope, versions, eight native
-platforms, three iOS slices and bundled Linux GUI notices on success. Reports
-are retained in `dist/tests/`. Installation checks do not run
+alone does not tell you the suite verdict. The wrapper checks the product
+inventory, full scope, versions, eight native platforms, three iOS slices and
+bundled Linux GUI notices before retaining a package. Installation checks do not run
 Linux products on the host; actual Ubuntu26 runtime, namespace teardown and
 displayed-GUI acceptance require separate observations.
 

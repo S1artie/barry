@@ -260,7 +260,8 @@ class DataMatrixOwnerProtocolTests(unittest.TestCase):
     def test_json_line_consumer_keeps_counted_bytes_and_complete_metadata(self):
         from raw_protocol import ProcessConsumer, manifest_entry
         barcode = {**dm_record(), "pdf417_info": None, "aztec_info": None, "maxicode_info": None,
-                   "data_bar_info": None, "dotcode_info": None, "ean_upc_info": None, "itf_info": None}
+                   "data_bar_info": None, "dotcode_info": None, "han_xin_info": None,
+                   "ean_upc_info": None, "itf_info": None}
         ready = BinaryChildSession("rust").ready_info
         mask = ready["supported_symbologies"]
         execution = {**ready["execution"], "participants_used": 2, "peak_participants": 2}

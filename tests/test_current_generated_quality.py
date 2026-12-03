@@ -792,6 +792,9 @@ class PolicyAndReportTests(unittest.TestCase):
                   patch.object(quality, 'authenticate_special_cases', side_effect=lambda summary, **_: summary) as replay):
                 code, report, rows = invoke(suite_args=[
                     'quality-aztec', 'quality-code39', '--suite', 'quality-code128', 'quality-aztec'])
+            run, = (root / 'runs').iterdir()
+            html = run / test_support.TEST_RESULTS_HTML
+            self.assertTrue(html.is_file(), html)
         self.assertEqual(code, 1)
         self.assertEqual((report['schema_version'], report['policy']), (4, 'current-generated-rust-quality-v6'))
         self.assertEqual(report['settings']['input_storage'], 'persistent')
@@ -818,7 +821,7 @@ class PolicyAndReportTests(unittest.TestCase):
         self.assertEqual(second.split(), ['CODE_39', '1', '0', '0', '0', '0'])
         self.assertEqual(third.split(), ['AZTEC', '1', '0', '0', '0', '0'])
         self.assertIn('deadline + over_budget', legend)
-        self.assertRegex(delivery, r'^Tests: FAILED \(exit 1\) \| HTML: .+/report\.html$')
+        self.assertEqual(delivery, f'Tests: FAILED (exit 1) | HTML: {html}')
 
     def test_preflight_failure_prints_no_ordinary_rows(self):
         with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()) as stdout:

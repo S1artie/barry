@@ -21,27 +21,43 @@ jobs:
         with:
           persist-credentials: false
       - name: Build the distribution and run all-small tests
-        run: python3.14 tools/build.py --docker --suite all-small
-      - name: Prepare snapshot archive for upload
-        id: snapshot
+        id: build
         shell: bash
         run: |
           set -euo pipefail
+          staging=$(mktemp -d "$RUNNER_TEMP/barry-snapshot.XXXXXX")
+          delivery=$staging/delivery
+          verdict=0
+          python3.14 tools/build.py --docker --suite all-small --snapshot-output "$delivery" \
+            --snapshot-commit "$GITHUB_SHA" || verdict=$?
+          printf 'verdict=%s\n' "$verdict" >> "$GITHUB_OUTPUT"
+
           shopt -s nullglob
-          archives=(dist/barry-distribution-[0-9]*.tar.zst)
-          if (( ${#archives[@]} != 1 )); then
-            printf 'Expected one distribution archive, found %s\n' "${#archives[@]}" >&2
+          archives=("$delivery"/barry-distribution-*.tar.zst)
+          if (( ${#archives[@]} == 1 )); then
+            printf 'archive=%s\n' "${archives[0]}" >> "$GITHUB_OUTPUT"
+          elif (( ${#archives[@]} != 0 || verdict == 0 )); then
+            echo 'Unexpected snapshot archive inventory' >&2
             exit 1
+          elif [[ -d "$delivery/tests" ]]; then
+            printf 'diagnostics=%s\n' "$delivery/tests" >> "$GITHUB_OUTPUT"
           fi
-          source=${archives[0]}
-          snapshot=${source##*/}
-          snapshot=${snapshot%.tar.zst}-$(date -u +%Y%m%d-%H%M).tar.zst
-          staging=$(mktemp -d dist/github-upload.XXXXXX)
-          ln "$source" "$staging/$snapshot"
-          printf 'path=%s\n' "$staging/$snapshot" >> "$GITHUB_OUTPUT"
-      - name: Upload the distribution archive
+      - name: Upload the distribution snapshot
+        if: ${{ !cancelled() && steps.build.outputs.archive != '' }}
         uses: actions/upload-artifact@v7
         with:
-          path: ${{ steps.snapshot.outputs.path }}
+          path: ${{ steps.build.outputs.archive }}
           archive: false
           if-no-files-found: error
+      - name: Upload incomplete test diagnostics
+        if: ${{ !cancelled() && steps.build.outputs.diagnostics != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: docker-test-diagnostics
+          path: ${{ steps.build.outputs.diagnostics }}
+          if-no-files-found: error
+      - name: Enforce build and test verdict
+        if: ${{ !cancelled() && steps.build.outputs.verdict != '' }}
+        env:
+          VERDICT: ${{ steps.build.outputs.verdict }}
+        run: exit "$VERDICT"

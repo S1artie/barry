@@ -434,8 +434,9 @@ def _deliver(pending, output):
         raise
 
 
-def export_release(output: Path, *, suites: tuple[str, ...], serial=False, engine="docker") -> None:
-    """Deliver the verified release or a finalized diagnostics-only failed attempt."""
+def export_release(output: Path, *, suites: tuple[str, ...], serial=False, engine="docker",
+                   snapshot=False) -> None:
+    """Deliver verified archives when allowed and retain the original suite verdict."""
     from functional_workers import process_capacity
 
     workers = 1 if serial else process_capacity()
@@ -457,7 +458,7 @@ def export_release(output: Path, *, suites: tuple[str, ...], serial=False, engin
         _selection(workers)
         if proof.facts(publication)["sha256"] != publication_hash:
             raise ValueError("publication changed during container verification")
-        if run is not None and attempt["exit_code"]:
+        if run is not None and attempt["exit_code"] and not (snapshot and attempt["exit_code"] == 1):
             _deliver(pending, output)
             return
         if run is not None:
@@ -521,17 +522,21 @@ def main():
         if name != "provision":
             command.add_argument("--serial", action="store_true")
             command.add_argument("--engine", choices=("docker", "podman"), default="docker")
+            command.add_argument("--snapshot", action="store_true")
     args = parser.parse_args()
     try:
         suites = public_test.decode_suites_json(args.suites_json) if hasattr(args, "suites_json") else ()
     except ValueError as error:
         parser.error(str(error))
+    if getattr(args, "snapshot", False) and not suites:
+        parser.error("--snapshot requires a suite")
     if args.phase == "provision":
         provision(suites=suites)
     elif args.phase in ("export", "build-and-export"):
         if args.phase == "build-and-export":
             build(serial=args.serial)
-        export_release(args.output, suites=suites, serial=args.serial, engine=args.engine)
+        export_release(args.output, suites=suites, serial=args.serial, engine=args.engine,
+                       snapshot=args.snapshot)
     elif args.phase == "build":
         build(serial=args.serial)
     else:

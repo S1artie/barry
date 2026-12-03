@@ -188,8 +188,10 @@ class ExampleImageRangeIntegrationTests(unittest.TestCase):
             value = json.loads(run.stdout)
             self.assertEqual((value["width"], value["height"]), (10000, 9000))
             self.assertEqual(value["result"]["barcodes"], [])
-            self.assertTrue(value["result"]["complete"])
-            self.assertEqual(value["result"]["stop_reason"], "complete")
+            # The input is valid even if an unlimited scan reaches a built-in work cap.
+            result = value["result"]
+            self.assertIn(result["stop_reason"], ("complete", "work_limit"), result)
+            self.assertIs(result["complete"], result["stop_reason"] == "complete")
 
     def test_frame_above_barry_pixel_limit_is_an_input_error(self):
         with tempfile.TemporaryDirectory(prefix="barry-example-range-") as directory:

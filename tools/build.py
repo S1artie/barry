@@ -27,6 +27,7 @@ import os
 from pathlib import Path
 import platform
 import plistlib
+import re
 import shlex
 import shutil
 import subprocess
@@ -1160,10 +1161,21 @@ def main():
         container.add_argument(f"--{engine}", dest="container_engine", action="store_const", const=engine,
                                help=f"build all with {label} and replace dist/ with the verified Linux distribution")
     add_suite_argument(parser, required=False)
+    parser.add_argument("--snapshot-output", type=Path, metavar="DIR",
+                        help="deliver a tested container snapshot to a new directory without installing it")
+    parser.add_argument("--snapshot-commit", metavar="SHA",
+                        help="include the first seven digits of this Git commit in the snapshot filename")
     args = parser.parse_args()
     suites = tuple(args.suite or ())
     if suites and not args.container_engine:
         parser.error("--suite requires --docker or --podman")
+    if args.snapshot_output is not None and (not args.container_engine or not suites):
+        parser.error("--snapshot-output requires --docker or --podman and --suite")
+    if args.snapshot_commit is not None:
+        if args.snapshot_output is None:
+            parser.error("--snapshot-commit requires --snapshot-output")
+        if not re.fullmatch(r"[0-9a-f]{40}", args.snapshot_commit):
+            parser.error("--snapshot-commit requires a full lowercase Git SHA-1")
     try:
         resolve_suite(suites)
     except ValueError as error:
@@ -1177,7 +1189,8 @@ def main():
             parser.error(f"--{args.container_engine} only supports --target all and cannot be combined with "
                          "--native-targets, --no-publish or --dry-run")
         from docker_distribution import build_and_install
-        return build_and_install(ROOT, engine=args.container_engine, suites=suites, serial=args.serial)
+        return build_and_install(ROOT, engine=args.container_engine, suites=suites, serial=args.serial,
+                                 snapshot_output=args.snapshot_output, snapshot_commit=args.snapshot_commit)
     if args.native_targets is not None and args.target != "native":
         parser.error("--native-targets is allowed only with --target native")
     if args.dry_run and args.target not in cleanup:

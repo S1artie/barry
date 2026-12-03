@@ -2137,14 +2137,15 @@ sys.exit({exit_code})
         self.record(self.container.SOURCE_STATE, self.container.check_release.source_state())
         return reports, publication_hash
 
-    def invoke_runner(self, suites, exit_code, *, scheduled=False, engine="docker", serial=False):
+    def invoke_runner(self, suites, exit_code, *, scheduled=False, engine="docker", serial=False, snapshot=False):
         reports, publication_hash = self.write_test_runner(suites, exit_code, scheduled=scheduled)
         # A prior run must never be used as this invocation's report.
         self.file("build/test-runs/previous/results.json", b"unselected report")
         stdout = BytesIO()
         with TextIOWrapper(stdout, encoding="utf-8", write_through=True) as forwarded, redirect_stdout(forwarded):
             args = ["container_build.py", "build-and-export", "--suites-json", json.dumps(suites),
-                    "--output", str(self.output), "--engine", engine, *(("--serial",) if serial else ())]
+                    "--output", str(self.output), "--engine", engine, *(("--serial",) if serial else ()),
+                    *(("--snapshot",) if snapshot else ())]
             with (patch.object(sys, "argv", args),
                   patch.object(self.container, "build", side_effect=lambda *, serial: self.file("build/compiled", b"fresh product"))):
                 self.container.main()
@@ -2189,9 +2190,10 @@ sys.exit({exit_code})
                   patch.object(self.container, "_run", side_effect=lambda argv, **_: operations.append(argv[1:])),
                   patch.object(self.container, "export_release", side_effect=lambda _, **options: operations.append(options))):
                 self.container.main()
-        self.assertEqual([["tools/build.py", "--target", "all"], {"suites": (), "serial": False, "engine": "docker"},
+        self.assertEqual([["tools/build.py", "--target", "all"],
+                          {"suites": (), "serial": False, "engine": "docker", "snapshot": False},
                           ["tools/build.py", "--target", "all", "--serial"],
-                          {"suites": (), "serial": True, "engine": "docker"}], operations)
+                          {"suites": (), "serial": True, "engine": "docker", "snapshot": False}], operations)
 
     def test_pass_archives_only_the_html_at_the_consumer_root(self):
         suites = ("all",)
@@ -2223,6 +2225,17 @@ sys.exit({exit_code})
         self.assertEqual({"tests"}, {path.name for path in self.output.iterdir()})
         self.assertFalse((self.root / "build/container-build.json").exists())
 
+    def test_failed_snapshot_exports_the_verified_pair_with_its_failed_report(self):
+        attempt, _, _ = self.invoke_runner(("all",), 1, snapshot=True)
+        extracted, raw = self.extract(), self.extract(raw=True)
+        self.assert_selected_dist(extracted, raw=False, root_report=True)
+        self.assert_selected_dist(raw / "dist", raw=True)
+        html = (extracted / "test-results.html").read_text()
+        self.assertIn("<title>Barry tests · FAILED</title>", html)
+        self.assertIn(attempt.parent.name, html)
+        receipt = json.loads((raw / "build/container-build.json").read_bytes())
+        self.assertEqual(file_facts(attempt.read_bytes())["sha256"], receipt["attempt_sha256"])
+
     def test_scheduled_suite_retains_child_failures_and_prints_ordinary_error_once(self):
         _, log, visible = self.invoke_runner(("all",), 1, scheduled=True)
         self.assertIn("fixture decoder rejected the named sample", log)
@@ -2231,7 +2244,7 @@ sys.exit({exit_code})
         self.assertEqual({"tests"}, {path.name for path in self.output.iterdir()})
 
     def test_preflight_error_before_native_report_keeps_actual_exit_and_log(self):
-        _, log, visible = self.invoke_runner(("unit",), 2)
+        _, log, visible = self.invoke_runner(("unit",), 2, snapshot=True)
         for stream in (log, visible):
             self.assertIn("public test preflight/authentication: missing fixture dependency", stream)
             self.assertNotIn("test_named_barcode_fixture", stream)
@@ -2420,7 +2433,7 @@ class DockerDistributionInstallTests(BuildCleanFixture):
                 archive.addfile(member)
 
     def make_delivery(self, *, host="linux-x86_64", suites=(), exit_code=0, scheduled=False,
-                      elapsed_ms=None, engine="docker", serial=False):
+                      elapsed_ms=None, engine="docker", serial=False, snapshot=False):
         self.producer = self.outer / "producer"
         write_docker_selection(self.producer, version=self.version, host=host)
         shutil.copyfile(CHECKOUT_LICENSE, self.producer / "LICENSE")
@@ -2445,7 +2458,7 @@ class DockerDistributionInstallTests(BuildCleanFixture):
             if elapsed_ms is not None:
                 self.attempt.update(schema_version=2, elapsed_ms=elapsed_ms)
             attempt_hash = self.write_attempt()
-        if exit_code:
+        if exit_code and not (snapshot and exit_code == 1):
             return
         if suites:
             from test_report import write_container_report
@@ -3150,7 +3163,7 @@ class DockerDistributionInstallTests(BuildCleanFixture):
         calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
         return result, calls
 
-    def assert_buildx(self, calls, platform, *, suites=(), serial=False):
+    def assert_buildx(self, calls, platform, *, suites=(), serial=False, snapshot=False):
         self.assertEqual({str(self.root)}, {call["cwd"] for call in calls})
         self.assertEqual({"docker"}, {call["engine"] for call in calls})
         commands = [call["argv"] for call in calls]
@@ -3174,7 +3187,8 @@ class DockerDistributionInstallTests(BuildCleanFixture):
         self.assertEqual(("TEST_SUITES_JSON", "="), (key, separator))
         self.assertEqual(list(suites), json.loads(value))
         build_arguments = [compile_[index + 1] for index, arg in enumerate(compile_) if arg == "--build-arg"]
-        self.assertEqual([f"TEST_SUITES_JSON={value}", *(("SERIAL_BUILD=1",) if serial else ())], build_arguments)
+        self.assertEqual([f"TEST_SUITES_JSON={value}", *(("SERIAL_BUILD=1",) if serial else ()),
+                          *(("CI_SNAPSHOT=1",) if snapshot else ())], build_arguments)
         self.assertEqual(".", compile_[-1])
         if platform == "arm64":
             self.assertEqual("--allow-insecure-entitlement security.insecure",
@@ -3184,7 +3198,7 @@ class DockerDistributionInstallTests(BuildCleanFixture):
             self.assertNotIn("--buildkitd-flags", create)
             self.assertNotIn("--allow", compile_)
 
-    def assert_podman(self, calls, platform, *, suites=(), serial=False):
+    def assert_podman(self, calls, platform, *, suites=(), serial=False, snapshot=False):
         self.assertEqual({str(self.root)}, {call["cwd"] for call in calls})
         self.assertEqual({"podman"}, {call["engine"] for call in calls})
         info, base, provision, commit, offline, copy, rm, rmi = [call["argv"] for call in calls]
@@ -3212,7 +3226,8 @@ class DockerDistributionInstallTests(BuildCleanFixture):
             if platform == "arm64":
                 self.assertEqual("0:0", phase[phase.index("--user") + 1])
         self.assertEqual(["build-and-export", "--suites-json", json.dumps(suites, separators=(",", ":")),
-                          "--engine", "podman", *(("--serial",) if serial else ()), "--output", "/out/result"],
+                          "--engine", "podman", *(("--serial",) if serial else ()),
+                          *(("--snapshot",) if snapshot else ()), "--output", "/out/result"],
                          offline[offline.index("build-and-export"):])
         self.assertEqual(f"{offline_name}:/out/result", copy[1])
         self.assertEqual(["rm", "--force", "--ignore", offline_name, online_name], rm)
@@ -3305,6 +3320,78 @@ class DockerDistributionInstallTests(BuildCleanFixture):
                     self.assertEqual(downloads, self.tree(self.output))
                     self.assert_own_lock_released()
 
+    def test_snapshot_cli_retains_verdict_and_delivers_only_this_run_without_installing(self):
+        base = self.outer
+        suites = ("unit",)
+        for engine, status in (("docker", 0), ("docker", 1), ("docker", 2), ("podman", 1)):
+            with self.subTest(engine=engine, status=status):
+                self.make_workspace(base / f"snapshot-{engine}-{status}")
+                snapshot = self.outer / "snapshot"
+                self.make_delivery(suites=suites, exit_code=status, engine=engine, snapshot=True)
+                before = self.workspace()
+                # GitHub passes the full source SHA; local source-only builds may omit it.
+                commit = "abcdef0123456789abcdef0123456789abcdef01"
+                revision_args = ("--snapshot-commit", commit) if engine == "docker" else ()
+                result, calls = self.cli(f"--{engine}", "--suite", "unit", "--snapshot-output",
+                                         str(snapshot), *revision_args)
+                self.assertEqual(status, result.returncode, result.stdout + result.stderr)
+                (self.assert_buildx if engine == "docker" else self.assert_podman)(
+                    calls, "amd64", suites=suites, snapshot=True)
+                run = snapshot / "tests" / FIXTURE_RUN_ID
+                html = self.assert_installed_report(run, read_delivery_files(self.run), suites=suites, engine=engine)
+                status_title = ("PASSED", "FAILED", "ERROR")[status]
+                self.assertIn(f"<title>Barry tests · {status_title}</title>", html)
+                expected = {"tests"}
+                if status < 2:
+                    suffix = "-testsFailed" if status else ""
+                    revision = "-abcdef0" if revision_args else ""
+                    name = f"barry-distribution-{self.version}-202611290102{revision}{suffix}.tar.zst"
+                    expected.add(name)
+                    self.assertEqual(self.product.read_bytes(), (snapshot / name).read_bytes())
+                    self.assertIn("fixture host verifier reached", result.stdout)
+                else:
+                    self.assertNotIn("fixture host verifier reached", result.stdout)
+                self.assertEqual(expected, {path.name for path in snapshot.iterdir()})
+                self.assertEqual(before, self.workspace())
+
+    def test_snapshot_is_not_delivered_on_build_failure_or_unmatched_evidence(self):
+        base = self.outer
+        suites = ("unit",)
+        for failure in ("build", "report", "proof", "occupied"):
+            with self.subTest(failure=failure):
+                self.make_workspace(base / f"snapshot-{failure}")
+                snapshot = self.outer / "snapshot"
+                self.make_delivery(suites=suites, exit_code=1, snapshot=True)
+                if failure == "report":
+                    (self.producer / "test-results.html").write_text("wrong verdict")
+                    self.product.unlink()
+                    self.write_archive(self.product)
+                elif failure == "proof":
+                    self.receipt["attempt_sha256"] = "0" * 64
+                    self.write_raw()
+                elif failure == "occupied":
+                    snapshot.mkdir()
+                    (snapshot / "keep").write_text("previous output")
+                before = self.workspace()
+                result, calls = self.cli("--docker", "--suite", "unit", "--snapshot-output", str(snapshot),
+                                         failure="build" if failure == "build" else "")
+                self.assertNotEqual(0, result.returncode, result.stdout)
+                self.assertNotIn("Snapshot archive:", result.stdout)
+                if failure == "occupied":
+                    self.assertEqual([], calls)
+                    self.assertEqual("previous output", (snapshot / "keep").read_text())
+                else:
+                    self.assertFalse(snapshot.exists())
+                self.assertEqual(before, self.workspace())
+
+    def test_failed_snapshot_transport_cannot_be_installed_as_a_release(self):
+        suites = ("unit",)
+        self.make_delivery(suites=suites, exit_code=1, snapshot=True)
+        before = self.workspace()
+        with self.assertRaisesRegex(ValueError, "archives do not match the test attempt verdict"):
+            self.install(suites=suites)
+        self.assertEqual(before, self.workspace())
+
     def test_public_cli_rejects_incompatible_arguments_before_engine_or_output_changes(self):
         before = self.workspace()
         for engine in ("--docker", "--podman"):
@@ -3328,6 +3415,19 @@ class DockerDistributionInstallTests(BuildCleanFixture):
         self.assertIn("usage:", result.stderr)
         self.assertEqual([], calls)
         self.assertEqual(before, self.workspace())
+
+    def test_snapshot_commit_requires_full_sha_and_snapshot_output(self):
+        snapshot = self.outer / "snapshot"
+        for args, message in (
+                (("--snapshot-commit", "a" * 40), "--snapshot-commit requires --snapshot-output"),
+                (("--snapshot-output", str(snapshot), "--snapshot-commit", "../foreign"),
+                 "--snapshot-commit requires a full lowercase Git SHA-1")):
+            with self.subTest(args=args):
+                result, calls = self.cli("--docker", "--suite", "unit", *args)
+                self.assertEqual(2, result.returncode)
+                self.assertIn(message, result.stderr)
+                self.assertEqual([], calls)
+                self.assertFalse(snapshot.exists())
 
     def test_public_cli_rejects_unsupported_worker_without_creating_resources(self):
         before = self.workspace()

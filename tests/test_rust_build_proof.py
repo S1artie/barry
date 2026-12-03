@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
+import re
 import struct
 import subprocess
 import sys
@@ -687,7 +688,7 @@ class RustBuildProofTests(unittest.TestCase):
         value = deepcopy(fixture.value)
         value["library_version"] = "2.10.3"
         fixture.publish(value)
-        with self.assertRaisesRegex(ValueError, r"library_version must be 1\.0\.0"):
+        with self.assertRaisesRegex(ValueError, rf"library_version must be {re.escape(VERSION)}$"):
             fixture.authenticate()
 
     def test_resealed_replacement_protocol_classpath_is_rejected(self):

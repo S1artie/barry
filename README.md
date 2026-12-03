@@ -274,9 +274,13 @@ and [container functional tests](docs/testing.md#docker-functional-builds).
 `Docker full build` CI runs `tools/build.py --docker --suite all-small`
 on a native x86_64 Ubuntu 26.04 runner for PRs, pushes to any branch except
 `gh-pages`, and manual dispatch. It runs the unit, generated-data, and
-integration tests with reduced decoder smoke. After the build and suite pass, download the timestamped
-`barry-distribution-<version>-<timestamp>.tar.zst` snapshot from the workflow
-run's **Artifacts** section and open its `test-results.html`.
+integration tests with reduced decoder smoke. Download the snapshot from the
+workflow run's **Artifacts** section and open its `test-results.html`. Both
+passing and failed snapshots include a compact UTC timestamp (`YYYYMMDDHHMM`)
+and the seven-character commit prefix. A failed suite adds `-testsFailed`
+before `.tar.zst` and still fails the job. An incomplete suite uploads diagnostics only.
+Use `--snapshot-output DIR` with `--docker` or `--podman` and `--suite` to
+request the same detached delivery without replacing your installed release.
 The authorized-input direct-host/Apple-consumption workflow stays separate.
 Configuration is not runtime acceptance or release qualification; existing
 [legal holds](docs/native-build.md#licensing-and-authorization-boundaries) remain.
