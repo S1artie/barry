@@ -904,9 +904,9 @@ def _rust_receipt_scope(info, host):
 
 def _validate_rust_commands(info, tools, commands, generation):
     """Compare the exact build lanes, Rust flags, final links and tool projection."""
-    from native_build import valid_fact
+    from native_build import linux_link_environment, valid_fact
     from native_tools import targets
-    from zig_link import FIX
+    from zig_link import FIX, validate_record
 
     definitions = targets()
     compile_logs = ("build.log", "c-static.log", "c-shared.log", "cpp.log")
@@ -925,8 +925,10 @@ def _validate_rust_commands(info, tools, commands, generation):
     for key in info["targets"]:
         target, variant = definitions[key], info["variants"][key]
         triple, minimum, family = target["triple"], target["minimum"], target["family"]
-        if (not isinstance(variant, dict) or set(variant) !=
-                {"triple", "tools", "provisioning", "rustflags", "audits", "native_receipt"}
+        fields = {"triple", "tools", "provisioning", "rustflags", "audits", "native_receipt"}
+        if family == "zig":
+            fields.add("linux_links")
+        if (not isinstance(variant, dict) or set(variant) != fields
                 or variant["triple"] != triple or not valid_fact(variant["native_receipt"])
                 or not isinstance(variant["tools"], dict) or not variant["tools"]):
             raise ValueError(f"invalid Rust target/tool evidence for {key}")
@@ -952,6 +954,8 @@ def _validate_rust_commands(info, tools, commands, generation):
         flags = "-C panic=unwind " + (f"-C target-feature=+crt-static -C link-arg={subsystem}" if mingw else
                                      f"-C link-arg=-target -C link-arg={zig_target}" if apple else
                                      "-C link-arg=-static-libgcc")
+        if key == "linux-x86_64":
+            flags += " -C linker-features=-lld"
         build, c_static, c_shared, cpp = (rows[(f"rust/{key}", log)] for log in compile_logs)
         rustc_args, environment = build["command"], build["environment"]
         expected_env = {"RUSTFLAGS": flags, "RUSTUP_TOOLCHAIN": STABLE, "CARGO_NET_OFFLINE": "true",
@@ -1004,8 +1008,10 @@ def _validate_rust_commands(info, tools, commands, generation):
                 driver = [args[0], "-static", "-municode", subsystem]
             else:
                 zig = environment.get("CARGO_ZIGBUILD_ZIG_PATH")
-                if key == "linux-arm64":
-                    acceptable = zig == (root / "build/work" / generation / "rust" / key / "zig-driver").as_posix()
+                if family == "zig":
+                    work = root / "build/work" / generation / "rust" / key
+                    linux_link_environment(environment, zig_target, root, work, records)
+                    acceptable = True
                 else:
                     acceptable = tool_is_recorded(zig, root, records)
                 if not acceptable:
@@ -1027,6 +1033,24 @@ def _validate_rust_commands(info, tools, commands, generation):
                 (producer_root / "build/work" / generation / "rust" / key / "cargo").as_posix()
                 or not tool_is_recorded(environment.get("RUSTC"), producer_root, records)):
             raise ValueError(f"Rust {key} compile command names unrecorded tools")
+        if family == "zig":
+            receipts = variant["linux_links"]
+            if not isinstance(receipts, list) or len(receipts) != 5:
+                raise ValueError(f"Rust {key} Linux link receipts are missing")
+            real = environment["BARRY_REAL_ZIG"]
+            links = {validate_record(row, target=zig_target, zig=real): row for row in receipts}
+            for row in (c_static, c_shared, cpp):
+                command = row["command"]
+                entry = links.pop(command[-1], None)
+                if entry is None or entry["incoming_command"] != [real, *command[1:]]:
+                    raise ValueError(f"Rust {key} Linux consumer link arguments changed")
+            deps = work / "cargo" / triple / "release/deps"
+            library = (deps / "libbarry.so").as_posix()
+            if library not in links or len(links) != 2 or not any(
+                    _producer_path(name).parent == deps
+                    and re.fullmatch(r"barry_consumer-[0-9a-f]{16}", PurePosixPath(name).name)
+                    for name in links):
+                raise ValueError(f"Rust {key} Linux Cargo link outputs changed")
     version = rows[version_key]
     if (version["purpose"] != "tool-version" or version["command"][1:] != ["-vV"]
             or version["command"][0] != version["environment"].get("RUSTC")

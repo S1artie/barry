@@ -674,7 +674,7 @@ fn newly_eligible_frontier_candidate_gets_its_first_remaining_deadline_share() {
         decoder.commit_source_matrix(&records, result, &earlier.candidates[0].corners,
             image.width as i64, image.height as i64, 32);
         assert_eq!(decoder.count, 2);
-        barry_core__pd_copy(decoder.slots.get(&records, 0), decoder.slots.get(&records, 1));
+        barry_core_pd_copy(decoder.slots.get(&records, 0), decoder.slots.get(&records, 1));
         decoder.count = 1;
 
         let before = perf_counter();

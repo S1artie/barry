@@ -8,7 +8,7 @@
 use crate::algorithm::*;
 
 /// Return the horizontal pixel step for the eight-direction border walk; directions 0–7 enumerate neighboring cells.
-pub fn barry_core__finder_step_x(direction: i64) -> i64 {
+pub fn barry_core_finder_step_x(direction: i64) -> i64 {
     if (direction == 0_i64) || (direction == 1_i64) || (direction == 7_i64) {
         return -1_i64;
     }
@@ -19,7 +19,7 @@ pub fn barry_core__finder_step_x(direction: i64) -> i64 {
 }
 
 /// Return the vertical pixel step for the eight-direction border walk; positive y points down the image.
-pub fn barry_core__finder_step_y(direction: i64) -> i64 {
+pub fn barry_core_finder_step_y(direction: i64) -> i64 {
     if (direction == 1_i64) || (direction == 2_i64) || (direction == 3_i64) {
         return -1_i64;
     }
@@ -305,7 +305,7 @@ impl QRSourceFinder {
                 return 0_i64;
             }
             let direction: i64 = axis * 2_i64;
-            let step: i64 = barry_core__finder_step_x(direction) + (32_i64 * barry_core__finder_step_y(direction));
+            let step: i64 = barry_core_finder_step_x(direction) + (32_i64 * barry_core_finder_step_y(direction));
             let length: i64 = if axis < 2_i64 { 16_i64 } else { 15_i64 };
             let mut connected: bool = true;
             for distance in 1_i64..(length + 1_i64) {
@@ -404,7 +404,7 @@ impl QRSourceFinder {
             let mut back: i64 = -1_i64;
             let mut direction: i64;
             for direction in 0_i64..8_i64 {
-                if (barry_core__finder_step_x(direction) == (bx - cx)) && (barry_core__finder_step_y(direction) == (by - cy)) {
+                if (barry_core_finder_step_x(direction) == (bx - cx)) && (barry_core_finder_step_y(direction) == (by - cy)) {
                     back = direction;
                     break;
                 }
@@ -417,8 +417,8 @@ impl QRSourceFinder {
             let mut ny: i64 = cy;
             for offset in 1_i64..9_i64 {
                 direction = { let __barry_left: i64 = back + offset; let __barry_right: i64 = 8_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } };
-                nx = cx + barry_core__finder_step_x(direction);
-                ny = cy + barry_core__finder_step_y(direction);
+                nx = cx + barry_core_finder_step_x(direction);
+                ny = cy + barry_core_finder_step_y(direction);
                 if to_i64(&(to_i64(&(self.cells[crate::numeric::checked_scratch_index((ny * 32_i64) + nx)])))) == 2_i64 {
                     chosen = direction;
                     break;
@@ -442,8 +442,8 @@ impl QRSourceFinder {
                 return count;
             }
             let previous: i64 = { let __barry_left: i64 = chosen + 7_i64; let __barry_right: i64 = 8_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } };
-            bx = cx + barry_core__finder_step_x(previous);
-            by = cy + barry_core__finder_step_y(previous);
+            bx = cx + barry_core_finder_step_x(previous);
+            by = cy + barry_core_finder_step_y(previous);
             cx = nx;
             cy = ny;
         }

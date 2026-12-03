@@ -12,7 +12,7 @@
 use crate::algorithm::*;
 
 /// Return intersection area of equal axis-aligned squares at (a,b) and (c,d); inputs share normalized coordinates and side units.
-pub fn barry_core__seed_overlap(a: f64, b: f64, c: f64, d: f64, side: f64) -> f64 {
+pub fn barry_core_seed_overlap(a: f64, b: f64, c: f64, d: f64, side: f64) -> f64 {
     return maximum(0.0_f64, minimum(a + side, c + side) - maximum(a, c)) * maximum(0.0_f64, minimum(b + side, d + side) - maximum(b, d));
 }
 
@@ -55,7 +55,7 @@ impl StripeSeedKernel {
             __field_features = crate::buffers::filled_f64(0.0_f64, usize::try_from(48_i64).expect("negative capacity"));
             __field_changes = crate::buffers::filled_i64(0_i64, usize::try_from(32_i64).expect("negative capacity"));
             __field_centers = crate::buffers::filled_f64(0.0_f64, usize::try_from(32_i64).expect("negative capacity"));
-            __field_regions = barry_core__cnn_region_slots(records, 48_i64);
+            __field_regions = barry_core_cnn_region_slots(records, 48_i64);
             __field_count = 0_i64;
             __field_stop_code = 0_i64;
             for i in 0_i64..48_i64 {
@@ -91,7 +91,7 @@ impl StripeSeedKernel {
             { let __barry_value = 0.0_f64; region.borrow_mut().score = __barry_value; };
             { let __barry_value = 0_i64; region.borrow_mut().specialist = __barry_value; };
             { let __barry_value = 0.0_f64; region.borrow_mut().quality = __barry_value; };
-            barry_core__cnn_clear_matrix(region);
+            barry_core_cnn_clear_matrix(region);
         }
     }
 
@@ -236,7 +236,7 @@ impl StripeSeedKernel {
             for old in 0_i64..selected {
                 c_left = maximum(0.0_f64, minimum((2.0_f64 as f64) / (3.0_f64 as f64), to_f64(&(to_f64(&(self.centers[crate::numeric::checked_scratch_index(2_i64 * old)])))) - ((1.0_f64 as f64) / (6.0_f64 as f64))));
                 c_top = maximum(0.0_f64, minimum((2.0_f64 as f64) / (3.0_f64 as f64), to_f64(&(to_f64(&(self.centers[crate::numeric::checked_scratch_index((2_i64 * old) + 1_i64)])))) - ((1.0_f64 as f64) / (6.0_f64 as f64))));
-                if (barry_core__seed_overlap(a, b, c_left, c_top, (1.0_f64 as f64) / (3.0_f64 as f64))) >= ((0.5_f64 as f64) / (9.0_f64 as f64)) {
+                if (barry_core_seed_overlap(a, b, c_left, c_top, (1.0_f64 as f64) / (3.0_f64 as f64))) >= ((0.5_f64 as f64) / (9.0_f64 as f64)) {
                     duplicate = true;
                     break;
                 }

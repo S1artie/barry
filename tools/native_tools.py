@@ -282,17 +282,21 @@ class HostTools:
             env["ZIG_GLOBAL_CACHE_DIR"] = str(work / "zig-cache")
             env["CARGO_ZIGBUILD_CACHE_DIR"] = str(work / "zigbuild-cache")
             env["CARGO_ZIGBUILD_PYTHON_PATH"] = str(Path(sys.executable).resolve())
-            if key == "linux-arm64":
+            if target["family"] == "zig":
                 launcher = work / "zig-driver"
                 launcher.write_text("#!" + sys.executable + "\nimport sys\n" + "sys.path.insert(0, " + repr(str(ROOT / "tools")) + ")\nfrom zig_link import main\nraise SystemExit(main())\n")
                 launcher.chmod(0o755)
                 env["BARRY_REAL_ZIG"] = str(self.zig)
                 env["BARRY_ZIG_LINK_LOGS"] = str(work / "linker-logs")
+                env["BARRY_ZIG_LINK_TARGET"] = target["triple"].replace("-unknown-", "-", 1) + "." + target["minimum"]
                 env["CARGO_ZIGBUILD_ZIG_PATH"] = str(launcher)
             else:
                 env["CARGO_ZIGBUILD_ZIG_PATH"] = str(self.zig)
             if target["family"] == "zig":
                 flags += ["-C", "link-arg=-static-libgcc"]
+                if key == "linux-x86_64":
+                    # rustc's bundled LLD selection is for system CC; Zig owns this link.
+                    flags += ["-C", "linker-features=-lld"]
                 if not executable:
                     flags += ["-C", "link-arg=-Wl,-soname,libbarry.so"]
         elif target["family"] == "mingw":
@@ -321,7 +325,7 @@ class HostTools:
         if key.startswith("macos-"):
             triple = f"{arch}-macos.{minimum}-none"
         elif family == "zig":
-            triple = f"{arch}-linux-gnu.{minimum}"
+            triple = env["BARRY_ZIG_LINK_TARGET"]
         else:
             raise ValueError(f"not a desktop executable target: {key}")
         command = [env["CARGO_ZIGBUILD_ZIG_PATH"], "c++" if cpp else "cc", "-target", triple]

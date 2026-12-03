@@ -154,6 +154,7 @@ pub(super) fn rap_matches(
 }
 
 pub(super) struct Binary<'a> {
+    #[cfg(test)]
     pub(super) mode: Mode,
     data: [u8; MAX_BYTES],
     bit_len: usize,
@@ -222,7 +223,13 @@ impl Decoder {
         self.correction.correct(words, &self.erasures[..erased], parity, deadline).ok()?;
 
         let bit_len = usize::from(layout.bit_capacity);
-        let mut binary = Binary { mode: layout.mode, data: [0; MAX_BYTES], bit_len, escape: None };
+        let mut binary = Binary {
+            #[cfg(test)]
+            mode: layout.mode,
+            data: [0; MAX_BYTES],
+            bit_len,
+            escape: None,
+        };
         let data = &words[..layout.data_words()];
         match layout.mode {
             Mode::A => unpack_928(data, &mut binary.data, bit_len)?,

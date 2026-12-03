@@ -52,7 +52,7 @@ pub(super) fn bilinear_masks(
 fn sample_scalar(image: MatrixImage<'_>, x: f64, y: f64) -> Option<f64> {
     let mut value = [0.];
     let mut valid = [0];
-    crate::algorithm::barry_core__qr_sample_point(
+    crate::algorithm::barry_core_qr_sample_point(
         image.pixels,
         image.width,
         image.height,
@@ -98,6 +98,7 @@ pub(super) fn sample_column(image: MatrixImage<'_>, y: f64, column: usize) -> Op
 }
 
 /// Read four bilinear neighbours with right/bottom clamping from the borrowed stride-aware source.
+#[cfg(target_arch = "aarch64")]
 #[inline(always)]
 fn gather(image: MatrixImage<'_>, ix: usize, iy: usize) -> (f64, f64, f64, f64) {
     let jx = (ix + 1).min(image.width as usize - 1);

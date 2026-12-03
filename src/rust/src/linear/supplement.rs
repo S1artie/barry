@@ -7,7 +7,7 @@ use super::ean::{L_WIDTHS, UPCE_PARITIES};
 use crate::execution::MatrixImage;
 use crate::options::EanUpcSubtype;
 use crate::projective::quad_homography;
-use crate::qr::numerics::barry_core__qr_sample_point;
+use crate::qr::numerics::barry_core_qr_sample_point;
 
 /// Winning terminal point and signed, guard-derived pitch on the primary ray.
 #[derive(Clone, Copy, Debug)]
@@ -110,7 +110,7 @@ impl Plane {
     fn pixel(&self, image: MatrixImage<'_>, x: f64, y: f64) -> Option<f64> {
         let [x,y] = self.map(self.modules + x, y)?;
         let (mut v, mut valid) = ([0.], [0]);
-        barry_core__qr_sample_point(image.pixels, image.width, image.height, image.stride,
+        barry_core_qr_sample_point(image.pixels, image.width, image.height, image.stride,
             x, y, &mut v, &mut valid, 0);
         (valid[0] == 1).then_some(v[0])
     }

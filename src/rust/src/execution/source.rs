@@ -49,6 +49,7 @@ extern "C" {
 }
 
 /// Return the hardware concurrency observation, or None if the host cannot report a valid value.
+#[cfg(any(test, target_arch = "wasm32"))]
 pub(super) fn observed_available_cpus() -> Option<usize> {
     #[cfg(target_arch = "wasm32")]
     {

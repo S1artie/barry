@@ -361,14 +361,14 @@ impl PortableBarcode {
 }
 
 /// Construct the decoder's fixed bank of 128 barcode records in `records`.
-pub fn barry_core__pd_slots(records: &mut RecordPool) -> BarcodeSlots { records.barcode_slots(128) }
+pub fn barry_core_pd_slots(records: &mut RecordPool) -> BarcodeSlots { records.barcode_slots(128) }
 
 /// Copy a complete internal result into existing destination storage.
 ///
 /// Self-copy is a no-op. Other calls require nonconflicting `RefCell` borrows.
 /// Shorter Data Matrix bytes erase the old live tail; QR warp is copied only
 /// for QR. Enabled optional metadata cannot cross into a disabled owner.
-pub fn barry_core__pd_copy(target: &RefCell<PortableBarcode>, source: &RefCell<PortableBarcode>) {
+pub fn barry_core_pd_copy(target: &RefCell<PortableBarcode>, source: &RefCell<PortableBarcode>) {
     if std::ptr::eq(target, source) { return; }
     target.borrow_mut().text.clone_from(&source.borrow().text);
     target.borrow_mut().symbology.clone_from(&source.borrow().symbology);

@@ -25,7 +25,9 @@ use std::rc::Rc;
 use std::sync::{Arc, atomic::Ordering};
 #[path = "portable_frame.rs"]
 mod portable_frame;
-pub use portable_frame::{FrameClient, LocalizationScope};
+pub use portable_frame::FrameClient;
+#[cfg(all(target_arch = "wasm32", not(feature = "wasm-threads")))]
+pub use portable_frame::LocalizationScope;
 use portable_frame::CallMetrics;
 
 const CAPACITY: usize = 2048;
@@ -166,7 +168,11 @@ impl ExecutionOwner {
             shutdown: Cell::new(false), fatal: RefCell::new(None), bound: Cell::new(false),
             in_call: Cell::new(false), phase: Cell::new(Phase::Idle), jobs: Cell::new(0),
             states: std::array::from_fn(|_| Cell::new(CANCELLED)),
-            sources: FrameClient::new(Arc::clone(&metrics), 0), metrics, frame: Cell::new(None),
+            sources: FrameClient::new(
+                Arc::clone(&metrics),
+                #[cfg(all(target_arch = "wasm32", feature = "wasm-threads"))]
+                0,
+            ), metrics, frame: Cell::new(None),
         }) }
     }
     /// Return the participant capacity observed by this execution backend.
@@ -339,6 +345,7 @@ impl ExecutionClient {
     /// Create a guard that drains and poisons execution if a borrowed decoding scope unwinds.
     pub(crate) fn unwind_scope(&self) -> PatternUnwind { PatternUnwind(Rc::clone(&self.state)) }
     /// Retire outstanding work and poison the owner after a matrix borrow-scope failure.
+    #[cfg(all(target_arch = "wasm32", not(feature = "wasm-threads")))]
     pub(crate) fn abort_matrix(&mut self) {
         self.state.drain();
         self.state.poison("owner decoding borrow scope unwound".into());
@@ -401,6 +408,7 @@ impl ExecutionClient {
     }
     /// Evaluate guard positions/widths against the supplied profile into errors and amplitudes.
     /// Profile coordinates are sample units; output spans belong to the caller until dispatch returns.
+    #[cfg(all(target_arch = "wasm32", not(feature = "wasm-threads")))]
     pub fn guard_scores(&mut self, lane: &mut DecodeNumericalLane, profile: &[f64],
         count: i64, kind: i64, positions: &[f64], widths: &[f64], candidates: i64,
         minimum_amplitude: f64, maximum_amplitude: f64, errors: &mut [f64],
@@ -419,6 +427,7 @@ impl ExecutionClient {
     }
     /// Produce 28-sample binary32 digit observations and energies for selected warps.
     /// Digits are four or six per side; warp hypotheses occupy the fixed 13-warp layout.
+    #[cfg(all(target_arch = "wasm32", not(feature = "wasm-threads")))]
     pub fn digit_observations(&mut self, lane: &mut DecodeNumericalLane, profile: &[f64],
         count: i64, envelope: &[f64], envelope_offset: i64, side: i64, digits: i64,
         first_warp: i64, warp_count: i64, observed: &mut [f32], energies: &mut [f32],
@@ -440,6 +449,7 @@ impl ExecutionClient {
     }
     /// Correlate observations against retained digit models, preserving per-model reduction order.
     /// Screen mode emits observation scores; full mode writes the fixed model-cost layout.
+    #[cfg(all(target_arch = "wasm32", not(feature = "wasm-threads")))]
     pub fn digit_correlations(&mut self, lane: &mut DecodeNumericalLane, observed: &[f32],
         energies: &[f32], observations: i64, digits: i64, side: i64, screen: bool,
         first_warp: i64, minimum_amplitude: f64, maximum_amplitude: f64,
@@ -462,6 +472,7 @@ impl ExecutionClient {
         })
     }
     /// Sample directional seed-cell features and intensity changes into caller-provided outputs.
+    #[cfg(all(target_arch = "wasm32", not(feature = "wasm-threads")))]
     pub(crate) fn seed_features(&mut self, lane: &mut DecodeNumericalLane, pixels: BarryGray,
         width: i64, height: i64, stride: i64, forward: bool, first_cell: i64, cell_count: i64,
         cols: i64, rows: i64, nx: i64, ny: i64, features: &mut [f64], changes: &mut [i64],
@@ -481,6 +492,7 @@ impl ExecutionClient {
         })
     }
     /// Sample both flanks for up to 128 tracks, retaining per-sample validity separately.
+    #[cfg(all(target_arch = "wasm32", not(feature = "wasm-threads")))]
     pub(crate) fn height_flanks(&mut self, lane: &mut DecodeNumericalLane, pixels: BarryGray,
         width: i64, height: i64, stride: i64, left_x: f64, left_y: f64, delta_x: f64,
         delta_y: f64, positions: &[i64], tracks: i64, values: &mut [f64], valid: &mut [i64],
@@ -499,6 +511,7 @@ impl ExecutionClient {
     }
     /// Compact candidate guards subject to maximum_error while retaining corresponding amplitudes
     /// and geometry. Returns the surviving count, or the algorithm's deadline sentinel.
+    #[cfg(all(target_arch = "wasm32", not(feature = "wasm-threads")))]
     pub fn guard_candidates(&mut self, scores: &mut [f64], amplitudes: &mut [f64],
         positions: &mut [f64], widths: &mut [f64], count: i64, maximum_error: f64,
         deadline: f64) -> i64 {
@@ -507,11 +520,12 @@ impl ExecutionClient {
         let total = size(count);
         assert!(scores.len() >= total && amplitudes.len() >= total && positions.len() >= total
             && widths.len() >= total, "short guard candidate buffers");
-        algorithm::barry_core__dn_guard_candidates(scores, amplitudes, positions, widths,
+        algorithm::barry_core_dn_guard_candidates(scores, amplitudes, positions, widths,
             count, maximum_error, deadline)
     }
     /// Stably order score indices with caller-provided merge scratch.
     /// NaN scores are rejected; false indicates the original deadline was reached.
+    #[cfg(all(target_arch = "wasm32", not(feature = "wasm-threads")))]
     pub fn stable_order(&mut self, scores: &[f64], count: i64, indices: &mut [i64],
         work: &mut [i64], deadline: f64) -> bool {
         self.numeric();
@@ -521,7 +535,7 @@ impl ExecutionClient {
             if i % 256 == 0 && perf_counter() >= deadline { return false; }
             assert!(!score.is_nan(), "NaN is not supported by stable_order");
         }
-        algorithm::barry_core__dn_order(scores, indices, work, count, deadline)
+        algorithm::barry_core_dn_order(scores, indices, work, count, deadline)
     }
     /// Prepare five threshold/run evidence records from one profile span.
     /// The retained preparation scratch and record borrows cannot be mutated by another wave.

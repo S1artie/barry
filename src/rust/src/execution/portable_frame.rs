@@ -22,7 +22,10 @@ const QUEUE_CAPACITY: usize = 128;
 struct Root { pixels: usize, length: usize, width: i64, height: i64, stride: i64,
     deadline: f64, requested: SymbologySet, sources: bool }
 struct Queue { root: Option<Root>, ready: VecDeque<FrameTaskHandle>, sources: VecDeque<FrameTaskHandle>,
-    readers: usize, stopping: bool, failed: bool, dispatching: bool }
+    readers: usize, stopping: bool, failed: bool,
+    #[cfg(all(target_arch = "wasm32", feature = "wasm-threads"))]
+    dispatching: bool,
+}
 #[derive(Default)]
 struct Union { active: usize, opened: f64, elapsed: f64 }
 /// Shared observed participant-use flags and simultaneous activity counters.
@@ -76,7 +79,10 @@ impl Drop for Participation<'_> {
     fn drop(&mut self) { self.0.end(); }
 }
 struct Shared { queue: Mutex<Queue>, wake: Condvar, union: Mutex<Union>,
-    metrics: Arc<CallMetrics>, helpers: usize }
+    metrics: Arc<CallMetrics>,
+    #[cfg(all(target_arch = "wasm32", feature = "wasm-threads"))]
+    helpers: usize,
+}
 /// Cloneable frame admission handle; queued tasks do not own the current image.
 #[derive(Clone)]
 pub struct FrameClient { shared: Arc<Shared> }
@@ -90,11 +96,19 @@ impl std::fmt::Debug for FrameClient {
 }
 impl FrameClient {
     /// Create shared frame scheduling state with retained metrics and the configured helper capacity.
-    pub(super) fn new(metrics: Arc<CallMetrics>, helpers: usize) -> Self {
+    pub(super) fn new(
+        metrics: Arc<CallMetrics>,
+        #[cfg(all(target_arch = "wasm32", feature = "wasm-threads"))] helpers: usize,
+    ) -> Self {
         Self { shared: Arc::new(Shared { queue: Mutex::new(Queue { root: None,
             ready: VecDeque::with_capacity(QUEUE_CAPACITY), sources: VecDeque::with_capacity(QUEUE_CAPACITY),
-            readers: 0, stopping: false, failed: false, dispatching: false }), wake: Condvar::new(),
-            union: Mutex::new(Union::default()), metrics, helpers }) }
+            readers: 0, stopping: false, failed: false,
+            #[cfg(all(target_arch = "wasm32", feature = "wasm-threads"))]
+            dispatching: false,
+        }), wake: Condvar::new(), union: Mutex::new(Union::default()), metrics,
+            #[cfg(all(target_arch = "wasm32", feature = "wasm-threads"))]
+            helpers,
+        }) }
     }
     /// Reset active metadata/results for reuse while retaining allocated scratch capacity.
     pub(super) fn reset(&self) {
@@ -125,6 +139,7 @@ impl FrameClient {
             FramePriority::Source => q.sources.push_back(task) }
         self.shared.wake.notify_all();
         drop(q);
+        #[cfg(all(target_arch = "wasm32", feature = "wasm-threads"))]
         self.kick();
         true
     }
@@ -194,46 +209,44 @@ impl FrameClient {
         if let Err(failure) = result { std::panic::resume_unwind(failure); }
     }
     /// Notify helpers that newly published work may be eligible.
+    #[cfg(all(target_arch = "wasm32", feature = "wasm-threads"))]
     fn kick(&self) {
-        #[cfg(all(target_arch = "wasm32", feature = "wasm-threads"))]
-        {
-            if self.shared.helpers == 0 { return; }
-            let mut q = self.shared.queue.lock().unwrap();
-            if q.dispatching || q.stopping || q.failed || q.root.is_none() { return; }
-            q.dispatching = true;
-            // Count the queued dispatcher itself as a reader lease: retirement
-            // must not race a helper that has not yet started its callback.
-            q.readers += 1;
-            drop(q);
-            let frame = self.clone();
-            rayon::spawn_fifo(move || {
-                struct Dispatch(FrameClient);
-                impl Drop for Dispatch {
-                    /// Retire the scope/resource on every exit, including unwind, before borrowed state can escape.
-                    fn drop(&mut self) {
-                        let mut q = self.0.shared.queue.lock().unwrap();
-                        q.dispatching = false; q.readers -= 1;
-                        if std::thread::panicking() {
-                            q.failed = true; q.ready.clear(); q.sources.clear();
-                        }
-                        let again = !q.ready.is_empty() || !q.sources.is_empty();
-                        self.0.shared.wake.notify_all();
-                        drop(q);
-                        if again { self.0.kick(); }
+        if self.shared.helpers == 0 { return; }
+        let mut q = self.shared.queue.lock().unwrap();
+        if q.dispatching || q.stopping || q.failed || q.root.is_none() { return; }
+        q.dispatching = true;
+        // Count the queued dispatcher itself as a reader lease: retirement
+        // must not race a helper that has not yet started its callback.
+        q.readers += 1;
+        drop(q);
+        let frame = self.clone();
+        rayon::spawn_fifo(move || {
+            struct Dispatch(FrameClient);
+            impl Drop for Dispatch {
+                /// Retire the scope/resource on every exit, including unwind, before borrowed state can escape.
+                fn drop(&mut self) {
+                    let mut q = self.0.shared.queue.lock().unwrap();
+                    q.dispatching = false; q.readers -= 1;
+                    if std::thread::panicking() {
+                        q.failed = true; q.ready.clear(); q.sources.clear();
                     }
+                    let again = !q.ready.is_empty() || !q.sources.is_empty();
+                    self.0.shared.wake.notify_all();
+                    drop(q);
+                    if again { self.0.kick(); }
                 }
-                let _dispatch = Dispatch(frame.clone());
-                let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    rayon::broadcast(|context| {
-                        if context.index() < frame.shared.helpers { frame.drive(); }
-                    });
-                }));
-                if outcome.is_err() {
-                    let mut q = frame.shared.queue.lock().unwrap();
-                    q.failed = true; q.ready.clear(); q.sources.clear();
-                }
-            });
-        }
+            }
+            let _dispatch = Dispatch(frame.clone());
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                rayon::broadcast(|context| {
+                    if context.index() < frame.shared.helpers { frame.drive(); }
+                });
+            }));
+            if outcome.is_err() {
+                let mut q = frame.shared.queue.lock().unwrap();
+                q.failed = true; q.ready.clear(); q.sources.clear();
+            }
+        });
     }
     /// Start a thread-confined localization timing scope; Drop closes the interval.
     /// Overlapping scopes contribute their time union rather than summed CPU durations.
@@ -289,7 +302,11 @@ mod tests {
     #[test]
     fn frame_priority_capacity_masks_and_image_retirement_are_real() {
         let metrics = Arc::new(CallMetrics::new(1, || 0));
-        let frame = FrameClient::new(metrics, 0);
+        let frame = FrameClient::new(
+            metrics,
+            #[cfg(all(target_arch = "wasm32", feature = "wasm-threads"))]
+            0,
+        );
         let output = Arc::new(Mutex::new(Vec::new()));
         let pixels = [7, 23, 91];
         let image = MatrixImage { pixels: BarryGray::new(&pixels), width: 3, height: 1, stride: 3 };
@@ -332,7 +349,11 @@ mod tests {
     fn overlapping_localizers_use_wall_union_and_distinct_nested_participants() {
         SLOT.with(|slot| slot.set(0));
         let metrics = Arc::new(CallMetrics::new(2, slot));
-        let frame = FrameClient::new(Arc::clone(&metrics), 0);
+        let frame = FrameClient::new(
+            Arc::clone(&metrics),
+            #[cfg(all(target_arch = "wasm32", feature = "wasm-threads"))]
+            0,
+        );
         let entered = Barrier::new(2);
         let release = Barrier::new(2);
         let start = perf_counter();
@@ -380,7 +401,11 @@ mod tests {
                 panic!("injected source failure after an actual borrowed image read");
             }
         }
-        let frame = FrameClient::new(Arc::new(CallMetrics::new(1, || 0)), 0);
+        let frame = FrameClient::new(
+            Arc::new(CallMetrics::new(1, || 0)),
+            #[cfg(all(target_arch = "wasm32", feature = "wasm-threads"))]
+            0,
+        );
         let pixels = [211];
         let image = MatrixImage { pixels: BarryGray::new(&pixels), width: 1, height: 1, stride: 1 };
         frame.begin(image, f64::INFINITY, SymbologySet::ALL, FrameMode::Scan);

@@ -41,11 +41,11 @@ use crate::pdf417::{Pdf417Candidate, Pdf417Decoder, Pdf417Status};
 /// Finalize eight image-pixel corners through the model's `/320` convention.
 /// `raw` must have eight writable doubles; dimensions are source pixels.
 /// This geometry helper alone neither validates a payload nor commits a result.
-pub fn barry_core__pd_body(target: &RefCell<CNNRegion>, corners: &[f64], raw: &mut [f64], width: i64, height: i64) {
+pub fn barry_core_pd_body(target: &RefCell<CNNRegion>, corners: &[f64], raw: &mut [f64], width: i64, height: i64) {
     for i in 0_i64..8_i64 {
         { let __barry_value = (to_f64(&(corners[crate::numeric::checked_scratch_index(i)])) as f64) / (320.0_f64 as f64); let __barry_index = crate::numeric::checked_scratch_index(i); raw[__barry_index] = __barry_value; };
     }
-    { let __barry_arg_0 = target; let __barry_arg_2 = 1.0_f64; let __barry_arg_3 = 1.0_f64; let __barry_arg_4 = 0.0_f64; let __barry_arg_5 = 0.0_f64; let __barry_arg_6 = width; let __barry_arg_7 = height; let __barry_arg_8 = false; barry_core__cnn_finalize(__barry_arg_0, &*raw, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8) };
+    { let __barry_arg_0 = target; let __barry_arg_2 = 1.0_f64; let __barry_arg_3 = 1.0_f64; let __barry_arg_4 = 0.0_f64; let __barry_arg_5 = 0.0_f64; let __barry_arg_6 = width; let __barry_arg_7 = height; let __barry_arg_8 = false; barry_core_cnn_finalize(__barry_arg_0, &*raw, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8) };
 }
 
 #[derive(Clone, Copy)]
@@ -385,7 +385,7 @@ impl RegionDecoderKernel {
             __field_binary_miss_cache = crate::buffers::filled_f64(0.0_f64, usize::try_from(640_i64).expect("negative capacity"));
             __field_binary_miss_count = 0_i64;
             __field_binary_miss_eligible = false;
-            __field_slots = barry_core__pd_slots(records);
+            __field_slots = barry_core_pd_slots(records);
             __field_count = 0_i64;
             __field_complete = true;
             __field_stop_code = 0_i64;
@@ -569,7 +569,7 @@ impl RegionDecoderKernel {
         assert!(candidate.fit_error.is_finite() && candidate.fit_error >= 0.0);
         let corners = candidate.corners;
         let fit_error = candidate.fit_error;
-        barry_core__pd_body(self.fit_region.get(records), &corners, &mut self.raw, image.width, image.height);
+        barry_core_pd_body(self.fit_region.get(records), &corners, &mut self.raw, image.width, image.height);
         let pdf417 = self.pdf417.as_deref().expect("disabled PDF417 decoder");
         self.stage_pdf417_result(records, &pdf417.result,
             std::str::from_utf8(&pdf417.text[..pdf417.text_len]).expect("invalid PDF417 UTF8"), fit_error);
@@ -587,7 +587,7 @@ impl RegionDecoderKernel {
         assert!((1..=128).contains(&max_records));
         assert!(candidate.fit_error.is_finite() && candidate.fit_error >= 0.0);
         self.record_limit = max_records;
-        barry_core__pd_body(self.fit_region.get(records), &candidate.corners, &mut self.raw, width, height);
+        barry_core_pd_body(self.fit_region.get(records), &candidate.corners, &mut self.raw, width, height);
         self.stage_pdf417_result(records, metadata, text, candidate.fit_error);
         if self._commit_record(records) { self.source_miss_count = 0; }
         self._remember_source(&candidate.corners);
@@ -600,7 +600,7 @@ impl RegionDecoderKernel {
         if !self.requested.has_aztec() { return; }
         assert!((1..=128).contains(&max_records));
         self.record_limit = max_records;
-        barry_core__pd_body(self.fit_region.get(records), &candidate.corners, &mut self.raw,
+        barry_core_pd_body(self.fit_region.get(records), &candidate.corners, &mut self.raw,
             image.width, image.height);
         self.stage_aztec_result(records, candidate, payload, corrections);
         self._commit_record(records);
@@ -620,7 +620,7 @@ impl RegionDecoderKernel {
     fn decode_aztec_candidate(&mut self, records: &RecordPool, image: MatrixImage<'_>,
         candidate: AztecCandidate, deadline: f64) {
         if let Some(corrections) = self.aztec.decode(image, candidate, deadline) {
-            barry_core__pd_body(self.fit_region.get(records), &candidate.corners, &mut self.raw,
+            barry_core_pd_body(self.fit_region.get(records), &candidate.corners, &mut self.raw,
                 image.width, image.height);
             self.stage_aztec_result(records, candidate, &self.aztec.grid.payload, corrections);
             self._commit_record(records);
@@ -669,7 +669,7 @@ impl RegionDecoderKernel {
         if !self.requested.has_maxicode() { return; }
         assert!((1..=128).contains(&max_records));
         self.record_limit = max_records;
-        barry_core__pd_body(self.fit_region.get(records), &candidate.corners, &mut self.raw,
+        barry_core_pd_body(self.fit_region.get(records), &candidate.corners, &mut self.raw,
             image.width, image.height);
         self.stage_maxicode_result(records, result, text, candidate.fit_error);
         self._commit_record(records);
@@ -689,7 +689,7 @@ impl RegionDecoderKernel {
     fn decode_maxicode_candidate(&mut self, records: &RecordPool, image: MatrixImage<'_>,
         candidate: MaxiCodeCandidate, deadline: f64) {
         if self.maxicode.decode(image, candidate, deadline).is_some() {
-            barry_core__pd_body(self.fit_region.get(records), &candidate.corners, &mut self.raw,
+            barry_core_pd_body(self.fit_region.get(records), &candidate.corners, &mut self.raw,
                 image.width, image.height);
             self.stage_maxicode_result(records, &self.maxicode.grid.result, &self.maxicode.text,
                 candidate.fit_error);
@@ -752,7 +752,7 @@ impl RegionDecoderKernel {
         if !self.requested.has_databar() { return; }
         assert!((1..=128).contains(&max_records));
         self.record_limit = max_records;
-        barry_core__pd_body(self.fit_region.get(records), &result.corners, &mut self.raw,
+        barry_core_pd_body(self.fit_region.get(records), &result.corners, &mut self.raw,
             image.width, image.height);
         self.stage_databar_result(records, result);
         self._commit_record(records);
@@ -777,7 +777,7 @@ impl RegionDecoderKernel {
 
     fn commit_local_databar(&mut self, records: &RecordPool, image: MatrixImage<'_>) {
         let result = self.databar.result().expect("unstaged DataBar result");
-        barry_core__pd_body(self.fit_region.get(records), &result.corners, &mut self.raw,
+        barry_core_pd_body(self.fit_region.get(records), &result.corners, &mut self.raw,
             image.width, image.height);
         self.stage_databar_result(records, result);
         self._commit_record(records);
@@ -806,7 +806,7 @@ impl RegionDecoderKernel {
         if !self.requested.has_dotcode() { return; }
         assert!((1..=128).contains(&max_records));
         self.record_limit = max_records;
-        barry_core__pd_body(self.fit_region.get(records), corners, &mut self.raw,
+        barry_core_pd_body(self.fit_region.get(records), corners, &mut self.raw,
             image.width, image.height);
         self.stage_dotcode_result(records, result, text, fit_error);
         self._commit_record(records);
@@ -826,7 +826,7 @@ impl RegionDecoderKernel {
     fn decode_dotcode_candidate(&mut self, records: &RecordPool, image: MatrixImage<'_>,
         candidate: DotCodeCandidate, deadline: f64) {
         if self.dotcode.decode(image, candidate, deadline).is_some() {
-            barry_core__pd_body(self.fit_region.get(records), &self.dotcode.corners, &mut self.raw,
+            barry_core_pd_body(self.fit_region.get(records), &self.dotcode.corners, &mut self.raw,
                 image.width, image.height);
             self.stage_dotcode_result(records, &self.dotcode.grid.result, &self.dotcode.text,
                 candidate.fit_error);
@@ -873,7 +873,7 @@ impl RegionDecoderKernel {
         if !self.requested.has_han_xin() { return; }
         assert!((1..=128).contains(&max_records));
         self.record_limit = max_records;
-        barry_core__pd_body(self.fit_region.get(records), &candidate.corners, &mut self.raw,
+        barry_core_pd_body(self.fit_region.get(records), &candidate.corners, &mut self.raw,
             image.width, image.height);
         self.stage_han_xin_result(records, result, text, candidate.fit_error);
         self._commit_record(records);
@@ -893,7 +893,7 @@ impl RegionDecoderKernel {
     fn decode_han_xin_candidate(&mut self, records: &RecordPool, image: MatrixImage<'_>,
         candidate: HanXinCandidate, deadline: f64) {
         if self.han_xin.decode(image, candidate, deadline).is_some() {
-            barry_core__pd_body(self.fit_region.get(records), &candidate.corners, &mut self.raw,
+            barry_core_pd_body(self.fit_region.get(records), &candidate.corners, &mut self.raw,
                 image.width, image.height);
             self.stage_han_xin_result(records, &self.han_xin.result, &self.han_xin.text,
                 candidate.fit_error);
@@ -1007,7 +1007,6 @@ impl RegionDecoderKernel {
                 }
                 Pdf417Status::NotFound => {}
                 Pdf417Status::Deadline => { self.stop_code = 1; break; }
-                Pdf417Status::WorkLimit => { self.stop_code = 3; }
             }
         }
         if perf_counter() >= deadline { self.stop_code = 1; }
@@ -1038,7 +1037,6 @@ impl RegionDecoderKernel {
                 }
                 Pdf417Status::NotFound => {}
                 Pdf417Status::Deadline => { self.stop_code = 1; break; }
-                Pdf417Status::WorkLimit => { self.stop_code = 3; }
             }
         }
         if perf_counter() >= deadline { self.stop_code = 1; }
@@ -1531,7 +1529,7 @@ impl RegionDecoderKernel {
             }
             let a: f64 = to_f64(&(row.borrow().edges[crate::numeric::checked_scratch_index(a_run)]));
             let b: f64 = to_f64(&(row.borrow().edges[crate::numeric::checked_scratch_index(b_run + 1_i64)]));
-            if (to_i64(&(to_i64(&(self.valid[crate::numeric::checked_scratch_index(start + barry_core__cnn_round(a))])))) == 0_i64) || (to_i64(&(to_i64(&(self.valid[crate::numeric::checked_scratch_index(start + barry_core__cnn_round(b))])))) == 0_i64) {
+            if (to_i64(&(to_i64(&(self.valid[crate::numeric::checked_scratch_index(start + barry_core_cnn_round(a))])))) == 0_i64) || (to_i64(&(to_i64(&(self.valid[crate::numeric::checked_scratch_index(start + barry_core_cnn_round(b))])))) == 0_i64) {
                 continue;
             }
             if (b - a) < (0.275_f64 * (nominal_count - 1) as f64) {
@@ -1726,7 +1724,7 @@ impl RegionDecoderKernel {
                 { let __barry_value = (fit_y as f64) / (320.0_f64 as f64); let __barry_index = crate::numeric::checked_scratch_index((corner * 2_i64) + 1_i64); self.raw[__barry_index] = __barry_value; };
             }
         }
-        return { let __barry_arg_0 = self.fit_region.get(records); let __barry_arg_2 = 1.0_f64; let __barry_arg_3 = 1.0_f64; let __barry_arg_4 = 0.0_f64; let __barry_arg_5 = 0.0_f64; let __barry_arg_6 = width; let __barry_arg_7 = height; let __barry_arg_8 = false; barry_core__cnn_finalize(__barry_arg_0, &self.raw, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8) };
+        return { let __barry_arg_0 = self.fit_region.get(records); let __barry_arg_2 = 1.0_f64; let __barry_arg_3 = 1.0_f64; let __barry_arg_4 = 0.0_f64; let __barry_arg_5 = 0.0_f64; let __barry_arg_6 = width; let __barry_arg_7 = height; let __barry_arg_8 = false; barry_core_cnn_finalize(__barry_arg_0, &self.raw, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8) };
     }
 
     /// Expand observed stripe side edges to enclose agreeing guard endpoints,
@@ -1894,8 +1892,8 @@ impl RegionDecoderKernel {
             fallback_valid = self._fallback_fit(records, successes, count, &text, &kind, mean, width, height);
         }
         let mut observed: bool = false;
-        let mut across_x: f64 = 0.0_f64;
-        let mut across_y: f64 = 0.0_f64;
+        let across_x: f64;
+        let across_y: f64;
         // Learned proposal height is only a fallback, including for EAN-13.
         {
             across_x = right_x - left_x;
@@ -2029,7 +2027,7 @@ impl RegionDecoderKernel {
                     for (normalized, &source) in self.raw.iter_mut().zip(paired.corners.iter()) {
                         *normalized = source / 320.;
                     }
-                    barry_core__cnn_finalize(self.body_b.get(records), &self.raw, 1., 1., 0., 0.,
+                    barry_core_cnn_finalize(self.body_b.get(records), &self.raw, 1., 1., 0., 0.,
                         width, height, false)
                 });
                 completed = attachment_live();
@@ -2446,7 +2444,7 @@ impl RegionDecoderKernel {
                     { let __barry_value = cx; let __barry_index = crate::numeric::checked_scratch_index(sampled * 2_i64); self.centers[__barry_index] = __barry_value; };
                     { let __barry_value = cy; let __barry_index = crate::numeric::checked_scratch_index((sampled * 2_i64) + 1_i64); self.centers[__barry_index] = __barry_value; };
                     sampled += 1_i64;
-                    let mut accepted: bool = false;
+                    let mut accepted: bool;
                     if gray_mode {
                         if recovery {
                             accepted = { let __barry_arg_1 = self.sample_count; let __barry_arg_2 = deadline; let __barry_arg_3 = index != 0_i64; let __barry_arg_4 = finish_deadline; self.gray.decode_profile(&mut self.numerics, &mut self.profile, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4) };
@@ -2564,7 +2562,7 @@ impl RegionDecoderKernel {
         let angle_a: f64 = self.body_a.get(records).borrow().angle.clone();
         let angle_b: f64 = self.body_b.get(records).borrow().angle.clone();
         let difference: f64 = to_f64(&(((({ let __barry_left: f64 = (((angle_a - angle_b) + 1.5707963267948966_f64)) as f64; let __barry_right: f64 = (3.141592653589793_f64) as f64; __barry_left - (__barry_left / __barry_right).floor() * __barry_right }) - 1.5707963267948966_f64)).abs()));
-        return (difference <= 0.2617993877991494_f64) && ({ let __barry_arg_0 = self.body_a.get(records); let __barry_arg_1 = self.body_b.get(records); barry_core__cnn_iou(__barry_arg_0, __barry_arg_1, &mut self.clip_a, &mut self.clip_b) } >= 0.7_f64);
+        return (difference <= 0.2617993877991494_f64) && ({ let __barry_arg_0 = self.body_a.get(records); let __barry_arg_1 = self.body_b.get(records); barry_core_cnn_iou(__barry_arg_0, __barry_arg_1, &mut self.clip_a, &mut self.clip_b) } >= 0.7_f64);
     }
 
     /// Commit the staged enabled record using physical overlap, not text dedup.
@@ -2575,14 +2573,14 @@ impl RegionDecoderKernel {
     pub fn _commit_record(&mut self, records: &RecordPool) -> bool {
         assert!(self.requested.allows_name(&self.record.get(records).borrow().symbology),
             "disabled decoder record reached conflict policy");
-        let area: f64 = { let __barry_arg_1 = 4_i64; let __barry_guard_0 = self.record.get(records).borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core__cnn_area(&__barry_owner_0.corners, __barry_arg_1) };
+        let area: f64 = { let __barry_arg_1 = 4_i64; let __barry_guard_0 = self.record.get(records).borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core_cnn_area(&__barry_owner_0.corners, __barry_arg_1) };
         let _i: i64;
         let mut previous: &RefCell<PortableBarcode>;
         for i in 0_i64..self.count {
             previous = self.slots.get(records, i);
-            let previous_area: f64 = { let __barry_arg_1 = 4_i64; let __barry_guard_0 = previous.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core__cnn_area(&__barry_owner_0.corners, __barry_arg_1) };
+            let previous_area: f64 = { let __barry_arg_1 = 4_i64; let __barry_guard_0 = previous.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core_cnn_area(&__barry_owner_0.corners, __barry_arg_1) };
             let smaller: f64 = minimum(area, previous_area);
-            let intersection: f64 = minimum(smaller, { let __barry_guard_0 = self.record.get(records).borrow(); let __barry_owner_0 = &*__barry_guard_0; let __barry_guard_1 = previous.borrow(); let __barry_owner_1 = &*__barry_guard_1; barry_core__cnn_intersection_area(&__barry_owner_0.corners, &__barry_owner_1.corners, &mut self.clip_a, &mut self.clip_b) });
+            let intersection: f64 = minimum(smaller, { let __barry_guard_0 = self.record.get(records).borrow(); let __barry_owner_0 = &*__barry_guard_0; let __barry_guard_1 = previous.borrow(); let __barry_owner_1 = &*__barry_guard_1; barry_core_cnn_intersection_area(&__barry_owner_0.corners, &__barry_owner_1.corners, &mut self.clip_a, &mut self.clip_b) });
             { let __barry_value = 0_i64; let __barry_index = crate::numeric::checked_scratch_index(i); self.overlap_marks[__barry_index] = __barry_value; };
             if intersection >= (0.5_f64 * smaller) {
                 if previous.borrow().fit_error <= self.record.get(records).borrow().fit_error.clone() {
@@ -2598,7 +2596,7 @@ impl RegionDecoderKernel {
                 if kept != i {
                     destination = self.slots.get(records, kept);
                     previous = self.slots.get(records, i);
-                    barry_core__pd_copy(destination, previous);
+                    barry_core_pd_copy(destination, previous);
                 }
                 kept += 1_i64;
             }
@@ -2608,7 +2606,7 @@ impl RegionDecoderKernel {
             return false;
         }
         destination = self.slots.get(records, kept);
-        barry_core__pd_copy(destination, self.record.get(records));
+        barry_core_pd_copy(destination, self.record.get(records));
         { let __barry_value = kept + 1_i64; self.count = __barry_value; };
         return true;
     }
@@ -2634,7 +2632,7 @@ impl RegionDecoderKernel {
         for j in 0_i64..8_i64 {
             { let __barry_value = (to_f64(&(result.borrow().corners[crate::numeric::checked_scratch_index(j)])) as f64) / (320.0_f64 as f64); let __barry_index = crate::numeric::checked_scratch_index(j); self.raw[__barry_index] = __barry_value; };
         }
-        if !{ let __barry_arg_0 = self.fit_region.get(records); let __barry_arg_2 = 1.0_f64; let __barry_arg_3 = 1.0_f64; let __barry_arg_4 = 0.0_f64; let __barry_arg_5 = 0.0_f64; let __barry_arg_6 = width; let __barry_arg_7 = height; let __barry_arg_8 = false; barry_core__cnn_finalize(__barry_arg_0, &self.raw, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8) } {
+        if !{ let __barry_arg_0 = self.fit_region.get(records); let __barry_arg_2 = 1.0_f64; let __barry_arg_3 = 1.0_f64; let __barry_arg_4 = 0.0_f64; let __barry_arg_5 = 0.0_f64; let __barry_arg_6 = width; let __barry_arg_7 = height; let __barry_arg_8 = false; barry_core_cnn_finalize(__barry_arg_0, &self.raw, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8) } {
             panic!("{}", "invalid matrix result geometry".to_string());
         }
         self.record.get(records).borrow_mut().clear_pdf417();
@@ -2724,14 +2722,14 @@ impl RegionDecoderKernel {
         if generic && { let __barry_guard_0 = source.borrow(); let __barry_owner_0 = &*__barry_guard_0; self._source_read(&__barry_owner_0.corners) } {
             return false;
         }
-        { let __barry_arg_0 = self.body_a.get(records); let __barry_arg_3 = width; let __barry_arg_4 = height; let __barry_guard_0 = source.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core__pd_body(__barry_arg_0, &__barry_owner_0.corners, &mut self.raw, __barry_arg_3, __barry_arg_4) };
+        { let __barry_arg_0 = self.body_a.get(records); let __barry_arg_3 = width; let __barry_arg_4 = height; let __barry_guard_0 = source.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core_pd_body(__barry_arg_0, &__barry_owner_0.corners, &mut self.raw, __barry_arg_3, __barry_arg_4) };
         for i in 0_i64..self.count {
             let previous: &RefCell<PortableBarcode> = self.slots.get(records, i);
             if matches!(previous.borrow().symbology.as_str(), "DATA_MATRIX" | "AZTEC" | "MAXICODE") {
                 continue;
             }
-            { let __barry_arg_0 = self.body_b.get(records); let __barry_arg_3 = width; let __barry_arg_4 = height; let __barry_guard_0 = previous.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core__pd_body(__barry_arg_0, &__barry_owner_0.corners, &mut self.raw, __barry_arg_3, __barry_arg_4) };
-            if self._same_body(records) || ((previous.borrow().symbology.clone() == "QR_CODE".to_string()) && ({ let __barry_arg_0 = self.body_a.get(records); let __barry_arg_1 = self.body_b.get(records); barry_core__cnn_iou(__barry_arg_0, __barry_arg_1, &mut self.clip_a, &mut self.clip_b) } >= 0.7_f64)) {
+            { let __barry_arg_0 = self.body_b.get(records); let __barry_arg_3 = width; let __barry_arg_4 = height; let __barry_guard_0 = previous.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core_pd_body(__barry_arg_0, &__barry_owner_0.corners, &mut self.raw, __barry_arg_3, __barry_arg_4) };
+            if self._same_body(records) || ((previous.borrow().symbology.clone() == "QR_CODE".to_string()) && ({ let __barry_arg_0 = self.body_a.get(records); let __barry_arg_1 = self.body_b.get(records); barry_core_cnn_iou(__barry_arg_0, __barry_arg_1, &mut self.clip_a, &mut self.clip_b) } >= 0.7_f64)) {
                 return false;
             }
         }
@@ -2819,7 +2817,7 @@ impl RegionDecoderKernel {
                 return self.count;
             }
             let destination: &RefCell<CNNRegion> = self.numerics.matrix_wave.regions.get(records, jobs);
-            barry_core__cnn_copy(destination, source);
+            barry_core_cnn_copy(destination, source);
             { let __barry_value = source.borrow().matrix_family; let __barry_index = crate::numeric::checked_scratch_index(jobs); self.numerics.matrix_wave.families[__barry_index] = __barry_value; };
             jobs += 1_i64;
         }
@@ -2931,7 +2929,7 @@ impl RegionDecoderKernel {
         if self.count == 0_i64 {
             return false;
         }
-        { let __barry_arg_0 = self.body_a.get(records); let __barry_arg_3 = width; let __barry_arg_4 = height; barry_core__pd_body(__barry_arg_0, &*corners, &mut self.raw, __barry_arg_3, __barry_arg_4) };
+        { let __barry_arg_0 = self.body_a.get(records); let __barry_arg_3 = width; let __barry_arg_4 = height; barry_core_pd_body(__barry_arg_0, &*corners, &mut self.raw, __barry_arg_3, __barry_arg_4) };
         for i in 0_i64..self.count {
             let record: &RefCell<PortableBarcode> = self.slots.get(records, i);
             if record.borrow().symbology == "PDF417" {
@@ -2972,8 +2970,8 @@ impl RegionDecoderKernel {
                 continue;
             }
             let mut version: i64 = 0_i64;
-            let mut rows: i64 = 0_i64;
-            let mut columns: i64 = 0_i64;
+            let rows: i64;
+            let columns: i64;
             if record.borrow().symbology.clone() == "DATA_MATRIX".to_string() {
                 if (self.body_a.get(records).borrow().right.clone() <= record.borrow().left) || (self.body_a.get(records).borrow().left.clone() >= record.borrow().right) || (self.body_a.get(records).borrow().bottom.clone() <= record.borrow().top) || (self.body_a.get(records).borrow().top.clone() >= record.borrow().bottom) {
                     continue;
@@ -2985,8 +2983,8 @@ impl RegionDecoderKernel {
                 version = 3 * identity.version + identity.subtype;
                 rows = identity.size;
                 columns = identity.size;
-                { let __barry_arg_0 = self.body_b.get(records); let __barry_arg_3 = width; let __barry_arg_4 = height; let __barry_guard_0 = record.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core__pd_body(__barry_arg_0, &__barry_owner_0.corners, &mut self.raw, __barry_arg_3, __barry_arg_4) };
-                if ({ let __barry_arg_0 = self.body_a.get(records); let __barry_arg_1 = self.body_b.get(records); barry_core__cnn_iou(__barry_arg_0, __barry_arg_1, &mut self.clip_a, &mut self.clip_b) } >= 0.7_f64) {
+                { let __barry_arg_0 = self.body_b.get(records); let __barry_arg_3 = width; let __barry_arg_4 = height; let __barry_guard_0 = record.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core_pd_body(__barry_arg_0, &__barry_owner_0.corners, &mut self.raw, __barry_arg_3, __barry_arg_4) };
+                if ({ let __barry_arg_0 = self.body_a.get(records); let __barry_arg_1 = self.body_b.get(records); barry_core_cnn_iou(__barry_arg_0, __barry_arg_1, &mut self.clip_a, &mut self.clip_b) } >= 0.7_f64) {
                     return true;
                 }
             } else {
@@ -2999,7 +2997,7 @@ impl RegionDecoderKernel {
                 continue;
             }
             let matrix = &mut self.numerics.matrix_lane;
-            let mut matched: bool = false;
+            let matched: bool;
             if record.borrow().symbology.clone() == "DATA_MATRIX".to_string() {
                 matched = { let __barry_arg_0 = pixels.clone(); let __barry_arg_1 = width; let __barry_arg_2 = height; let __barry_arg_3 = stride; let __barry_arg_6 = rows; let __barry_arg_7 = columns; let __barry_arg_8 = deadline; let __barry_guard_0 = record.borrow(); let __barry_owner_0 = &*__barry_guard_0; matrix.source_matches_grid(__barry_arg_0, __barry_arg_1, __barry_arg_2, __barry_arg_3, &*corners, &__barry_owner_0.corners, __barry_arg_6, __barry_arg_7, true, __barry_arg_8) };
             } else {
@@ -3229,7 +3227,7 @@ impl RegionDecoderKernel {
                 }
                 if continuing || (phase == 2_i64) || (self.count > 0_i64) {
                     let mut covered: bool = false;
-                    { let __barry_arg_0 = self.body_a.get(records); let __barry_arg_3 = width; let __barry_arg_4 = height; let __barry_guard_0 = active_region.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core__pd_body(__barry_arg_0, &__barry_owner_0.corners, &mut self.raw, __barry_arg_3, __barry_arg_4) };
+                    { let __barry_arg_0 = self.body_a.get(records); let __barry_arg_3 = width; let __barry_arg_4 = height; let __barry_guard_0 = active_region.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core_pd_body(__barry_arg_0, &__barry_owner_0.corners, &mut self.raw, __barry_arg_3, __barry_arg_4) };
                     for i in 0_i64..self.count {
                         let covered_record: &RefCell<PortableBarcode> = self.slots.get(records, i);
                         if matches!(covered_record.borrow().symbology.as_str(), "DATA_MATRIX" | "AZTEC" | "MAXICODE") {
@@ -3238,8 +3236,8 @@ impl RegionDecoderKernel {
                         if (!continuing) && (phase != 2_i64) && (covered_record.borrow().symbology.clone() != "QR_CODE".to_string()) {
                             continue;
                         }
-                        { let __barry_arg_0 = self.body_b.get(records); let __barry_arg_3 = width; let __barry_arg_4 = height; let __barry_guard_0 = covered_record.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core__pd_body(__barry_arg_0, &__barry_owner_0.corners, &mut self.raw, __barry_arg_3, __barry_arg_4) };
-                        let matrix_match: bool = (covered_record.borrow().symbology.clone() == "QR_CODE".to_string()) && ({ let __barry_arg_0 = self.body_a.get(records); let __barry_arg_1 = self.body_b.get(records); barry_core__cnn_iou(__barry_arg_0, __barry_arg_1, &mut self.clip_a, &mut self.clip_b) } >= 0.7_f64);
+                        { let __barry_arg_0 = self.body_b.get(records); let __barry_arg_3 = width; let __barry_arg_4 = height; let __barry_guard_0 = covered_record.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core_pd_body(__barry_arg_0, &__barry_owner_0.corners, &mut self.raw, __barry_arg_3, __barry_arg_4) };
+                        let matrix_match: bool = (covered_record.borrow().symbology.clone() == "QR_CODE".to_string()) && ({ let __barry_arg_0 = self.body_a.get(records); let __barry_arg_1 = self.body_b.get(records); barry_core_cnn_iou(__barry_arg_0, __barry_arg_1, &mut self.clip_a, &mut self.clip_b) } >= 0.7_f64);
                         if matrix_match || self._same_body(records) {
                             covered = true;
                             break;
@@ -3276,13 +3274,13 @@ impl RegionDecoderKernel {
                 }
                 let mut duplicate: bool = false;
                 if (!accepted) && gray_admitted && ((deadline - perf_counter()) >= 0.025_f64) {
-                    { let __barry_arg_0 = self.body_a.get(records); let __barry_arg_3 = width; let __barry_arg_4 = height; let __barry_guard_0 = active_region.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core__pd_body(__barry_arg_0, &__barry_owner_0.corners, &mut self.raw, __barry_arg_3, __barry_arg_4) };
+                    { let __barry_arg_0 = self.body_a.get(records); let __barry_arg_3 = width; let __barry_arg_4 = height; let __barry_guard_0 = active_region.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core_pd_body(__barry_arg_0, &__barry_owner_0.corners, &mut self.raw, __barry_arg_3, __barry_arg_4) };
                     for i in 0_i64..self.count {
                         let previous_record: &RefCell<PortableBarcode> = self.slots.get(records, i);
                         if matches!(previous_record.borrow().symbology.as_str(), "DATA_MATRIX" | "AZTEC" | "MAXICODE") {
                             continue;
                         }
-                        { let __barry_arg_0 = self.body_b.get(records); let __barry_arg_3 = width; let __barry_arg_4 = height; let __barry_guard_0 = previous_record.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core__pd_body(__barry_arg_0, &__barry_owner_0.corners, &mut self.raw, __barry_arg_3, __barry_arg_4) };
+                        { let __barry_arg_0 = self.body_b.get(records); let __barry_arg_3 = width; let __barry_arg_4 = height; let __barry_guard_0 = previous_record.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core_pd_body(__barry_arg_0, &__barry_owner_0.corners, &mut self.raw, __barry_arg_3, __barry_arg_4) };
                         if self._same_body(records) {
                             duplicate = true;
                         }
@@ -3363,9 +3361,9 @@ impl RegionDecoderKernel {
                 if !before {
                     break;
                 }
-                barry_core__pd_copy(self.record.get(records), a);
-                barry_core__pd_copy(a, b);
-                barry_core__pd_copy(b, self.record.get(records));
+                barry_core_pd_copy(self.record.get(records), a);
+                barry_core_pd_copy(a, b);
+                barry_core_pd_copy(b, self.record.get(records));
                 j -= 1_i64;
             }
         }
@@ -3382,7 +3380,7 @@ pub struct BarryRegionInputs {
 impl BarryRegionInputs {
     /// Reserve 128 supplied-geometry records in the scanner's originating pool.
     pub fn new(records: &mut RecordPool) -> Self {
-        Self { slots: barry_core__cnn_region_slots(records, 128) }
+        Self { slots: barry_core_cnn_region_slots(records, 128) }
     }
     /// Copy one four-corner pixel quadrilateral and reset source-sampling hints.
     /// `index` must be below 128; slice copying owns the coordinates, not pixels.

@@ -7,7 +7,7 @@ use crate::binary_rs;
 use crate::clock::perf_counter;
 use crate::execution::MatrixImage;
 use crate::projective::quad_homography;
-use crate::qr::numerics::barry_core__qr_sample_point;
+use crate::qr::numerics::barry_core_qr_sample_point;
 
 use super::{GridDecoder, Mode, ModeReader, MAX_SIDE, UNKNOWN};
 
@@ -83,7 +83,7 @@ impl Map {
 
 fn sample(image: MatrixImage<'_>, [x, y]: [f64; 2]) -> Option<f64> {
     let (mut value, mut valid) = ([0.], [0]);
-    barry_core__qr_sample_point(image.pixels, image.width, image.height, image.stride,
+    barry_core_qr_sample_point(image.pixels, image.width, image.height, image.stride,
                                 x, y, &mut value, &mut valid, 0);
     (valid[0] != 0).then_some(value[0])
 }

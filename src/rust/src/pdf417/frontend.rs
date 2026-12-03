@@ -68,7 +68,6 @@ struct Seed {
     pitch: f64,
     inverted: bool,
     guard_modules: u8,
-    threshold: f64,
 }
 
 /// Fitted physical bar endpoints with residual in pixels and observed sample count.
@@ -200,7 +199,7 @@ fn expired(deadline: f64) -> bool {
 fn gray_raw(image: MatrixImage<'_>, x: f64, y: f64) -> Option<f64> {
     let mut value = [0.];
     let mut valid = [0];
-    barry_core__qr_sample_point(
+    barry_core_qr_sample_point(
         image.pixels,
         image.width,
         image.height,
@@ -470,7 +469,7 @@ fn dark(image: Source<'_>, x: f64, y: f64, inverted: bool) -> Option<bool> {
 /// Project module/row coordinates through the supplied homography into original image pixels.
 fn map(h: &[f64; 9], u: f64, v: f64) -> [f64; 2] {
     let mut p = [u, v];
-    barry_core__qr_project_point(h, 0, &mut p, 0);
+    barry_core_qr_project_point(h, 0, &mut p, 0);
     p
 }
 /// Project one logical point and classify only a valid source sample.
@@ -1198,7 +1197,7 @@ fn observe_bar_width(
 impl PixelScratch {
     /// Compare quadrilateral intersection using reusable clipping scratch so nearby observations can share one body.
     fn same_body(&mut self, a: &Pdf417Candidate, b: &Pdf417Candidate) -> bool {
-        let intersection = barry_core__cnn_intersection_area(
+        let intersection = barry_core_cnn_intersection_area(
             &a.corners,
             &b.corners,
             &mut self.clip_a,
@@ -1207,8 +1206,8 @@ impl PixelScratch {
         if intersection <= 0.0 {
             return false;
         }
-        let aa = barry_core__cnn_area(&a.corners, 4);
-        let ab = barry_core__cnn_area(&b.corners, 4);
+        let aa = barry_core_cnn_area(&a.corners, 4);
+        let ab = barry_core_cnn_area(&b.corners, 4);
         let intersection = intersection.min(aa.min(ab));
         let union = aa + ab - intersection;
         union > 0.0 && intersection >= 0.70 * union
@@ -1974,7 +1973,6 @@ impl PixelScratch {
                             pitch: fitted_pitch,
                             inverted: seed.inverted,
                             guard_modules: seed.guard_modules,
-                            threshold: terminal_source.threshold,
                         };
                         let right = if fit != EdgeFit::Original {
                             Self::trace_straight(
@@ -2119,7 +2117,6 @@ impl PixelScratch {
                                 pitch,
                                 inverted,
                                 guard_modules: modules as u8,
-                                threshold: image.threshold,
                             };
                             if let Some(candidate) = self.refine_seed(image, seed, deadline) {
                                 return Some(candidate);
@@ -2177,7 +2174,7 @@ impl Pdf417Frontend {
     /// Allocate fixed numerical/candidate storage once; later image calls reuse buffers and retain no image borrow.
     pub(crate) fn new(records: &mut RecordPool) -> Self {
         Self {
-            regions: barry_core__cnn_region_slots(records, 128),
+            regions: barry_core_cnn_region_slots(records, 128),
             count: 0,
             stop_code: 0,
             complete: false,
@@ -2246,7 +2243,7 @@ impl Pdf417Frontend {
         }
         let region = self.regions.get(records, self.count as i64);
         let normalized: [f64; 8] = std::array::from_fn(|axis| candidate.corners[axis] / 320.);
-        if barry_core__cnn_finalize(
+        if barry_core_cnn_finalize(
             region,
             &normalized,
             1.,
@@ -2279,13 +2276,13 @@ impl Pdf417Frontend {
             return;
         }
         if let Some(candidate) = self.pixel.probe_region(image, corners, 1., deadline) {
-            let intersection = barry_core__cnn_intersection_area(
+            let intersection = barry_core_cnn_intersection_area(
                 corners,
                 &candidate.corners,
                 &mut self.pixel.clip_a,
                 &mut self.pixel.clip_b,
             );
-            if intersection >= 0.8 * barry_core__cnn_area(corners, 4) {
+            if intersection >= 0.8 * barry_core_cnn_area(corners, 4) {
                 self.publish_candidate(records, image, candidate);
             }
         }
@@ -2367,7 +2364,6 @@ impl Pdf417Frontend {
             pitch: (bar.width / 8.).max(1.75),
             inverted: bar.inverted,
             guard_modules: 17,
-            threshold: bar.threshold,
         };
         self.retire_components(bar);
         let cached = self.components[..self.component_count]
@@ -2538,7 +2534,6 @@ impl Pdf417Frontend {
             pitch,
             inverted: bar.inverted,
             guard_modules: 10,
-            threshold: bar.threshold,
         };
         for fit in [EdgeFit::MicroStraight, EdgeFit::MicroLocalContrast] {
             if expired(deadline) {
@@ -2778,13 +2773,13 @@ impl Pdf417Decoder {
         if candidate.variant != variant || candidate.rows != rows || candidate.columns != columns {
             return false;
         }
-        let intersection = barry_core__cnn_intersection_area(
+        let intersection = barry_core_cnn_intersection_area(
             &candidate.corners,
             observed,
             &mut self.pixel.clip_a,
             &mut self.pixel.clip_b,
         );
-        let union = barry_core__cnn_area(&candidate.corners, 4) + barry_core__cnn_area(observed, 4)
+        let union = barry_core_cnn_area(&candidate.corners, 4) + barry_core_cnn_area(observed, 4)
             - intersection;
         union > 0. && intersection >= 0.7 * union
     }

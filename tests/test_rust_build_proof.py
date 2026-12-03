@@ -24,7 +24,7 @@ import build_clean
 import docker_distribution
 import native_build
 import native_tools
-from native_test_fixtures import coff, elf, macho, pe
+from native_test_fixtures import coff, elf, linux_link_fixture, macho, pe
 
 
 VERSION = "1.0.1"
@@ -302,6 +302,8 @@ class BuildReceipt:
             flags = "-C panic=unwind " + (f"-C target-feature=+crt-static -C link-arg={subsystem}" if mingw else
                                          f"-C link-arg=-target -C link-arg={zig_target}" if apple else
                                          "-C link-arg=-static-libgcc")
+            if key == "linux-x86_64":
+                flags += " -C linker-features=-lld"
             env = {"RUSTFLAGS": flags, "RUSTC": str(tools / "rustc"), "RUSTUP_TOOLCHAIN": proof.STABLE,
                    "CARGO_NET_OFFLINE": "true", "CARGO_INCREMENTAL": "0", "CARGO_PROFILE_RELEASE_OPT_LEVEL": "3",
                    "CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS": "false", "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "1",
@@ -323,7 +325,11 @@ class BuildReceipt:
             else:
                 paths.add("zig")
                 self.put(self.tool_directory / "zig", b"zig tool fixture")
-                zig = producer / "build/work/release/rust" / key / "zig-driver" if key == "linux-arm64" else tools / "zig"
+                work = producer / "build/work/release/rust" / key
+                zig = work / "zig-driver" if family == "zig" else tools / "zig"
+                if family == "zig":
+                    env.update(BARRY_REAL_ZIG=str(tools / "zig"), BARRY_ZIG_LINK_TARGET=zig_target,
+                               BARRY_ZIG_LINK_LOGS=str(work / "linker-logs"))
                 env["CARGO_ZIGBUILD_ZIG_PATH"] = str(zig)
             libstd = f"lib/rustlib/{triple}/lib/libstd-fixture.rlib"
             self.put(self.tool_directory / libstd, triple.encode())
@@ -339,6 +345,7 @@ class BuildReceipt:
                 relative = self.roles[f"{key}/{role}"]
                 binary = rust_archive(key) if role == "rust_rlib" else rust_executable(key)
                 self.put(self.products / relative, binary).chmod(0o644 if role == "rust_rlib" else 0o755)
+            linux_links = []
             for role, log in (("c_static_consumer", "c-static.log"), ("c_shared_consumer", "c-shared.log"), ("cpp_smoke", "cpp.log")):
                 cpp, shared = role == "cpp_smoke", role == "c_shared_consumer"
                 if mingw:
@@ -350,8 +357,11 @@ class BuildReceipt:
                 defines = ["-DBARRY_CONSUMER_SHARED"] if shared else []
                 link = (["-ldl"] if family == "zig" else []) if shared else [native / static_name, "-lSystem"]
                 src = producer / ("tools/consumers/cpp/barry_smoke.cpp" if cpp else "tools/consumers/c/barry_consumer.c")
-                command(lane, log, env, [*driver, "-O2", "-std=c++17" if cpp else "-std=c11", "-I" + str(native),
-                        *defines, src, *link, "-o", release / "rust/products" / self.roles[f"{key}/{role}"]])
+                args = [*driver, "-O2", "-std=c++17" if cpp else "-std=c11", "-I" + str(native),
+                        *defines, src, *link, "-o", release / "rust/products" / self.roles[f"{key}/{role}"]]
+                command(lane, log, env, args)
+                if family == "zig":
+                    linux_links.append(linux_link_fixture([str(tools / "zig"), *map(str, args[1:])], zig_target))
             self.put(self.native / key / static_name, b"fixture static archive")
             self.put(self.native / key / target["output"], b"fixture shared library")
             native_receipt = {"tool_inventories": {key: records_by_target}, "provisioning": {key: provision},
@@ -360,6 +370,18 @@ class BuildReceipt:
             self.rust_variants[key] = {"triple": triple, "tools": records_by_target, "provisioning": provision,
                                        "rustflags": flags, "audits": proof.rust_variant_audits(self.products / key, key),
                                        "native_receipt": records(self.native, [f"{key}/build.json"])[f"{key}/build.json"]}
+            if family == "zig":
+                deps = work / "cargo" / triple / "release/deps"
+                for name in ("libbarry.so", "barry_consumer-0123456789abcdef"):
+                    args = [str(tools / "zig"), "cc", "-target", zig_target, str(deps / "input.o"), "-Wl,-O1"]
+                    if name.endswith(".so"):
+                        args.append("-shared")
+                    if key == "linux-arm64":
+                        args.append("-Wl,--fix-cortex-a53-843419")
+                    else:
+                        args.append("-m64")
+                    linux_links.append(linux_link_fixture([*args, "-o", str(deps / name)], zig_target))
+                self.rust_variants[key]["linux_links"] = linux_links
         command("rust", "rustc-version.log", {"RUSTC": str(tools / "rustc")}, [tools / "rustc", "-vV"], "tool-version")
 
     def java_products(self):
@@ -920,6 +942,15 @@ class RustBuildProofTests(unittest.TestCase):
             fixture.publish(value)
             with self.assertRaises(ValueError):
                 fixture.authenticate()
+        value = deepcopy(fixture.value)
+        variant = value["rust_build_info"]["variants"]["linux-x86_64"]
+        variant["rustflags"] = variant["rustflags"].removesuffix(" -C linker-features=-lld")
+        for row in value["commands"]:
+            if row["lane"] == "rust/linux-x86_64":
+                row["environment"]["RUSTFLAGS"] = variant["rustflags"]
+        fixture.publish(value)
+        with self.assertRaisesRegex(ValueError, "Rust linux-x86_64 compile flags"):
+            fixture.authenticate()
         value = deepcopy(fixture.value)
         value["commands"][1]["command"].insert(-2, "-lbarry")
         fixture.publish(value)

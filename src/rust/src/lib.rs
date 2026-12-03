@@ -63,6 +63,7 @@ mod prime_rs;
 pub use databar::metadata::{DataBarInfo, DataBarLayout, DataBarLinkage, DataBarPacket};
 mod pipeline;
 mod image;
+#[cfg(test)]
 mod geometry;
 mod projective;
 mod execution;
@@ -737,6 +738,7 @@ pub struct Scanner {
     records: RecordPool,
     execution: ExecutionOwner,
     workspace: PortableWorkspace,
+    #[cfg(all(feature = "c-abi", not(target_arch = "wasm32")))]
     inputs: BarryRegionInputs,
     supported: SymbologySet,
 }
@@ -783,6 +785,7 @@ impl Scanner {
         let mut scanner = Self {
             execution,
             workspace: PortableWorkspace::new(&mut records),
+            #[cfg(all(feature = "c-abi", not(target_arch = "wasm32")))]
             inputs: BarryRegionInputs::new(&mut records),
             records,
             supported: SymbologySet::ALL,

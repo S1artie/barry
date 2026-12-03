@@ -640,13 +640,13 @@ fn validation_expiry_output_reset_and_same_owner_reuse() {
 /// Regression control for published arithmetic charset facts and structure acceptance boundaries. Uses independent snapshots and explicit assertions rather than altering the frozen module facts.
 #[test]
 fn published_arithmetic_charset_facts_and_structure_acceptance_boundaries() {
-    use super::algebra::{barry_core__qr_bch, barry_core__qr_mask};
+    use super::algebra::{barry_core_qr_bch, barry_core_qr_mask};
     use super::tables::{qr_gb2312, qr_gf_exp, qr_gf_log, qr_sjis};
     assert_eq!(
-        barry_core__qr_bch(12, 10, 0x537) ^ 0x5412,
+        barry_core_qr_bch(12, 10, 0x537) ^ 0x5412,
         0b110011000101111
     );
-    assert_eq!(barry_core__qr_bch(7, 12, 0x1f25), 0x07c94);
+    assert_eq!(barry_core_qr_bch(7, 12, 0x1f25), 0x07c94);
     assert_eq!(qr_gf_exp(8), 29);
     assert_eq!(qr_gf_log(29), 8);
     assert_eq!(qr_sjis((0x8a - 0x81) * 189 + 0xbf - 0x40), '漢' as i64);
@@ -655,7 +655,7 @@ fn published_arithmetic_charset_facts_and_structure_acceptance_boundaries() {
         let mut seen = [false; 2];
         for y in 0..12 {
             for x in 0..12 {
-                seen[barry_core__qr_mask(mask, x, y) as usize] = true;
+                seen[barry_core_qr_mask(mask, x, y) as usize] = true;
             }
         }
         assert_eq!(seen, [true, true]);

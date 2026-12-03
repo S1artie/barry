@@ -91,7 +91,7 @@ pub(super) fn han_xin_geometry(region: &RefCell<CNNRegion>, candidate: HanXinCan
 fn fitted_geometry(region: &RefCell<CNNRegion>, corners: [f64; 8], fit_error: f64,
     contrast: f64, origin: i64, image: MatrixImage<'_>) {
     let raw = corners.map(|coordinate| coordinate / 320.);
-    assert!(barry_core__cnn_finalize(region, &raw, 1., 1., 0., 0.,
+    assert!(barry_core_cnn_finalize(region, &raw, 1., 1., 0., 0.,
         image.width, image.height, true), "invalid fitted geometry for matrix origin {origin}");
     let mut region = region.borrow_mut();
     region.support = 1;
@@ -920,7 +920,6 @@ impl SourceActors {
                         image.width, image.height, max_records);
                 }
                 Pdf417Status::Deadline => { decoder.stop_code = 1; decoder.complete = false; }
-                Pdf417Status::WorkLimit => { decoder.stop_code = 3; decoder.complete = false; }
                 Pdf417Status::NotFound => {}
             },
             Decoder::Aztec { decoder: aztec, corrections } => {

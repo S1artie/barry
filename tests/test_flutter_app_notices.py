@@ -235,6 +235,28 @@ CATEGORY_MAC = ('macos-arm64', 'macos-x86_64')
 
 
 class NativeNoticeTests(unittest.TestCase):
+    def test_linux_zig_receipt_binds_launcher_target_and_inventoried_tool(self):
+        root = '/detached/producer'
+        zig = f'{root}/.tools/native/zig/zig'
+        binary = facts(b'pinned Zig executable')
+        for arch, key in (('aarch64', 'linux-arm64'), ('x86_64', 'linux-x86_64')):
+            triple = f'{arch}-linux-gnu.2.17'
+            work = f'{root}/build/work/current/{key}'
+            launcher = f'{work}/zig-driver'
+            recipe = {'triple': f'{arch}-unknown-linux-gnu', 'minimum': '2.17'}
+            env = {'BARRY_REAL_ZIG': zig, 'CARGO_ZIGBUILD_ZIG_PATH': launcher,
+                   'BARRY_ZIG_LINK_TARGET': triple, 'BARRY_ZIG_LINK_LOGS': f'{work}/linker-logs'}
+            with self.subTest(target=key):
+                self.assertEqual(native._linux_zig_link(env, {zig: binary}, root, 'current', key, recipe),
+                                 {'zig': zig, 'binary': binary, 'launcher': launcher, 'target': triple})
+                for name, value in (('BARRY_REAL_ZIG', '/other/zig'), ('CARGO_ZIGBUILD_ZIG_PATH', zig),
+                                    ('BARRY_ZIG_LINK_TARGET', f'{arch}-linux-gnu'),
+                                    ('BARRY_ZIG_LINK_LOGS', f'{work}/old/linker-logs')):
+                    with self.subTest(field=name), self.assertRaisesRegex(ValueError, 'unreviewed Zig linker'):
+                        native._linux_zig_link({**env, name: value}, {zig: binary}, root, 'current', key, recipe)
+                with self.assertRaisesRegex(ValueError, 'unreviewed Zig linker'):
+                    native._linux_zig_link(env, {}, root, 'current', key, recipe)
+
     def test_exact_target_union_does_not_exclude_foreign_or_changed_inputs(self):
         policy = native._read_policy()
         jdk = next(key for key, (_, rule) in policy['tool_origins'].items() if rule == 'jdk')

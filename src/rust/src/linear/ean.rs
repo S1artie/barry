@@ -153,17 +153,17 @@ impl EANDecoder {
         let mut __field_changes: crate::buffers::I64Buffer = crate::buffers::empty_i64();
         let mut __field_extra_cost: crate::buffers::F64Buffer = crate::buffers::empty_f64();
         let mut __field_allowed: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__guard_scale = 0.0;
-        let mut __field__guard_bias = 0.0;
-        let mut __field__guard_error = 0.0;
-        let mut __field__payload = 0;
-        let mut __field__length = 0;
-        let mut __field__kind = 0;
-        let mut __field__runner_error = 0.0;
-        let mut __field__span_start = 0;
-        let mut __field__span_end = 0;
-        let mut __field__geometry_cost = 0.0;
-        let mut __field__mean_limit = 0.0;
+        let mut __field_guard_scale = 0.0;
+        let mut __field_guard_bias = 0.0;
+        let mut __field_guard_error = 0.0;
+        let mut __field_payload = 0;
+        let mut __field_length = 0;
+        let mut __field_kind = 0;
+        let mut __field_runner_error = 0.0;
+        let mut __field_span_start = 0;
+        let mut __field_span_end = 0;
+        let mut __field_geometry_cost = 0.0;
+        let mut __field_mean_limit = 0.0;
         '__ctor_2: {
             __field_text = "".to_string();
             __field_symbology = "".to_string();
@@ -180,17 +180,17 @@ impl EANDecoder {
             __field_changes = crate::buffers::filled_i64(0_i64, usize::try_from(12_i64).expect("negative capacity"));
             __field_extra_cost = crate::buffers::filled_f64(0.0_f64, usize::try_from(12_i64).expect("negative capacity"));
             __field_allowed = crate::buffers::filled_i64(0_i64, usize::try_from(12_i64).expect("negative capacity"));
-            __field__guard_scale = 0.0_f64;
-            __field__guard_bias = 0.0_f64;
-            __field__guard_error = 0.0_f64;
-            __field__payload = 0_i64;
-            __field__length = 0_i64;
-            __field__kind = 0_i64;
-            __field__runner_error = 1e+30_f64;
-            __field__span_start = 0_i64;
-            __field__span_end = 0_i64;
-            __field__geometry_cost = 0.0_f64;
-            __field__mean_limit = 0.0_f64;
+            __field_guard_scale = 0.0_f64;
+            __field_guard_bias = 0.0_f64;
+            __field_guard_error = 0.0_f64;
+            __field_payload = 0_i64;
+            __field_length = 0_i64;
+            __field_kind = 0_i64;
+            __field_runner_error = 1e+30_f64;
+            __field_span_start = 0_i64;
+            __field_span_end = 0_i64;
+            __field_geometry_cost = 0.0_f64;
+            __field_mean_limit = 0.0_f64;
         }
         EANDecoder {
             subtypes: EanUpcSubtypeSet::ALL,
@@ -209,17 +209,17 @@ impl EANDecoder {
             changes: __field_changes,
             extra_cost: __field_extra_cost,
             allowed: __field_allowed,
-            _guard_scale: __field__guard_scale,
-            _guard_bias: __field__guard_bias,
-            _guard_error: __field__guard_error,
-            _payload: __field__payload,
-            _length: __field__length,
-            _kind: __field__kind,
-            _runner_error: __field__runner_error,
-            _span_start: __field__span_start,
-            _span_end: __field__span_end,
-            _geometry_cost: __field__geometry_cost,
-            _mean_limit: __field__mean_limit,
+            _guard_scale: __field_guard_scale,
+            _guard_bias: __field_guard_bias,
+            _guard_error: __field_guard_error,
+            _payload: __field_payload,
+            _length: __field_length,
+            _kind: __field_kind,
+            _runner_error: __field_runner_error,
+            _span_start: __field_span_start,
+            _span_end: __field_span_end,
+            _geometry_cost: __field_geometry_cost,
+            _mean_limit: __field_mean_limit,
         }
     }
 
@@ -593,7 +593,6 @@ impl EANDecoder {
     pub fn _choose_upce(&mut self, ns: i64, check: i64) {
         let mut cost: f64 = 0.0_f64;
         let mut payload: i64 = ns;
-        let mut i: i64 = 0_i64;
         let mut power: i64 = 1000000_i64;
         for i in 0_i64..6_i64 {
             let slot: i64 = to_i64(&(self.slots[crate::numeric::checked_scratch_index(i)]));
@@ -624,7 +623,6 @@ impl EANDecoder {
         if upce_checksum(payload) == 0_i64 {
             self._accept(payload, 8_i64, 3_i64, ((cost as f64) / (6.0_f64 as f64)) + self._geometry_cost);
         }
-        i = 0_i64;
         for i in 0_i64..6_i64 {
             if to_i64(&(self.allowed[crate::numeric::checked_scratch_index(i)])) != 0_i64 {
                 let delta_i: i64 = to_i64(&(self.changes[crate::numeric::checked_scratch_index(i)]));
@@ -677,7 +675,6 @@ impl EANDecoder {
         { let __barry_value = start; self._span_start = __barry_value; };
         { let __barry_value = end + 5_i64; self._span_end = __barry_value; };
         { let __barry_value = guard_cost * 0.25_f64; self._geometry_cost = __barry_value; };
-        let mut i: i64 = 0_i64;
         for i in 0_i64..6_i64 {
             let fraction: f64 = ((to_f64(&(i)) + 0.5_f64) as f64) / (6.0_f64 as f64);
             let scale: f64 = left_scale + ((right_scale - left_scale) * fraction);
@@ -695,7 +692,6 @@ impl EANDecoder {
                     parity = 63_i64 - parity;
                 }
                 let mut bit: i64 = 32_i64;
-                i = 0_i64;
                 for i in 0_i64..6_i64 {
                     { let __barry_value = i * 2_i64; let __barry_index = crate::numeric::checked_scratch_index(i); self.slots[__barry_index] = __barry_value; };
                     if ({ let __barry_left: i64 = { let __barry_left: i64 = parity; let __barry_right: i64 = bit; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } }; let __barry_right: i64 = 2_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 1_i64 {

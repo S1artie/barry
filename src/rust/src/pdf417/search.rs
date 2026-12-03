@@ -37,6 +37,7 @@ pub(super) struct TrackedSeed {
     pub observation: BarSeed,
     // Nonzero source-contact lineage, independent of observation threshold.
     /// Nonzero contact-stream identity; independent of threshold and never a fitted component identifier.
+    #[cfg(test)]
     pub lineage: u32,
     // Physical normal facing the original cardinal observation direction.
     /// Unit facing vector in original-image `[x,y]` coordinates; cardinal for raw observations and physical normal for tracked/tensor support.

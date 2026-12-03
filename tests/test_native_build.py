@@ -476,16 +476,44 @@ class NativeReleaseTests(unittest.TestCase):
                     native.authenticate_release(self.directory)
             self.receipt(key, original)
 
-    def test_resealed_linux_arm64_requires_successful_erratum_fix(self):
+    def test_resealed_linux_a53_requires_exact_successful_final_replay(self):
         key = "linux-arm64"
         path = self.directory / key / "linker-commands/fixture.json"
         original = self.read_receipt(key)
-        for record in ({"final_exit_code": 1, "final_command": ["--fix-cortex-a53-843419"]},
-                       {"final_exit_code": 0, "final_command": ["ld"]}):
-            path.write_text(json.dumps(record))
+        link = json.loads(path.read_text())
+        for change in ({"final_exit_code": 1}, {"final_command": link["final_command"][:-1]},
+                       {"driver_stderr": "ld.lld -o /unrelated-intermediate\n"}):
+            path.write_text(json.dumps({**link, **change}))
             self.receipt(key, original, refresh_inventory=True)
-            with self.assertRaisesRegex(ValueError, "erratum"):
+            with self.assertRaises(ValueError):
                 native.authenticate_release(self.directory)
+
+    def test_resealed_linux_x86_requires_exact_normalization_and_work_lane(self):
+        key = "linux-x86_64"
+        path = self.directory / key / "linker-commands/fixture.json"
+        original = self.read_receipt(key)
+        link = json.loads(path.read_text())
+        for field, value in (("effective_command", link["incoming_command"]),
+                             ("incoming_command", [*link["incoming_command"], "@/forged-sysroot"]),
+                             ("incoming_command", [*link["incoming_command"], "-m32"]),
+                             ("driver_command", ["/rogue/zig", *link["driver_command"][1:]])):
+            path.write_text(json.dumps({**link, field: value}))
+            self.receipt(key, original, refresh_inventory=True)
+            with self.assertRaises(ValueError):
+                native.authenticate_release(self.directory)
+        path.write_text(json.dumps(link))
+        for name, value in (("BARRY_REAL_ZIG", "/rogue/zig"), ("CARGO_ZIGBUILD_ZIG_PATH", "/rogue/wrapper"),
+                            ("BARRY_ZIG_LINK_TARGET", "aarch64-linux-gnu.2.17"),
+                            ("BARRY_ZIG_LINK_LOGS", "/stale/linker-logs")):
+            receipt = deepcopy(original)
+            receipt["commands"][0]["environment"][name] = value
+            self.receipt(key, receipt, refresh_inventory=True)
+            with self.assertRaisesRegex(ValueError, "pinned lane"):
+                native.authenticate_release(self.directory)
+        path.unlink()
+        self.receipt(key, original, refresh_inventory=True)
+        with self.assertRaisesRegex(ValueError, "link receipts"):
+            native.authenticate_release(self.directory)
 
     def test_local_sealing_still_requires_live_unchanged_source_and_tools(self):
         tool = self.directory / "producer-tool"

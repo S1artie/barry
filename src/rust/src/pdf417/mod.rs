@@ -63,8 +63,6 @@ pub(crate) enum Pdf417Status {
     NotFound,
     /// The original absolute call deadline was reached.
     Deadline,
-    /// Bounded frontend work was exhausted, independently of elapsed time.
-    WorkLimit,
 }
 
 #[cfg(test)]

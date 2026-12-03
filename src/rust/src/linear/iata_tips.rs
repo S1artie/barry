@@ -3,7 +3,7 @@
 // Copyright (c) 2026 Barry contributors.
 //! Fit IATA bar tips with repeated, source-observed stripe sequences.
 
-use crate::algorithm::{barry_core__qr_sample_point, perf_counter, MatrixImage};
+use crate::algorithm::{barry_core_qr_sample_point, perf_counter, MatrixImage};
 
 const SAMPLES: usize = 640;
 const BAND_COUNT: usize = 9;
@@ -33,7 +33,7 @@ fn sample(image: &MatrixImage<'_>, quad: &[f64; 8], v: f64, row: &mut [f64], val
     let du = 1.25 / (row.len() - 1) as f64;
     for i in 0..row.len() {
         let u = i as f64 * du - 0.125;
-        barry_core__qr_sample_point(image.pixels, image.width, image.height, image.stride,
+        barry_core_qr_sample_point(image.pixels, image.width, image.height, image.stride,
             a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1]), row, valid, i as i64);
     }
 }

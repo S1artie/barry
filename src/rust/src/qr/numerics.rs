@@ -79,7 +79,7 @@ fn project_point_coefficients(
 
 /// Project point i in place using homography coefficients beginning at homography_offset.
 #[inline(always)]
-pub fn barry_core__qr_project_point(homography: &[f64], homography_offset: i64, points: &mut [f64], i: i64) {
+pub fn barry_core_qr_project_point(homography: &[f64], homography_offset: i64, points: &mut [f64], i: i64) {
     project_point_coefficients(
         homography[crate::numeric::checked_scratch_index(homography_offset)],
         homography[crate::numeric::checked_scratch_index(homography_offset + 1)],
@@ -95,7 +95,7 @@ pub fn barry_core__qr_project_point(homography: &[f64], homography_offset: i64, 
 
 /// Bilinearly sample a source point into `values[i]` and `valid[i]`; points outside the image are invalid, not dark evidence.
 #[inline(always)]
-pub(crate) fn barry_core__qr_sample_point(pixels: BarryGray, width: i64, height: i64, stride: i64, mut x: f64, mut y: f64, values: &mut [f64], valid: &mut [i64], i: i64) {
+pub(crate) fn barry_core_qr_sample_point(pixels: BarryGray, width: i64, height: i64, stride: i64, mut x: f64, mut y: f64, values: &mut [f64], valid: &mut [i64], i: i64) {
     if (x >= 0.0_f64) && (y >= 0.0_f64) && (x < to_f64(&(width))) && (y < to_f64(&(height))) {
         x = maximum(0.0_f64, minimum(to_f64(&((width - 1_i64))), x - 0.5_f64));
         y = maximum(0.0_f64, minimum(to_f64(&((height - 1_i64))), y - 0.5_f64));
@@ -116,19 +116,19 @@ pub(crate) fn barry_core__qr_sample_point(pixels: BarryGray, width: i64, height:
 }
 
 /// Project count interleaved points starting at first; false means the absolute deadline interrupted the span.
-pub fn barry_core__qr_project_span(homography: &[f64], homography_offset: i64, points: &mut [f64], first: i64, count: i64, deadline: f64) -> bool {
+pub fn barry_core_qr_project_span(homography: &[f64], homography_offset: i64, points: &mut [f64], first: i64, count: i64, deadline: f64) -> bool {
     let _i: i64 = 0_i64;
     for i in first..(first + count) {
         if (({ let __barry_left: i64 = i - first; let __barry_right: i64 = 128_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
             return false;
         }
-        { let __barry_arg_1 = homography_offset; let __barry_arg_3 = i; barry_core__qr_project_point(&*homography, __barry_arg_1, &mut *points, __barry_arg_3) };
+        { let __barry_arg_1 = homography_offset; let __barry_arg_3 = i; barry_core_qr_project_point(&*homography, __barry_arg_1, &mut *points, __barry_arg_3) };
     }
     return perf_counter() < deadline;
 }
 
 /// Sort finder indices with associated keys for source assembly, stopping on the original deadline.
-pub fn barry_core__qr_source_order(finders: &[f64], finder_count: i64, indices: &mut [i64], keys: &mut [f64], deadline: f64) -> bool {
+pub fn barry_core_qr_source_order(finders: &[f64], finder_count: i64, indices: &mut [i64], keys: &mut [f64], deadline: f64) -> bool {
     for i in 0_i64..finder_count {
         if perf_counter() >= deadline {
             return false;
@@ -147,7 +147,7 @@ pub fn barry_core__qr_source_order(finders: &[f64], finder_count: i64, indices: 
 }
 
 /// Select nearby unused finder candidates while honoring revision-matched negative source evidence; write indices/keys to bounded scratch.
-pub fn barry_core__qr_source_neighbors(finders: &[f64], finder_count: i64, anchor: i64, used: &[i64], revisions: &[i64], source_revisions: &[i64], source_states: &[i64], neighbors: &mut [i64], keys: &mut [f64], meta: &mut [i64]) -> i64 {
+pub fn barry_core_qr_source_neighbors(finders: &[f64], finder_count: i64, anchor: i64, used: &[i64], revisions: &[i64], source_revisions: &[i64], source_states: &[i64], neighbors: &mut [i64], keys: &mut [f64], meta: &mut [i64]) -> i64 {
     let mut count: i64 = 0_i64;
     if finder_count == 0_i64 {
         return 0_i64;
@@ -847,8 +847,8 @@ impl QRNumerics {
                     let phase: f64 = if axis == 0_i64 { edge_u } else { edge_v };
                     weight += contrast;
                     let radius: f64 = if interval_proof { (window).abs() * 0.5_f64 } else { 0.0_f64 };
-                    let mut outside: bool = false;
-                    let mut on_grid: bool = false;
+                    let outside: bool;
+                    let on_grid: bool;
                     let mut transverse: bool = false;
                     if interval_proof {
                         if axis == 0_i64 {
@@ -1068,10 +1068,11 @@ impl QRNumerics {
         if perf_counter() >= deadline {
             return false;
         }
-        return { let __barry_arg_1 = 0_i64; let __barry_arg_3 = 0_i64; let __barry_arg_4 = count; let __barry_arg_5 = deadline; barry_core__qr_project_span(&*homography, __barry_arg_1, &mut *points, __barry_arg_3, __barry_arg_4, __barry_arg_5) };
+        return { let __barry_arg_1 = 0_i64; let __barry_arg_3 = 0_i64; let __barry_arg_4 = count; let __barry_arg_5 = deadline; barry_core_qr_project_span(&*homography, __barry_arg_1, &mut *points, __barry_arg_3, __barry_arg_4, __barry_arg_5) };
     }
 
     /// Project packed point sets with their respective homographies; offsets delimit sets and homography_stride is in f64 entries.
+    #[cfg(all(test, not(target_arch = "wasm32")))]
     pub fn project_sets(&mut self, homographies: &[f64], homography_stride: i64, offsets: &[i64], sets: i64, points: &mut [f64], deadline: f64) -> bool {
     assert!(!self.closed, "QR numerical backend is closed");
 
@@ -1107,7 +1108,7 @@ impl QRNumerics {
             let first: i64 = to_i64(&(offsets[crate::numeric::checked_scratch_index(index)]));
             let count: i64 = to_i64(&(offsets[crate::numeric::checked_scratch_index(index + 1_i64)])) - first;
             let homography_offset: i64 = index * homography_stride;
-            if !{ let __barry_arg_1 = homography_offset; let __barry_arg_3 = first; let __barry_arg_4 = count; let __barry_arg_5 = deadline; barry_core__qr_project_span(&*homographies, __barry_arg_1, &mut *points, __barry_arg_3, __barry_arg_4, __barry_arg_5) } {
+            if !{ let __barry_arg_1 = homography_offset; let __barry_arg_3 = first; let __barry_arg_4 = count; let __barry_arg_5 = deadline; barry_core_qr_project_span(&*homographies, __barry_arg_1, &mut *points, __barry_arg_3, __barry_arg_4, __barry_arg_5) } {
                 return false;
             }
         }
@@ -1192,17 +1193,17 @@ impl QRNumerics {
                     }
                     #[cfg(all(target_arch = "aarch64", not(target_family = "wasm")))]
                     if i + 1 < stop {
-                        crate::algorithm::barry_core__qr_project_pair(
+                        crate::algorithm::barry_core_qr_project_pair(
                             h0, h1, h2, h3, h4, h5, h6, h7, points, i);
-                        barry_core__qr_sample_point(pixels, width, height, stride,
+                        barry_core_qr_sample_point(pixels, width, height, stride,
                             points[(2 * i) as usize], points[(2 * i + 1) as usize], values, valid, i);
-                        barry_core__qr_sample_point(pixels, width, height, stride,
+                        barry_core_qr_sample_point(pixels, width, height, stride,
                             points[(2 * i + 2) as usize], points[(2 * i + 3) as usize], values, valid, i + 1);
                         i += 2;
                         continue;
                     }
                     project_point_coefficients(h0, h1, h2, h3, h4, h5, h6, h7, points, i);
-                    barry_core__qr_sample_point(pixels, width, height, stride,
+                    barry_core_qr_sample_point(pixels, width, height, stride,
                         points[(2 * i) as usize], points[(2 * i + 1) as usize], values, valid, i);
                     i += 1;
                 }
@@ -1439,21 +1440,7 @@ impl QRNumerics {
         if self.closed {
             panic!("{}", "QR numerical backend is closed".to_string());
         }
-        return { let __barry_arg_1 = finder_count; let __barry_arg_4 = deadline; barry_core__qr_source_order(&*finders, __barry_arg_1, &mut *indices, &mut *keys, __barry_arg_4) };
-    }
-
-    /// Validate bounded neighbor scratch and select nearby anchors while consulting revision-based rejection state.
-    pub fn source_neighbors(&mut self, finders: &[f64], finder_count: i64, anchor: i64, used: &[i64], revisions: &[i64], source_revisions: &[i64], source_states: &[i64], neighbors: &mut [i64], keys: &mut [f64], meta: &mut [i64]) -> i64 {
-    assert!(!self.closed, "QR numerical backend is closed");
-    assert!(finders.len() >= 2048 && used.len() >= 256 && revisions.len() >= 256 && source_revisions.len() >= 256 && source_states.len() >= 256 && neighbors.len() >= 32 && keys.len() >= 32 && meta.len() >= 1, "invalid QR neighbor buffers");
-    assert!(finder_count >= 0 && finder_count <= 256 && anchor >= 0 && anchor < std::cmp::max(1, finder_count) && (meta[0] == 0 || meta[0] == 1), "invalid QR neighbor layout");
-
-    
-
-        if self.closed {
-            panic!("{}", "QR numerical backend is closed".to_string());
-        }
-        return { let __barry_arg_1 = finder_count; let __barry_arg_2 = anchor; self._source_neighbors(&*finders, __barry_arg_1, __barry_arg_2, &*used, &*revisions, &*source_revisions, &*source_states, &mut *neighbors, &mut *keys, &mut *meta) };
+        return { let __barry_arg_1 = finder_count; let __barry_arg_4 = deadline; barry_core_qr_source_order(&*finders, __barry_arg_1, &mut *indices, &mut *keys, __barry_arg_4) };
     }
 
     /// Forward source-neighbor selection after checking that this numerical owner remains open.
@@ -1461,7 +1448,7 @@ impl QRNumerics {
         if self.closed {
             panic!("{}", "QR numerical backend is closed".to_string());
         }
-        return { let __barry_arg_1 = finder_count; let __barry_arg_2 = anchor; barry_core__qr_source_neighbors(&*finders, __barry_arg_1, __barry_arg_2, &*used, &*revisions, &*source_revisions, &*source_states, &mut *neighbors, &mut *keys, &mut *meta) };
+        return { let __barry_arg_1 = finder_count; let __barry_arg_2 = anchor; barry_core_qr_source_neighbors(&*finders, __barry_arg_1, __barry_arg_2, &*used, &*revisions, &*source_revisions, &*source_states, &mut *neighbors, &mut *keys, &mut *meta) };
     }
 
     /// Estimate low/high source levels from up to 4096 observations, writing meta[0..2].
@@ -1526,7 +1513,7 @@ impl QRNumerics {
             if (({ let __barry_left: i64 = i; let __barry_right: i64 = 128_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
                 return false;
             }
-            { let __barry_arg_0 = pixels.clone(); let __barry_arg_1 = width; let __barry_arg_2 = height; let __barry_arg_3 = stride; let __barry_arg_4 = to_f64(&(points[crate::numeric::checked_scratch_index(2_i64 * i)])); let __barry_arg_5 = to_f64(&(points[crate::numeric::checked_scratch_index((2_i64 * i) + 1_i64)])); let __barry_arg_8 = i; barry_core__qr_sample_point(__barry_arg_0, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, &mut *values, &mut *valid, __barry_arg_8) };
+            { let __barry_arg_0 = pixels.clone(); let __barry_arg_1 = width; let __barry_arg_2 = height; let __barry_arg_3 = stride; let __barry_arg_4 = to_f64(&(points[crate::numeric::checked_scratch_index(2_i64 * i)])); let __barry_arg_5 = to_f64(&(points[crate::numeric::checked_scratch_index((2_i64 * i) + 1_i64)])); let __barry_arg_8 = i; barry_core_qr_sample_point(__barry_arg_0, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, &mut *values, &mut *valid, __barry_arg_8) };
         }
         return perf_counter() < deadline;
     }
@@ -1546,7 +1533,7 @@ impl QRNumerics {
     assert!(values.len() >= count as usize && valid.len() >= count as usize, "short QR sample buffers");
     for i in 0..count {
         if i % 128 == 0 && crate::clock::perf_counter() >= deadline { return false; }
-        barry_core__qr_sample_point(pixels, width, height, stride,
+        barry_core_qr_sample_point(pixels, width, height, stride,
             x + i as f64 * dx, y + i as f64 * dy, values, valid, i);
     }
     crate::clock::perf_counter() < deadline
@@ -1858,12 +1845,12 @@ impl QRNumerics {
         }
         let mut prefix_ready: bool = false;
         let mut found: i64 = 0_i64;
-        let mut a = 0.0_f64;
         let mut b = 0.0_f64;
         let mut c = 0.0_f64;
         let mut d = 0.0_f64;
         let mut e = 0.0_f64;
         for j in 0_i64..(count - 4_i64) {
+            let a: f64;
             if (({ let __barry_left: i64 = j; let __barry_right: i64 = 128_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
                 return -1_i64;
             }
@@ -1944,6 +1931,7 @@ impl QRNumerics {
 }
 
     /// Close the backend and invalidate reusable output; this does not transfer any buffer to a caller.
+    #[cfg(test)]
     pub fn close(&mut self) {
         { let __barry_value = true; self.closed = __barry_value; };
     }

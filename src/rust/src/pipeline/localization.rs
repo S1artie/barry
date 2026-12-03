@@ -8,8 +8,7 @@
 //! Classification changes service order; it is not admission or decode success.
 //! Merge priority and geometric dedup are deterministic, using fixed region and
 //! clipping scratch. Published corners/bounds remain in original-image pixels.
-//! Integer constants wrapped in inherited `unsafe` blocks are only action tags;
-//! actual borrowed image lifetime is enforced by actor drain/retirement.
+//! Actor drain and retirement enforce borrowed image lifetimes.
 // One-time import of authenticated adapted Rust; recognition arithmetic preserved.
 use crate::algorithm::*;
 use crate::aztec::source::{Frontend as AztecFrontend, Progress as AztecProgress};
@@ -124,10 +123,10 @@ pub(crate) fn han_xin_source_status(progress: HanXinProgress) -> (bool, i64) {
 }
 
 fn constituent_match(component: &[f64; 8], other: &CNNRegion, a: &mut [f64], b: &mut [f64]) -> bool {
-    let intersection = barry_core__cnn_intersection_area(component, &other.corners, a, b);
+    let intersection = barry_core_cnn_intersection_area(component, &other.corners, a, b);
     if intersection <= 0. { return false; }
-    let a = barry_core__cnn_area(component, 4);
-    let b = barry_core__cnn_area(&other.corners, 4);
+    let a = barry_core_cnn_area(component, 4);
+    let b = barry_core_cnn_area(&other.corners, 4);
     let intersection = intersection.min(a.min(b));
     // Learned proposals may cover only a strip of a real component. Require
     // strong coverage of that observed component, never of the union envelope.
@@ -494,8 +493,8 @@ impl LocalizationCoordinator {
         '__ctor_32: {
             __field_matrix = QRFrontend::new(records);
             __field_datamatrix = DataMatrixFrontend::new(records);
-            __field_slots = barry_core__cnn_region_slots(records, 128_i64);
-            __field_linear_regions = barry_core__cnn_region_slots(records, 128_i64);
+            __field_slots = barry_core_cnn_region_slots(records, 128_i64);
+            __field_linear_regions = barry_core_cnn_region_slots(records, 128_i64);
             __field_temporary = records.region();
             __field_hints = crate::buffers::filled_i64(0_i64, usize::try_from(128_i64).expect("negative capacity"));
             __field_frame = crate::buffers::filled_f64(0.0_f64, usize::try_from(8_i64).expect("negative capacity"));
@@ -512,7 +511,7 @@ impl LocalizationCoordinator {
             __field_matrix_next = true;
             __field_max_regions = 32_i64;
             __field_deadline = 0.0_f64;
-            __field_hint = unsafe { UNCERTAIN };
+            __field_hint = UNCERTAIN;
             __field_started = false;
             __field_matrix_done = false;
             __field_linear_done = false;
@@ -534,29 +533,29 @@ impl LocalizationCoordinator {
             pdf417_next: true,
             pdf417_primary_probed: [false; 128],
             aztec: AztecFrontend::new(),
-            aztec_regions: barry_core__cnn_region_slots(records, 128),
+            aztec_regions: barry_core_cnn_region_slots(records, 128),
             aztec_count: 0,
             aztec_done: false,
             aztec_next: true,
             maxicode: MaxiCodeFrontend::new(),
-            maxicode_regions: barry_core__cnn_region_slots(records, 128),
+            maxicode_regions: barry_core_cnn_region_slots(records, 128),
             maxicode_count: 0,
             maxicode_done: false,
             maxicode_next: true,
             databar: DataBarFrontend::new(),
-            databar_regions: barry_core__cnn_region_slots(records, 128),
+            databar_regions: barry_core_cnn_region_slots(records, 128),
             databar_constituents: vec![DataBarConstituents::default(); 128].into_boxed_slice()
                 .try_into().unwrap_or_else(|_| unreachable!()),
             databar_count: 0,
             databar_done: false,
             databar_next: true,
             dotcode: Box::new(DotCodeFrontend::new()),
-            dotcode_regions: barry_core__cnn_region_slots(records, 128),
+            dotcode_regions: barry_core_cnn_region_slots(records, 128),
             dotcode_count: 0,
             dotcode_done: false,
             dotcode_next: true,
             han_xin: Box::new(HanXinFrontend::new()),
-            han_xin_regions: barry_core__cnn_region_slots(records, 128),
+            han_xin_regions: barry_core_cnn_region_slots(records, 128),
             han_xin_count: 0,
             han_xin_done: false,
             han_xin_next: true,
@@ -697,7 +696,7 @@ impl LocalizationCoordinator {
         { let __barry_value = 0_i64; self.matrix_family_next = __barry_value; };
         { let __barry_value = false; self.matrix_started = __barry_value; };
         { let __barry_value = true; self.matrix_next = __barry_value; };
-        { let __barry_value = unsafe { UNCERTAIN }; self.hint = __barry_value; };
+        { let __barry_value = UNCERTAIN; self.hint = __barry_value; };
         { let __barry_value = false; self.started = __barry_value; };
         { let __barry_value = !self.requested.has_qr(); self.matrix_done = __barry_value; };
         { let __barry_value = !self.requested.has_linear(); self.linear_done = __barry_value; };
@@ -786,9 +785,9 @@ impl LocalizationCoordinator {
             }
             let dm_destination: &RefCell<CNNRegion> = self.slots.get(records, self.count);
             let dm_source: &RefCell<CNNRegion> = self.datamatrix.regions.get(records, i);
-            barry_core__cnn_copy(dm_destination, dm_source);
+            barry_core_cnn_copy(dm_destination, dm_source);
             { let __barry_value = 1_i64; dm_destination.borrow_mut().matrix_family = __barry_value; };
-            { let __barry_value = unsafe { MATRIX_LIKE }; let __barry_index = crate::numeric::checked_scratch_index(self.count); self.hints[__barry_index] = __barry_value; };
+            { let __barry_value = MATRIX_LIKE; let __barry_index = crate::numeric::checked_scratch_index(self.count); self.hints[__barry_index] = __barry_value; };
             self.count += 1_i64;
         }
         let mut j: i64;
@@ -797,7 +796,7 @@ impl LocalizationCoordinator {
             let mut same_matrix: bool = false;
             for j in 0_i64..self.count {
                 let owned_matrix: &RefCell<CNNRegion> = self.slots.get(records, j);
-                if ({ let __barry_arg_0 = qr_source; let __barry_arg_1 = owned_matrix; barry_core__cnn_iou(__barry_arg_0, __barry_arg_1, &mut self.clip_a, &mut self.clip_b) } >= 0.7_f64) {
+                if ({ let __barry_arg_0 = qr_source; let __barry_arg_1 = owned_matrix; barry_core_cnn_iou(__barry_arg_0, __barry_arg_1, &mut self.clip_a, &mut self.clip_b) } >= 0.7_f64) {
                     same_matrix = true;
                     break;
                 }
@@ -811,8 +810,8 @@ impl LocalizationCoordinator {
             }
             let matrix_destination: &RefCell<CNNRegion> = self.slots.get(records, self.count);
             let matrix_source: &RefCell<CNNRegion> = self.matrix.regions.get(records, i);
-            barry_core__cnn_copy(matrix_destination, matrix_source);
-            { let __barry_value = unsafe { MATRIX_LIKE }; let __barry_index = crate::numeric::checked_scratch_index(self.count); self.hints[__barry_index] = __barry_value; };
+            barry_core_cnn_copy(matrix_destination, matrix_source);
+            { let __barry_value = MATRIX_LIKE; let __barry_index = crate::numeric::checked_scratch_index(self.count); self.hints[__barry_index] = __barry_value; };
             self.count += 1_i64;
         }
         let matrix_slots: i64 = self.count;
@@ -821,7 +820,7 @@ impl LocalizationCoordinator {
             let mut coincident: bool = false;
             for j in 0_i64..matrix_slots {
                 let matrix_region: &RefCell<CNNRegion> = self.slots.get(records, j);
-                if ({ let __barry_arg_0 = candidate; let __barry_arg_1 = matrix_region; barry_core__cnn_iou(__barry_arg_0, __barry_arg_1, &mut self.clip_a, &mut self.clip_b) } >= 0.7_f64) {
+                if ({ let __barry_arg_0 = candidate; let __barry_arg_1 = matrix_region; barry_core_cnn_iou(__barry_arg_0, __barry_arg_1, &mut self.clip_a, &mut self.clip_b) } >= 0.7_f64) {
                     coincident = true;
                     break;
                 }
@@ -834,8 +833,8 @@ impl LocalizationCoordinator {
                 break;
             }
             let linear_destination: &RefCell<CNNRegion> = self.slots.get(records, self.count);
-            barry_core__cnn_copy(linear_destination, candidate);
-            { let __barry_value = unsafe { LINEAR_LIKE }; let __barry_index = crate::numeric::checked_scratch_index(self.count); self.hints[__barry_index] = __barry_value; };
+            barry_core_cnn_copy(linear_destination, candidate);
+            { let __barry_value = LINEAR_LIKE; let __barry_index = crate::numeric::checked_scratch_index(self.count); self.hints[__barry_index] = __barry_value; };
             self.count += 1_i64;
         }
         let source_banks = [
@@ -868,7 +867,7 @@ impl LocalizationCoordinator {
                             continue;
                         }
                     }
-                    if barry_core__cnn_iou(candidate, self.slots.get(records, previous),
+                    if barry_core_cnn_iou(candidate, self.slots.get(records, previous),
                         &mut self.clip_a, &mut self.clip_b) >= 0.70 {
                         if self.hints[previous as usize] != LINEAR_LIKE {
                             trusted_conflict = true;
@@ -884,7 +883,7 @@ impl LocalizationCoordinator {
                 for previous in 0..self.count {
                     if learned_conflicts & (1_u128 << previous) != 0 { continue; }
                     if retained != previous {
-                        barry_core__cnn_copy(self.slots.get(records, retained),
+                        barry_core_cnn_copy(self.slots.get(records, retained),
                             self.slots.get(records, previous));
                         self.hints[retained as usize] = self.hints[previous as usize];
                     }
@@ -895,7 +894,7 @@ impl LocalizationCoordinator {
                     self.capacity_limited = true;
                     break;
                 }
-                barry_core__cnn_copy(self.slots.get(records, self.count), candidate);
+                barry_core_cnn_copy(self.slots.get(records, self.count), candidate);
                 self.hints[self.count as usize] = hint;
                 self.count += 1;
             }
@@ -909,9 +908,9 @@ impl LocalizationCoordinator {
                     break;
                 }
                 let hint: i64 = to_i64(&(to_i64(&(self.hints[crate::numeric::checked_scratch_index(j - 1_i64)]))));
-                barry_core__cnn_copy(self.temporary.get(records), a);
-                barry_core__cnn_copy(a, b);
-                barry_core__cnn_copy(b, self.temporary.get(records));
+                barry_core_cnn_copy(self.temporary.get(records), a);
+                barry_core_cnn_copy(a, b);
+                barry_core_cnn_copy(b, self.temporary.get(records));
                 { let __barry_value = to_i64(&(to_i64(&(self.hints[crate::numeric::checked_scratch_index(j)])))); let __barry_index = crate::numeric::checked_scratch_index(j - 1_i64); self.hints[__barry_index] = __barry_value; };
                 { let __barry_value = hint; let __barry_index = crate::numeric::checked_scratch_index(j); self.hints[__barry_index] = __barry_value; };
                 j -= 1_i64;
@@ -936,7 +935,7 @@ impl LocalizationCoordinator {
             };
             if discard { continue; }
             if retained != index {
-                barry_core__cnn_copy(slots.get(records, retained), slot);
+                barry_core_cnn_copy(slots.get(records, retained), slot);
             }
             retained += 1;
         }
@@ -961,7 +960,7 @@ impl LocalizationCoordinator {
             if dotcode_explains_proposal(records, self.dotcode_regions, self.dotcode_count,
                 &slot.borrow(), image, self.deadline, &mut pixels_left) { continue; }
             if retained != i {
-                barry_core__cnn_copy(self.linear_regions.get(records, retained), slot);
+                barry_core_cnn_copy(self.linear_regions.get(records, retained), slot);
             }
             retained += 1;
         }
@@ -1042,7 +1041,7 @@ impl LocalizationCoordinator {
                 }) { continue; }
             }
             if retained != index {
-                barry_core__cnn_copy(self.slots.get(records, retained), slot);
+                barry_core_cnn_copy(self.slots.get(records, retained), slot);
                 self.hints[retained as usize] = self.hints[index as usize];
             }
             retained += 1;
@@ -1076,7 +1075,7 @@ impl LocalizationCoordinator {
         for i in 0_i64..count {
             let destination: &RefCell<CNNRegion> = self.linear_regions.get(records, i);
             let source: &RefCell<CNNRegion> = regions.get(records, i);
-            barry_core__cnn_copy(destination, source);
+            barry_core_cnn_copy(destination, source);
         }
         self.pdf417_primary_probed = next_probed;
         { let __barry_value = count; self.linear_count = __barry_value; };
@@ -1150,7 +1149,7 @@ impl LocalizationCoordinator {
         if (perf_counter() >= self.deadline) || (self.stop_code == 1_i64) {
             { let __barry_value = 1_i64; self.stop_code = __barry_value; };
             { let __barry_value = false; self.complete = __barry_value; };
-            return unsafe { LOCALIZATION_DONE };
+            return LOCALIZATION_DONE;
         }
         if self.sources.attached() {
             return self.advance_parallel(records, MatrixImage { pixels, width, height, stride }, decoder);
@@ -1173,7 +1172,7 @@ impl LocalizationCoordinator {
                 self.localization_ms += (perf_counter() - started) * 1000.;
             }
             { let __barry_value = true; self.started = __barry_value; };
-            { let __barry_value = self.hint != unsafe { LINEAR_LIKE }; self.matrix_next = __barry_value; };
+            { let __barry_value = self.hint != LINEAR_LIKE; self.matrix_next = __barry_value; };
         }
         // Reopen bounded source work when the other serial services are exhausted.
         if !self.aztec_next && !self.maxicode_next && !self.databar_next && !self.dotcode_next && !self.han_xin_next
@@ -1342,7 +1341,7 @@ impl LocalizationCoordinator {
                 if self.datamatrix_count != previous_dm_count {
                     self._rebuild(records);
                 }
-                return unsafe { DATA_MATRIX_READY };
+                return DATA_MATRIX_READY;
             }
             if !self.matrix_done {
                 if !self.matrix_started {
@@ -1364,19 +1363,19 @@ impl LocalizationCoordinator {
                     self._observe_stop(self.matrix.stop_code.clone());
                 }
                 self._rebuild(records);
-                return unsafe { MATRIX_READY };
+                return MATRIX_READY;
             }
         }
         if !self.linear_done {
             { let __barry_value = true; self.awaiting = __barry_value; };
-            return unsafe { LINEAR_VIEW };
+            return LINEAR_VIEW;
         }
         if !self.matrix_done || !self.datamatrix_done || !self.pdf417_done || !self.aztec_done
             || !self.maxicode_done || !self.databar_done || !self.dotcode_done || !self.han_xin_done {
             panic!("matrix opportunity was not consumed");
         }
         self.finish_status();
-        return unsafe { LOCALIZATION_DONE };
+        return LOCALIZATION_DONE;
     }
 
     /// Poll/drive actor work without letting speculative source work displace a
@@ -1534,10 +1533,10 @@ impl PortableCompositeLocalizer {
         self.linear.begin_primary();
         loop {
             let action: i64 = self.search.advance(records, pixels.clone(), width, height, stride, None);
-            if action == unsafe { LOCALIZATION_DONE } {
+            if action == LOCALIZATION_DONE {
                 break;
             }
-            if action == unsafe { LINEAR_VIEW } {
+            if action == LINEAR_VIEW {
                 let _interval = self.search.sources.localization_scope();
                 let started: f64 = perf_counter();
                 let count = self.linear.primary_step(records, pixels, width, height, stride, deadline, max_regions);
@@ -1598,7 +1597,7 @@ mod tests {
         };
         let proposal = RefCell::new(CNNRegion::new());
         let raw = [2., 1., 12., 1., 12., 9., 2., 9.].map(|value| value / 320.);
-        assert!(barry_core__cnn_finalize(&proposal, &raw, 1., 1., 0., 0., 16, 10, true));
+        assert!(barry_core_cnn_finalize(&proposal, &raw, 1., 1., 0., 0., 16, 10, true));
         let proposal = proposal.borrow();
         let explains = |pixels: &[u8]| databar_explains_proposal(&components, &proposal,
             MatrixImage { pixels: BarryGray::new(pixels), width: 16, height: 10, stride: 16 },
@@ -1614,7 +1613,7 @@ mod tests {
     fn clipped_flat_and_inverted_micro_proposals_require_original_pixel_evidence() {
         let proposal = RefCell::new(CNNRegion::new());
         let raw = [-4., 0., 16., 0., 16., 10., -4., 10.].map(|value| value / 320.);
-        assert!(barry_core__cnn_finalize(&proposal, &raw, 1., 1., 0., 0., 16, 10, true));
+        assert!(barry_core_cnn_finalize(&proposal, &raw, 1., 1., 0., 0., 16, 10, true));
         let proposal = proposal.borrow();
         let inspect = |pixels: &[u8], attributes: bool| {
             let image = MatrixImage { pixels: BarryGray::new(pixels), width: 16, height: 10, stride: 16 };
@@ -1658,7 +1657,7 @@ mod tests {
     ) {
         for (index, region) in regions.iter().enumerate() {
             let raw = region.corners.map(|coordinate| coordinate / 320.);
-            assert!(barry_core__cnn_finalize(
+            assert!(barry_core_cnn_finalize(
                 slots.get(records, index as i64), &raw, 1., 1., 0., 0.,
                 raster.width as i64, raster.height as i64, true,
             ));
@@ -1703,7 +1702,7 @@ mod tests {
         );
         let mut records = RecordPool::new();
         let mut search = LocalizationCoordinator::new(&mut records);
-        let slots = barry_core__cnn_region_slots(&mut records, 2);
+        let slots = barry_core_cnn_region_slots(&mut records, 2);
 
         // Exercise reuse as well as the coarse-to-fine snapshot transition.
         for _ in 0..2 {

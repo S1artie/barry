@@ -41,7 +41,7 @@ pub fn dm_gf_log(value: i64) -> i64 {
 }
 
 /// Extract a 21-bit Unicode table entry from a three-entry packed word; translate the all-ones sentinel to -1.
-pub fn barry_core__dm_unpack(index: i64, pairs: bool) -> i64 {
+pub fn barry_core_dm_unpack(index: i64, pairs: bool) -> i64 {
     let packed: i64 = if pairs { asset_get_DM_PAIR_PACKED({ let __barry_left: i64 = index; let __barry_right: i64 = 3_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } }) } else { asset_get_DM_SINGLE_PACKED({ let __barry_left: i64 = index; let __barry_right: i64 = 3_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } }) };
     let value: i64 = (packed >> (({ let __barry_left: i64 = index; let __barry_right: i64 = 3_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) * 21_i64)) & 2097151_i64;
     return if value == 2097151_i64 { -1_i64 } else { value };
@@ -94,7 +94,7 @@ pub fn dm_single_byte(eci: i64, value: i64) -> i64 {
     if (bank < 0_i64) || (value < 0_i64) || (value > 255_i64) {
         return -1_i64;
     }
-    return barry_core__dm_unpack((bank * 256_i64) + value, false);
+    return barry_core_dm_unpack((bank * 256_i64) + value, false);
 }
 
 /// Map a supported two-byte ECI sequence to a Unicode scalar; return -1 when unsupported or unmapped.
@@ -112,7 +112,7 @@ pub fn dm_byte_pair(eci: i64, a: i64, b: i64) -> i64 {
     if (bank < 0_i64) || (a < 129_i64) || (a > 254_i64) || (b < 64_i64) || (b > 254_i64) {
         return -1_i64;
     }
-    return barry_core__dm_unpack((((bank * 24066_i64) + ((a - 129_i64) * 191_i64)) + b) - 64_i64, true);
+    return barry_core_dm_unpack((((bank * 24066_i64) + ((a - 129_i64) * 191_i64)) + b) - 64_i64, true);
 }
 
 /// Validate and map a four-byte GB18030 sequence through stored ranges; return -1 for invalid or unmapped input.

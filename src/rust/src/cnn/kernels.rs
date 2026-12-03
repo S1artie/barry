@@ -19,39 +19,6 @@ mod numerical_tests;
 #[path = "wasm_simd.rs"]
 mod wasm_simd;
 
-/// Element offset of the input bank in the retained binary32 arena; not a byte offset.
-pub const CNN_INPUT: i64 = 0_i64;
-
-/// Element offset of the work a bank in the retained binary32 arena; not a byte offset.
-pub const CNN_WORK_A: i64 = 102400_i64;
-
-/// Element offset of the work b bank in the retained binary32 arena; not a byte offset.
-pub const CNN_WORK_B: i64 = 512000_i64;
-
-/// Element offset of the saved c4 bank in the retained binary32 arena; not a byte offset.
-pub const CNN_SAVED_C4: i64 = 921600_i64;
-
-/// Element offset of the saved c8 bank in the retained binary32 arena; not a byte offset.
-pub const CNN_SAVED_C8: i64 = 1075200_i64;
-
-/// Element offset of the saved c16 bank in the retained binary32 arena; not a byte offset.
-pub const CNN_SAVED_C16: i64 = 1126400_i64;
-
-/// Element offset of the pyramid a bank in the retained binary32 arena; not a byte offset.
-pub const CNN_PYRAMID_A: i64 = 1145600_i64;
-
-/// Element offset of the pyramid b bank in the retained binary32 arena; not a byte offset.
-pub const CNN_PYRAMID_B: i64 = 1299200_i64;
-
-/// Element offset of the coarse heads bank in the retained binary32 arena; not a byte offset.
-pub const CNN_COARSE_HEADS: i64 = 1452800_i64;
-
-/// Element offset of the fine heads bank in the retained binary32 arena; not a byte offset.
-pub const CNN_FINE_HEADS: i64 = 1555200_i64;
-
-/// Element offset of the softmax bank in the retained binary32 arena; not a byte offset.
-pub const CNN_SOFTMAX: i64 = 1632000_i64;
-
 /// Clear count binary32 elements beginning at target; indices are arena element offsets.
 pub fn cnn_clear_row(arena: &mut [f32], target: i64, count: i64) {
     let mut i: i64 = 0_i64;
@@ -98,7 +65,6 @@ pub fn cnn_pointwise_eight(arena: &mut [f32], source: i64, target: i64, incoming
 /// Preserves element/channel iteration and explicit binary32 operation boundaries.
 pub(crate) fn cnn_pointwise_eight_scalar(arena: &mut [f32], source: i64, target: i64, incoming: i64, area: i64, weights: i64, bias: i64) {
     let mut ic: i64 = 0_i64;
-    let mut offset: i64 = 0_i64;
     let mut total: f32 = f32((0.0_f64) as f64);
     let mut total1: f32 = f32((0.0_f64) as f64);
     let mut total2: f32 = f32((0.0_f64) as f64);
@@ -107,10 +73,9 @@ pub(crate) fn cnn_pointwise_eight_scalar(arena: &mut [f32], source: i64, target:
     let mut total5: f32 = f32((0.0_f64) as f64);
     let mut total6: f32 = f32((0.0_f64) as f64);
     let mut total7: f32 = f32((0.0_f64) as f64);
-    let mut coefficient: f32 = f32((0.0_f64) as f64);
     while ic < incoming {
-        coefficient = asset_get_CNN_PARAMETERS(weights + ic);
-        offset = source + (ic * area);
+        let coefficient: f32 = asset_get_CNN_PARAMETERS(weights + ic);
+        let offset: i64 = source + (ic * area);
         total = f32_add(total, f32_mul(arena[crate::numeric::checked_scratch_index(offset)], coefficient));
         total1 = f32_add(total1, f32_mul(arena[crate::numeric::checked_scratch_index(offset + 1_i64)], coefficient));
         total2 = f32_add(total2, f32_mul(arena[crate::numeric::checked_scratch_index(offset + 2_i64)], coefficient));
@@ -122,7 +87,7 @@ pub(crate) fn cnn_pointwise_eight_scalar(arena: &mut [f32], source: i64, target:
         ic += 1_i64;
     }
     if bias >= 0_i64 {
-        coefficient = asset_get_CNN_PARAMETERS(bias);
+        let coefficient: f32 = asset_get_CNN_PARAMETERS(bias);
         total = f32_add(total, coefficient);
         total1 = f32_add(total1, coefficient);
         total2 = f32_add(total2, coefficient);
@@ -160,12 +125,10 @@ pub fn cnn_accumulate_row(arena: &mut [f32], source: i64, target: i64, input_siz
 /// Preserves element/channel iteration and explicit binary32 operation boundaries.
 pub(crate) fn cnn_accumulate_row_scalar(arena: &mut [f32], source: i64, target: i64, input_size: i64, output_size: i64, stride: i64, shift: i64, coefficient: f32) {
     let mut column: i64 = 0_i64;
-    let mut end: i64 = output_size;
-    let mut sx: i64 = 0_i64;
     if shift < 0_i64 {
         column = { let __barry_left: i64 = ((-shift) + stride) - 1_i64; let __barry_right: i64 = stride; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } };
     }
-    end = { let __barry_left: i64 = ((input_size - shift) + stride) - 1_i64; let __barry_right: i64 = stride; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } };
+    let mut end: i64 = { let __barry_left: i64 = ((input_size - shift) + stride) - 1_i64; let __barry_right: i64 = stride; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } };
     if end > output_size {
         end = output_size;
     }
@@ -173,7 +136,7 @@ pub(crate) fn cnn_accumulate_row_scalar(arena: &mut [f32], source: i64, target: 
         column = end;
     }
     while (column + 3_i64) < end {
-        sx = (column * stride) + shift;
+        let sx: i64 = (column * stride) + shift;
         { let __barry_value = f32_add(arena[crate::numeric::checked_scratch_index(target + column)], f32_mul(arena[crate::numeric::checked_scratch_index(source + sx)], coefficient)); let __barry_index = crate::numeric::checked_scratch_index(target + column); arena[__barry_index] = __barry_value; };
         { let __barry_value = f32_add(arena[crate::numeric::checked_scratch_index((target + column) + 1_i64)], f32_mul(arena[crate::numeric::checked_scratch_index((source + sx) + stride)], coefficient)); let __barry_index = crate::numeric::checked_scratch_index((target + column) + 1_i64); arena[__barry_index] = __barry_value; };
         { let __barry_value = f32_add(arena[crate::numeric::checked_scratch_index((target + column) + 2_i64)], f32_mul(arena[crate::numeric::checked_scratch_index((source + sx) + (stride * 2_i64))], coefficient)); let __barry_index = crate::numeric::checked_scratch_index((target + column) + 2_i64); arena[__barry_index] = __barry_value; };
@@ -181,7 +144,7 @@ pub(crate) fn cnn_accumulate_row_scalar(arena: &mut [f32], source: i64, target: 
         column += 4_i64;
     }
     while column < end {
-        sx = (column * stride) + shift;
+        let sx: i64 = (column * stride) + shift;
         { let __barry_value = f32_add(arena[crate::numeric::checked_scratch_index(target + column)], f32_mul(arena[crate::numeric::checked_scratch_index(source + sx)], coefficient)); let __barry_index = crate::numeric::checked_scratch_index(target + column); arena[__barry_index] = __barry_value; };
         column += 1_i64;
     }
@@ -204,15 +167,13 @@ pub fn cnn_pointwise_four(arena: &mut [f32], source: i64, target: i64, incoming:
 /// Preserves element/channel iteration and explicit binary32 operation boundaries.
 pub(crate) fn cnn_pointwise_four_scalar(arena: &mut [f32], source: i64, target: i64, incoming: i64, area: i64, weights: i64, bias: i64) {
     let mut ic: i64 = 0_i64;
-    let mut offset: i64 = 0_i64;
     let mut total: f32 = f32((0.0_f64) as f64);
     let mut total1: f32 = f32((0.0_f64) as f64);
     let mut total2: f32 = f32((0.0_f64) as f64);
     let mut total3: f32 = f32((0.0_f64) as f64);
-    let mut coefficient: f32 = f32((0.0_f64) as f64);
     while ic < incoming {
-        coefficient = asset_get_CNN_PARAMETERS(weights + ic);
-        offset = source + (ic * area);
+        let coefficient: f32 = asset_get_CNN_PARAMETERS(weights + ic);
+        let offset: i64 = source + (ic * area);
         total = f32_add(total, f32_mul(arena[crate::numeric::checked_scratch_index(offset)], coefficient));
         total1 = f32_add(total1, f32_mul(arena[crate::numeric::checked_scratch_index(offset + 1_i64)], coefficient));
         total2 = f32_add(total2, f32_mul(arena[crate::numeric::checked_scratch_index(offset + 2_i64)], coefficient));
@@ -220,7 +181,7 @@ pub(crate) fn cnn_pointwise_four_scalar(arena: &mut [f32], source: i64, target: 
         ic += 1_i64;
     }
     if bias >= 0_i64 {
-        coefficient = asset_get_CNN_PARAMETERS(bias);
+        let coefficient: f32 = asset_get_CNN_PARAMETERS(bias);
         total = f32_add(total, coefficient);
         total1 = f32_add(total1, coefficient);
         total2 = f32_add(total2, coefficient);
@@ -240,25 +201,20 @@ pub fn cnn_stem(arena: &mut [f32], source: i64, target: i64, channels: i64, weig
 /// Compute a half-open output-channel span of the fixed input stem into arena scratch.
 pub fn cnn_stem_span(arena: &mut [f32], source: i64, target: i64, _channels: i64, weights: i64, deadline: f64, start: i64, end: i64) -> bool {
     let mut channel: i64 = start;
-    let mut row: i64 = 0_i64;
-    let mut ky: i64 = 0_i64;
-    let mut kx: i64 = 0_i64;
-    let mut sy: i64 = 0_i64;
-    let mut total: f32 = f32((0.0_f64) as f64);
     while channel < end {
-        row = 0_i64;
+        let mut row: i64 = 0_i64;
         while row < 160_i64 {
             if perf_counter() >= deadline {
                 return false;
             }
             { let __barry_arg_1 = (target + (channel * 25600_i64)) + (row * 160_i64); let __barry_arg_2 = 160_i64; cnn_clear_row(&mut *arena, __barry_arg_1, __barry_arg_2) };
-            ky = 0_i64;
+            let mut ky: i64 = 0_i64;
             while ky < 3_i64 {
-                sy = ((row * 2_i64) + ky) - 1_i64;
+                let sy: i64 = ((row * 2_i64) + ky) - 1_i64;
                 if (sy >= 0_i64) && (sy < 320_i64) {
-                    kx = 0_i64;
+                    let mut kx: i64 = 0_i64;
                     while kx < 3_i64 {
-                        total = asset_get_CNN_PARAMETERS(((weights + (channel * 9_i64)) + (ky * 3_i64)) + kx);
+                        let total: f32 = asset_get_CNN_PARAMETERS(((weights + (channel * 9_i64)) + (ky * 3_i64)) + kx);
                         { let __barry_arg_1 = source + (sy * 320_i64); let __barry_arg_2 = (target + (channel * 25600_i64)) + (row * 160_i64); let __barry_arg_3 = 320_i64; let __barry_arg_4 = 160_i64; let __barry_arg_5 = 2_i64; let __barry_arg_6 = kx - 1_i64; let __barry_arg_7 = total; cnn_accumulate_row(&mut *arena, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7) };
                         kx += 1_i64;
                     }
@@ -282,26 +238,20 @@ pub fn cnn_depthwise_span(arena: &mut [f32], source: i64, target: i64, _channels
     let output_size: i64 = { let __barry_left: i64 = size; let __barry_right: i64 = stride; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } };
     let padding: i64 = { let __barry_left: i64 = kernel; let __barry_right: i64 = 2_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } };
     let mut channel: i64 = start;
-    let mut row: i64 = 0_i64;
-    let mut column: i64 = 0_i64;
-    let mut ky: i64 = 0_i64;
-    let mut kx: i64 = 0_i64;
-    let mut sy: i64 = 0_i64;
-    let mut total: f32 = f32((0.0_f64) as f64);
     while channel < end {
-        row = 0_i64;
+        let mut row: i64 = 0_i64;
         while row < output_size {
             if perf_counter() >= deadline {
                 return false;
             }
             { let __barry_arg_1 = (target + ((channel * output_size) * output_size)) + (row * output_size); let __barry_arg_2 = output_size; cnn_clear_row(&mut *arena, __barry_arg_1, __barry_arg_2) };
-            ky = 0_i64;
+            let mut ky: i64 = 0_i64;
             while ky < kernel {
-                sy = ((row * stride) + ky) - padding;
+                let sy: i64 = ((row * stride) + ky) - padding;
                 if (sy >= 0_i64) && (sy < size) {
-                    kx = 0_i64;
+                    let mut kx: i64 = 0_i64;
                     while kx < kernel {
-                        total = asset_get_CNN_PARAMETERS(((weights + ((channel * kernel) * kernel)) + (ky * kernel)) + kx);
+                        let total: f32 = asset_get_CNN_PARAMETERS(((weights + ((channel * kernel) * kernel)) + (ky * kernel)) + kx);
                         { let __barry_arg_1 = (source + ((channel * size) * size)) + (sy * size); let __barry_arg_2 = (target + ((channel * output_size) * output_size)) + (row * output_size); let __barry_arg_3 = size; let __barry_arg_4 = output_size; let __barry_arg_5 = stride; let __barry_arg_6 = kx - padding; let __barry_arg_7 = total; cnn_accumulate_row(&mut *arena, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7) };
                         kx += 1_i64;
                     }
@@ -309,7 +259,7 @@ pub fn cnn_depthwise_span(arena: &mut [f32], source: i64, target: i64, _channels
                 ky += 1_i64;
             }
             if intermediate_relu {
-                column = 0_i64;
+                let mut column: i64 = 0_i64;
                 while column < output_size {
                     if arena[crate::numeric::checked_scratch_index(((target + ((channel * output_size) * output_size)) + (row * output_size)) + column)] < f32((0.0_f64) as f64) {
                         { let __barry_value = f32((0.0_f64) as f64); let __barry_index = crate::numeric::checked_scratch_index(((target + ((channel * output_size) * output_size)) + (row * output_size)) + column); arena[__barry_index] = __barry_value; };
@@ -332,30 +282,21 @@ pub fn cnn_pointwise(arena: &mut [f32], source: i64, target: i64, incoming: i64,
 /// Compute pointwise output channels [start,end), retaining incoming-channel accumulation order.
 pub fn cnn_pointwise_span(arena: &mut [f32], source: i64, target: i64, incoming: i64, _outgoing: i64, size: i64, weights: i64, bias: i64, deadline: f64, start: i64, end: i64) -> bool {
     let mut channel: i64 = start;
-    let mut row: i64 = 0_i64;
-    let mut column: i64 = 0_i64;
-    let mut ic: i64 = 0_i64;
     let area: i64 = size * size;
-    let mut total: f32 = f32((0.0_f64) as f64);
-    let mut coefficient: f32 = f32((0.0_f64) as f64);
-    let mut input_row: i64 = 0_i64;
-    let mut output_row: i64 = 0_i64;
-    let mut weight_start: i64 = 0_i64;
-    let mut bias_index: i64 = -1_i64;
     while channel < end {
-        weight_start = weights + (channel * incoming);
-        bias_index = -1_i64;
+        let weight_start: i64 = weights + (channel * incoming);
+        let mut bias_index: i64 = -1_i64;
         if bias >= 0_i64 {
             bias_index = bias + channel;
         }
-        row = 0_i64;
+        let mut row: i64 = 0_i64;
         while row < size {
             if perf_counter() >= deadline {
                 return false;
             }
-            input_row = source + (row * size);
-            output_row = (target + (channel * area)) + (row * size);
-            column = 0_i64;
+            let input_row: i64 = source + (row * size);
+            let output_row: i64 = (target + (channel * area)) + (row * size);
+            let mut column: i64 = 0_i64;
             while (column + 7_i64) < size {
                 { let __barry_arg_1 = input_row + column; let __barry_arg_2 = output_row + column; let __barry_arg_3 = incoming; let __barry_arg_4 = area; let __barry_arg_5 = weight_start; let __barry_arg_6 = bias_index; cnn_pointwise_eight(&mut *arena, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6) };
                 column += 8_i64;
@@ -365,10 +306,10 @@ pub fn cnn_pointwise_span(arena: &mut [f32], source: i64, target: i64, incoming:
                 column += 4_i64;
             }
             while column < size {
-                total = f32((0.0_f64) as f64);
-                ic = 0_i64;
+                let mut total: f32 = f32((0.0_f64) as f64);
+                let mut ic: i64 = 0_i64;
                 while ic < incoming {
-                    coefficient = asset_get_CNN_PARAMETERS(weight_start + ic);
+                    let coefficient: f32 = asset_get_CNN_PARAMETERS(weight_start + ic);
                     total = f32_add(total, f32_mul(arena[crate::numeric::checked_scratch_index((input_row + (ic * area)) + column)], coefficient));
                     ic += 1_i64;
                 }
@@ -389,24 +330,20 @@ pub fn cnn_pointwise_span(arena: &mut [f32], source: i64, target: i64, incoming:
 /// Callers must check the clock before using it as a complete normalization statistic.
 pub fn cnn_group_sum(arena: &[f32], start: i64, count: i64, deadline: f64) -> f32 {
     let mut block_start: i64 = 0_i64;
-    let mut block_end: i64 = 0_i64;
-    let mut i: i64 = 0_i64;
     let mut total: f32 = f32((0.0_f64) as f64);
     let mut correction: f32 = f32((0.0_f64) as f64);
-    let mut adjusted: f32 = f32((0.0_f64) as f64);
-    let mut updated: f32 = f32((0.0_f64) as f64);
     while block_start < count {
         if perf_counter() >= deadline {
             return total;
         }
-        block_end = block_start + 1024_i64;
+        let mut block_end: i64 = block_start + 1024_i64;
         if block_end > count {
             block_end = count;
         }
-        i = block_start;
+        let mut i: i64 = block_start;
         while i < block_end {
-            adjusted = f32_sub(arena[crate::numeric::checked_scratch_index(start + i)], correction);
-            updated = f32_add(total, adjusted);
+            let adjusted: f32 = f32_sub(arena[crate::numeric::checked_scratch_index(start + i)], correction);
+            let updated: f32 = f32_add(total, adjusted);
             correction = f32_sub(f32_sub(updated, total), adjusted);
             total = updated;
             i += 1_i64;
@@ -420,26 +357,21 @@ pub fn cnn_group_sum(arena: &[f32], start: i64, count: i64, deadline: f64) -> f3
 /// Expiry returns a partial sum and must be checked by the normalization caller.
 pub fn cnn_group_squares(arena: &[f32], start: i64, count: i64, mean: f32, deadline: f64) -> f32 {
     let mut block_start: i64 = 0_i64;
-    let mut block_end: i64 = 0_i64;
-    let mut i: i64 = 0_i64;
     let mut total: f32 = f32((0.0_f64) as f64);
     let mut correction: f32 = f32((0.0_f64) as f64);
-    let mut delta: f32 = f32((0.0_f64) as f64);
-    let mut adjusted: f32 = f32((0.0_f64) as f64);
-    let mut updated: f32 = f32((0.0_f64) as f64);
     while block_start < count {
         if perf_counter() >= deadline {
             return total;
         }
-        block_end = block_start + 1024_i64;
+        let mut block_end: i64 = block_start + 1024_i64;
         if block_end > count {
             block_end = count;
         }
-        i = block_start;
+        let mut i: i64 = block_start;
         while i < block_end {
-            delta = f32_sub(arena[crate::numeric::checked_scratch_index(start + i)], mean);
-            adjusted = f32_sub(f32_mul(delta, delta), correction);
-            updated = f32_add(total, adjusted);
+            let delta: f32 = f32_sub(arena[crate::numeric::checked_scratch_index(start + i)], mean);
+            let adjusted: f32 = f32_sub(f32_mul(delta, delta), correction);
+            let updated: f32 = f32_add(total, adjusted);
             correction = f32_sub(f32_sub(updated, total), adjusted);
             total = updated;
             i += 1_i64;
@@ -454,20 +386,17 @@ pub fn cnn_group_squares(arena: &[f32], start: i64, count: i64, mean: f32, deadl
 /// False indicates expiry and may leave a partially transformed span.
 pub fn cnn_affine_relu(arena: &mut [f32], start: i64, count: i64, mean: f32, inverse: f32, scale: f32, bias: f32, deadline: f64) -> bool {
     let mut block_start: i64 = 0_i64;
-    let mut block_end: i64 = 0_i64;
-    let mut i: i64 = 0_i64;
-    let mut value: f32 = f32((0.0_f64) as f64);
     while block_start < count {
         if perf_counter() >= deadline {
             return false;
         }
-        block_end = block_start + 1024_i64;
+        let mut block_end: i64 = block_start + 1024_i64;
         if block_end > count {
             block_end = count;
         }
-        i = block_start;
+        let mut i: i64 = block_start;
         while i < block_end {
-            value = f32_add(f32_mul(f32_mul(f32_sub(arena[crate::numeric::checked_scratch_index(start + i)], mean), inverse), scale), bias);
+            let mut value: f32 = f32_add(f32_mul(f32_mul(f32_sub(arena[crate::numeric::checked_scratch_index(start + i)], mean), inverse), scale), bias);
             if value < f32((0.0_f64) as f64) {
                 value = f32((0.0_f64) as f64);
             }
@@ -499,32 +428,24 @@ pub(crate) fn cnn_groupnorm_relu_span_scalar(arena: &mut [f32], base: i64, chann
     let group_size: i64 = { let __barry_left: i64 = (channels * size) * size; let __barry_right: i64 = 4_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } };
     let area: i64 = size * size;
     let mut group: i64 = start;
-    let mut offset: i64 = 0_i64;
-    let mut channel: i64 = 0_i64;
-    let mut total: f32 = f32((0.0_f64) as f64);
-    let mut mean: f32 = f32((0.0_f64) as f64);
-    let mut variance: f32 = f32((0.0_f64) as f64);
-    let mut inverse: f32 = f32((0.0_f64) as f64);
-    let mut scale: f32 = f32((0.0_f64) as f64);
-    let mut bias: f32 = f32((0.0_f64) as f64);
     while group < end {
-        offset = base + (group * group_size);
-        total = { let __barry_arg_1 = offset; let __barry_arg_2 = group_size; let __barry_arg_3 = deadline; cnn_group_sum(&*arena, __barry_arg_1, __barry_arg_2, __barry_arg_3) };
+        let offset: i64 = base + (group * group_size);
+        let total: f32 = { let __barry_arg_1 = offset; let __barry_arg_2 = group_size; let __barry_arg_3 = deadline; cnn_group_sum(&*arena, __barry_arg_1, __barry_arg_2, __barry_arg_3) };
         if perf_counter() >= deadline {
             return false;
         }
-        mean = f32_div(total, f32((group_size) as f64));
-        total = { let __barry_arg_1 = offset; let __barry_arg_2 = group_size; let __barry_arg_3 = mean; let __barry_arg_4 = deadline; cnn_group_squares(&*arena, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4) };
+        let mean: f32 = f32_div(total, f32((group_size) as f64));
+        let total: f32 = { let __barry_arg_1 = offset; let __barry_arg_2 = group_size; let __barry_arg_3 = mean; let __barry_arg_4 = deadline; cnn_group_squares(&*arena, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4) };
         if perf_counter() >= deadline {
             return false;
         }
-        variance = f32_div(total, f32((group_size) as f64));
-        inverse = f32_div(f32((1.0_f64) as f64), f32_sqrt(f32_add(variance, f32((1e-05_f64) as f64))));
-        channel = group * ({ let __barry_left: i64 = channels; let __barry_right: i64 = 4_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } });
+        let variance: f32 = f32_div(total, f32((group_size) as f64));
+        let inverse: f32 = f32_div(f32((1.0_f64) as f64), f32_sqrt(f32_add(variance, f32((1e-05_f64) as f64))));
+        let mut channel: i64 = group * ({ let __barry_left: i64 = channels; let __barry_right: i64 = 4_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } });
         while channel < ((group + 1_i64) * ({ let __barry_left: i64 = channels; let __barry_right: i64 = 4_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } })) {
-            offset = base + (channel * area);
-            scale = asset_get_CNN_PARAMETERS(weights + channel);
-            bias = asset_get_CNN_PARAMETERS(biases + channel);
+            let offset: i64 = base + (channel * area);
+            let scale: f32 = asset_get_CNN_PARAMETERS(weights + channel);
+            let bias: f32 = asset_get_CNN_PARAMETERS(biases + channel);
             if !{ let __barry_arg_1 = offset; let __barry_arg_2 = area; let __barry_arg_3 = mean; let __barry_arg_4 = inverse; let __barry_arg_5 = scale; let __barry_arg_6 = bias; let __barry_arg_7 = deadline; cnn_affine_relu(&mut *arena, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7) } {
                 return false;
             }
@@ -558,12 +479,11 @@ pub fn cnn_lateral(arena: &mut [f32], source: i64, target: i64, incoming: i64, s
 /// Copy count elements in deadline-checked blocks; false may leave a written prefix.
 pub fn cnn_copy(arena: &mut [f32], source: i64, target: i64, count: i64, deadline: f64) -> bool {
     let mut i: i64 = 0_i64;
-    let mut copied: i64 = 0_i64;
     while i < count {
         if perf_counter() >= deadline {
             return false;
         }
-        copied = count - i;
+        let mut copied: i64 = count - i;
         if copied > 1024_i64 {
             copied = 1024_i64;
         }
@@ -576,9 +496,8 @@ pub fn cnn_copy(arena: &mut [f32], source: i64, target: i64, count: i64, deadlin
 /// Add nearest-neighbor upsampled channel maps into the existing target pyramid map.
 pub fn cnn_upsample_add(arena: &mut [f32], source: i64, target: i64, source_size: i64, target_size: i64, deadline: f64) -> bool {
     let mut channel: i64 = 0_i64;
-    let mut row: i64 = 0_i64;
     while channel < 24_i64 {
-        row = 0_i64;
+        let mut row: i64 = 0_i64;
         while row < target_size {
             if perf_counter() >= deadline {
                 return false;
@@ -594,11 +513,9 @@ pub fn cnn_upsample_add(arena: &mut [f32], source: i64, target: i64, source_size
 /// Evaluate the model's stabilized softplus variant with its small positive floor.
 /// The large-value branch and rounded-exponential correction retain the trained graph expression.
 pub fn cnn_softplus_value(mut value: f32) -> f32 {
-    let mut exponential: f32 = f32((0.0_f64) as f64);
-    let mut summed: f32 = f32((0.0_f64) as f64);
     if value <= f32((20.0_f64) as f64) {
-        exponential = f32_exp(value);
-        summed = f32_add(f32((1.0_f64) as f64), exponential);
+        let exponential: f32 = f32_exp(value);
+        let summed: f32 = f32_add(f32((1.0_f64) as f64), exponential);
         if summed == f32((1.0_f64) as f64) {
             value = exponential;
         } else {
@@ -632,69 +549,11 @@ pub fn cnn_sigmoid(x: f32) -> f32 {
     return f32_div(f32((1.0_f64) as f64), f32_add(f32((1.0_f64) as f64), exponential));
 }
 
-/// Normalize a nonempty contiguous score span using max-subtracted exponentials.
-/// Logarithmic selects log probabilities; false on expiry can leave target scratch
-/// partially written and never authorizes publication as a finished distribution.
-pub fn cnn_normalize(arena: &mut [f32], source: i64, target: i64, count: i64, logarithmic: bool, deadline: f64) -> bool {
-    let mut maximum: f32 = arena[crate::numeric::checked_scratch_index(source)];
-    let mut total: f32 = f32((0.0_f64) as f64);
-    let mut normalizer: f32 = f32((0.0_f64) as f64);
-    let mut exponential: f32 = f32((0.0_f64) as f64);
-    let mut i: i64 = 0_i64;
-    while i < count {
-        if (({ let __barry_left: i64 = i; let __barry_right: i64 = 256_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
-            return false;
-        }
-        if arena[crate::numeric::checked_scratch_index(source + i)] > maximum {
-            maximum = arena[crate::numeric::checked_scratch_index(source + i)];
-        }
-        i += 1_i64;
-    }
-    i = 0_i64;
-    while i < count {
-        if (({ let __barry_left: i64 = i; let __barry_right: i64 = 256_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
-            return false;
-        }
-        exponential = f32_exp(f32_sub(arena[crate::numeric::checked_scratch_index(source + i)], maximum));
-        total = f32_add(total, exponential);
-        if !logarithmic {
-            { let __barry_value = exponential; let __barry_index = crate::numeric::checked_scratch_index(target + i); arena[__barry_index] = __barry_value; };
-        }
-        i += 1_i64;
-    }
-    if logarithmic {
-        normalizer = f32_log(total);
-    }
-    i = 0_i64;
-    while i < count {
-        if (({ let __barry_left: i64 = i; let __barry_right: i64 = 256_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
-            return false;
-        }
-        if logarithmic {
-            { let __barry_value = f32_sub(f32_sub(arena[crate::numeric::checked_scratch_index(source + i)], maximum), normalizer); let __barry_index = crate::numeric::checked_scratch_index(target + i); arena[__barry_index] = __barry_value; };
-        } else {
-            { let __barry_value = f32_div(arena[crate::numeric::checked_scratch_index(target + i)], total); let __barry_index = crate::numeric::checked_scratch_index(target + i); arena[__barry_index] = __barry_value; };
-        }
-        i += 1_i64;
-    }
-    return perf_counter() < deadline;
-}
-
-/// Write ordinary probabilities for a nonempty score span; completion follows cnn_normalize.
-pub fn cnn_softmax(arena: &mut [f32], source: i64, target: i64, count: i64, deadline: f64) -> bool {
-    return { let __barry_arg_1 = source; let __barry_arg_2 = target; let __barry_arg_3 = count; let __barry_arg_4 = false; let __barry_arg_5 = deadline; cnn_normalize(&mut *arena, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5) };
-}
-
-/// Write log probabilities for a nonempty score span; completion follows cnn_normalize.
-pub fn cnn_log_softmax(arena: &mut [f32], source: i64, target: i64, count: i64, deadline: f64) -> bool {
-    return { let __barry_arg_1 = source; let __barry_arg_2 = target; let __barry_arg_3 = count; let __barry_arg_4 = true; let __barry_arg_5 = deadline; cnn_normalize(&mut *arena, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5) };
-}
-
 /// Allocate count region slots retained by the supplied record pool.
-pub fn barry_core__cnn_region_slots(records: &mut RecordPool, count: i64) -> RegionSlots { records.region_slots(count) }
+pub fn barry_core_cnn_region_slots(records: &mut RecordPool, count: i64) -> RegionSlots { records.region_slots(count) }
 
 /// Copy proposal geometry and metadata between distinct RefCell-backed region slots.
-pub fn barry_core__cnn_copy(destination: &RefCell<CNNRegion>, source: &RefCell<CNNRegion>) {
+pub fn barry_core_cnn_copy(destination: &RefCell<CNNRegion>, source: &RefCell<CNNRegion>) {
     for i in 0_i64..8_i64 {
         { let __barry_value = to_f64(&(source.borrow().corners[crate::numeric::checked_scratch_index(i)])); let __barry_index = crate::numeric::checked_scratch_index(i); destination.borrow_mut().corners[__barry_index] = __barry_value; };
     }
@@ -721,7 +580,7 @@ pub fn barry_core__cnn_copy(destination: &RefCell<CNNRegion>, source: &RefCell<C
 }
 
 /// Reset matrix-specific proposal hints without replacing the geometric region.
-pub fn barry_core__cnn_clear_matrix(region: &RefCell<CNNRegion>) {
+pub fn barry_core_cnn_clear_matrix(region: &RefCell<CNNRegion>) {
     { let __barry_value = 0_i64; region.borrow_mut().matrix_family = __barry_value; };
     { let __barry_value = 0_i64; region.borrow_mut().matrix_rows = __barry_value; };
     { let __barry_value = 0_i64; region.borrow_mut().matrix_columns = __barry_value; };
@@ -735,7 +594,7 @@ pub fn barry_core__cnn_clear_matrix(region: &RefCell<CNNRegion>) {
 }
 
 /// Round a finite coordinate to nearest integer with ties to even, using floor parity.
-pub fn barry_core__cnn_round(value: f64) -> i64 {
+pub fn barry_core_cnn_round(value: f64) -> i64 {
     let mut low = to_i64(&(floor(value)));
     let fraction = value - to_f64(&(low));
     if (fraction > 0.5_f64) || ((fraction == 0.5_f64) && (({ let __barry_left: i64 = low; let __barry_right: i64 = 2_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) != 0_i64)) {
@@ -747,12 +606,7 @@ pub fn barry_core__cnn_round(value: f64) -> i64 {
 /// Resample a pixel-space window into the fixed 320-square normalized network input.
 /// Scale, padding and quarter-turn mapping are applied before bilinear intensity sampling.
 /// False on expiry leaves input scratch incomplete.
-pub(crate) fn barry_core__cnn_sample(arena: &mut [f32], pixels: BarryGray, width: i64, height: i64, stride: i64, left: f64, top: f64, sx: f64, sy: f64, px: i64, py: i64, rw: i64, rh: i64, quarter_turns: i64, deadline: f64) -> bool {
-    let mut wx: f32 = f32((0.0_f64) as f64);
-    let mut wy: f32 = f32((0.0_f64) as f64);
-    let mut upper: f32 = f32((0.0_f64) as f64);
-    let mut lower: f32 = f32((0.0_f64) as f64);
-    let mut value: f32 = f32((0.0_f64) as f64);
+pub(crate) fn barry_core_cnn_sample(arena: &mut [f32], pixels: BarryGray, width: i64, height: i64, stride: i64, left: f64, top: f64, sx: f64, sy: f64, px: i64, py: i64, rw: i64, rh: i64, quarter_turns: i64, deadline: f64) -> bool {
     let _x: i64;
     let _y: i64;
     for y in 0_i64..320_i64 {
@@ -770,7 +624,7 @@ pub(crate) fn barry_core__cnn_sample(arena: &mut [f32], pixels: BarryGray, width
         let source_y = maximum(0.0_f64, minimum(to_f64(&((height - 1_i64))), (top + (((to_f64(&(y)) + 0.5_f64) as f64) / (sy as f64))) - 0.5_f64));
         let y0 = to_i64(&(source_y));
         let y1 = minimum(y0 + 1_i64, height - 1_i64);
-        wy = f32(((source_y - to_f64(&(y0)))) as f64);
+        let wy: f32 = f32(((source_y - to_f64(&(y0)))) as f64);
         let mut target = ((y + py) * 320_i64) + px;
         let mut step = 1_i64;
         if quarter_turns == 1_i64 {
@@ -787,10 +641,10 @@ pub(crate) fn barry_core__cnn_sample(arena: &mut [f32], pixels: BarryGray, width
             let source_x = maximum(0.0_f64, minimum(to_f64(&((width - 1_i64))), (left + (((to_f64(&(x)) + 0.5_f64) as f64) / (sx as f64))) - 0.5_f64));
             let x0 = to_i64(&(source_x));
             let x1 = minimum(x0 + 1_i64, width - 1_i64);
-            wx = f32(((source_x - to_f64(&(x0)))) as f64);
-            upper = f32_add(f32_mul(f32((to_f64(&(pixels.get((y0 * stride) + x0)))) as f64), f32_sub(f32((1.0_f64) as f64), wx)), f32_mul(f32((to_f64(&(pixels.get((y0 * stride) + x1)))) as f64), wx));
-            lower = f32_add(f32_mul(f32((to_f64(&(pixels.get((y1 * stride) + x0)))) as f64), f32_sub(f32((1.0_f64) as f64), wx)), f32_mul(f32((to_f64(&(pixels.get((y1 * stride) + x1)))) as f64), wx));
-            value = f32_add(f32_mul(upper, f32_sub(f32((1.0_f64) as f64), wy)), f32_mul(lower, wy));
+            let wx: f32 = f32(((source_x - to_f64(&(x0)))) as f64);
+            let upper: f32 = f32_add(f32_mul(f32((to_f64(&(pixels.get((y0 * stride) + x0)))) as f64), f32_sub(f32((1.0_f64) as f64), wx)), f32_mul(f32((to_f64(&(pixels.get((y0 * stride) + x1)))) as f64), wx));
+            let lower: f32 = f32_add(f32_mul(f32((to_f64(&(pixels.get((y1 * stride) + x0)))) as f64), f32_sub(f32((1.0_f64) as f64), wx)), f32_mul(f32((to_f64(&(pixels.get((y1 * stride) + x1)))) as f64), wx));
+            let mut value: f32 = f32_add(f32_mul(upper, f32_sub(f32((1.0_f64) as f64), wy)), f32_mul(lower, wy));
             value = f32_mul(value, f32((((1.0_f64 as f64) / (255.0_f64 as f64))) as f64));
             if value < f32((0.0_f64) as f64) {
                 value = f32((0.0_f64) as f64);
@@ -806,7 +660,7 @@ pub(crate) fn barry_core__cnn_sample(arena: &mut [f32], pixels: BarryGray, width
 }
 
 /// Return absolute polygon area from count interleaved x/y vertices via the shoelace sum.
-pub fn barry_core__cnn_area(points: &[f64], count: i64) -> f64 {
+pub fn barry_core_cnn_area(points: &[f64], count: i64) -> f64 {
     let mut area = 0.0_f64;
     if count >= 3_i64 {
         for i in 1_i64..(count - 1_i64) {
@@ -820,7 +674,7 @@ pub fn barry_core__cnn_area(points: &[f64], count: i64) -> f64 {
 }
 
 /// Clip two four-corner polygons using two caller-provided scratch banks and return their overlap area.
-pub fn barry_core__cnn_intersection_area(a: &[f64], b: &[f64], first: &mut [f64], second: &mut [f64]) -> f64 {
+pub fn barry_core_cnn_intersection_area(a: &[f64], b: &[f64], first: &mut [f64], second: &mut [f64]) -> f64 {
     let _i: i64;
     for i in 0_i64..8_i64 {
         { let __barry_value = to_f64(&(a[crate::numeric::checked_scratch_index(i)])); let __barry_index = crate::numeric::checked_scratch_index(i); first[__barry_index] = __barry_value; };
@@ -863,17 +717,17 @@ pub fn barry_core__cnn_intersection_area(a: &[f64], b: &[f64], first: &mut [f64]
             { let __barry_value = to_f64(&(second[crate::numeric::checked_scratch_index(i)])); let __barry_index = crate::numeric::checked_scratch_index(i); first[__barry_index] = __barry_value; };
         }
     }
-    return { let __barry_arg_1 = count; barry_core__cnn_area(&*first, __barry_arg_1) };
+    return { let __barry_arg_1 = count; barry_core_cnn_area(&*first, __barry_arg_1) };
 }
 
 /// Compute proposal polygon intersection over union using retained clipping scratch.
-pub fn barry_core__cnn_iou(a: &RefCell<CNNRegion>, b: &RefCell<CNNRegion>, first: &mut [f64], second: &mut [f64]) -> f64 {
-    let mut intersection = { let __barry_guard_0 = a.borrow(); let __barry_owner_0 = &*__barry_guard_0; let __barry_guard_1 = b.borrow(); let __barry_owner_1 = &*__barry_guard_1; barry_core__cnn_intersection_area(&__barry_owner_0.corners, &__barry_owner_1.corners, &mut *first, &mut *second) };
+pub fn barry_core_cnn_iou(a: &RefCell<CNNRegion>, b: &RefCell<CNNRegion>, first: &mut [f64], second: &mut [f64]) -> f64 {
+    let mut intersection = { let __barry_guard_0 = a.borrow(); let __barry_owner_0 = &*__barry_guard_0; let __barry_guard_1 = b.borrow(); let __barry_owner_1 = &*__barry_guard_1; barry_core_cnn_intersection_area(&__barry_owner_0.corners, &__barry_owner_1.corners, &mut *first, &mut *second) };
     if intersection <= 0.0_f64 {
         return 0.0_f64;
     }
-    let aa = { let __barry_arg_1 = 4_i64; let __barry_guard_0 = a.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core__cnn_area(&__barry_owner_0.corners, __barry_arg_1) };
-    let ab = { let __barry_arg_1 = 4_i64; let __barry_guard_0 = b.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core__cnn_area(&__barry_owner_0.corners, __barry_arg_1) };
+    let aa = { let __barry_arg_1 = 4_i64; let __barry_guard_0 = a.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core_cnn_area(&__barry_owner_0.corners, __barry_arg_1) };
+    let ab = { let __barry_arg_1 = 4_i64; let __barry_guard_0 = b.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core_cnn_area(&__barry_owner_0.corners, __barry_arg_1) };
     intersection = minimum(intersection, minimum(aa, ab));
     let union = (aa + ab) - intersection;
     if union <= 0.0_f64 {
@@ -885,8 +739,8 @@ pub fn barry_core__cnn_iou(a: &RefCell<CNNRegion>, b: &RefCell<CNNRegion>, first
 /// Map raw network corners back to image pixels, validate winding/geometry and set bounds.
 /// Scale/offset convert network coordinates; bounds are clipped and right/bottom exclusive.
 /// Returns false for rejected geometry; callers must not publish a rejected region.
-pub fn barry_core__cnn_finalize(region: &RefCell<CNNRegion>, raw: &[f64], sx: f64, sy: f64, ox: f64, oy: f64, width: i64, height: i64, clockwise_only: bool) -> bool {
-    barry_core__cnn_clear_matrix(region);
+pub fn barry_core_cnn_finalize(region: &RefCell<CNNRegion>, raw: &[f64], sx: f64, sy: f64, ox: f64, oy: f64, width: i64, height: i64, clockwise_only: bool) -> bool {
+    barry_core_cnn_clear_matrix(region);
     let mut positive = true;
     let mut negative = true;
     let mut signed = 0.0_f64;
@@ -922,7 +776,7 @@ pub fn barry_core__cnn_finalize(region: &RefCell<CNNRegion>, raw: &[f64], sx: f6
         { let __barry_value = (((to_f64(&(raw[crate::numeric::checked_scratch_index(j * 2_i64)])) * 320.0_f64) - ox) as f64) / (sx as f64); let __barry_index = crate::numeric::checked_scratch_index(i * 2_i64); region.borrow_mut().corners[__barry_index] = __barry_value; };
         { let __barry_value = (((to_f64(&(raw[crate::numeric::checked_scratch_index((j * 2_i64) + 1_i64)])) * 320.0_f64) - oy) as f64) / (sy as f64); let __barry_index = crate::numeric::checked_scratch_index((i * 2_i64) + 1_i64); region.borrow_mut().corners[__barry_index] = __barry_value; };
     }
-    if ({ let __barry_arg_1 = 4_i64; let __barry_guard_0 = region.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core__cnn_area(&__barry_owner_0.corners, __barry_arg_1) } <= 1e-09_f64) {
+    if ({ let __barry_arg_1 = 4_i64; let __barry_guard_0 = region.borrow(); let __barry_owner_0 = &*__barry_guard_0; barry_core_cnn_area(&__barry_owner_0.corners, __barry_arg_1) } <= 1e-09_f64) {
         return false;
     }
     let mut xmin = to_f64(&(region.borrow().corners[crate::numeric::checked_scratch_index(0_i64)]));
@@ -957,27 +811,24 @@ pub fn barry_core__cnn_finalize(region: &RefCell<CNNRegion>, raw: &[f64], sx: f6
 
 /// Normalize the finite 80-by-80 score map into destination probabilities.
 /// Rejects nonfinite inputs and deadline expiry before a finished distribution is available.
-pub fn barry_core__cnn_distribution(arena: &mut [f32], source: i64, destination: i64, deadline: f64) -> bool {
-    let mut maximum: f32 = f32((0.0_f64) as f64);
-    let mut total: f32 = f32((0.0_f64) as f64);
-    let mut value: f32 = f32((0.0_f64) as f64);
-    maximum = arena[crate::numeric::checked_scratch_index(source)];
+pub fn barry_core_cnn_distribution(arena: &mut [f32], source: i64, destination: i64, deadline: f64) -> bool {
+    let mut maximum: f32 = arena[crate::numeric::checked_scratch_index(source)];
     let _i: i64;
     for i in 0_i64..6400_i64 {
         if !f64_isfinite(to_f64(&(arena[crate::numeric::checked_scratch_index(source + i)]))) {
             return false;
         }
-        value = arena[crate::numeric::checked_scratch_index(source + i)];
+        let value: f32 = arena[crate::numeric::checked_scratch_index(source + i)];
         if value > maximum {
             maximum = value;
         }
     }
-    total = f32((0.0_f64) as f64);
+    let mut total: f32 = f32((0.0_f64) as f64);
     for i in 0_i64..6400_i64 {
         if (({ let __barry_left: i64 = i; let __barry_right: i64 = 80_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
             return false;
         }
-        value = f32_exp(f32_sub(arena[crate::numeric::checked_scratch_index(source + i)], maximum));
+        let value: f32 = f32_exp(f32_sub(arena[crate::numeric::checked_scratch_index(source + i)], maximum));
         { let __barry_value = value; let __barry_index = crate::numeric::checked_scratch_index(destination + i); arena[__barry_index] = __barry_value; };
         total = f32_add(total, value);
     }
@@ -988,7 +839,7 @@ pub fn barry_core__cnn_distribution(arena: &mut [f32], source: i64, destination:
 }
 
 /// Compute the binary32 cross product of successive raw quadrilateral edges for winding checks.
-pub fn barry_core__cnn_cross(raw: &[f64], i: i64) -> f32 {
+pub fn barry_core_cnn_cross(raw: &[f64], i: i64) -> f32 {
     let j = { let __barry_left: i64 = i + 1_i64; let __barry_right: i64 = 4_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } };
     let k = { let __barry_left: i64 = i + 2_i64; let __barry_right: i64 = 4_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } };
     return f32_sub(f32_mul(f32_sub(f32((raw[crate::numeric::checked_scratch_index(j * 2_i64)]) as f64), f32((raw[crate::numeric::checked_scratch_index(i * 2_i64)]) as f64)), f32_sub(f32((raw[crate::numeric::checked_scratch_index((k * 2_i64) + 1_i64)]) as f64), f32((raw[crate::numeric::checked_scratch_index((j * 2_i64) + 1_i64)]) as f64))), f32_mul(f32_sub(f32((raw[crate::numeric::checked_scratch_index((j * 2_i64) + 1_i64)]) as f64), f32((raw[crate::numeric::checked_scratch_index((i * 2_i64) + 1_i64)]) as f64)), f32_sub(f32((raw[crate::numeric::checked_scratch_index(k * 2_i64)]) as f64), f32((raw[crate::numeric::checked_scratch_index(j * 2_i64)]) as f64))));
@@ -1058,8 +909,8 @@ impl CNNLocalizer {
         let mut __field_remove: Vec<i64> = Vec::<i64>::new();
         '__ctor_9: {
             __field_graph = CNNGraph::new();
-            __field_slots = barry_core__cnn_region_slots(records, 128_i64);
-            __field_proposals = barry_core__cnn_region_slots(records, 256_i64);
+            __field_slots = barry_core_cnn_region_slots(records, 128_i64);
+            __field_proposals = barry_core_cnn_region_slots(records, 256_i64);
             __field_count = 0_i64;
             __field_complete = false;
             __field_stop_code = 0_i64;
@@ -1100,55 +951,32 @@ impl CNNLocalizer {
 
     /// Decode coarse network heads into image-space proposals using scale and offset.
     pub fn _coarse(&mut self, records: &RecordPool, sx: f64, sy: f64, ox: f64, oy: f64, width: i64, height: i64, deadline: f64) -> bool {
-        let mut i: i64 = 0_i64;
-        let mut x: i64 = 0_i64;
-        let mut y: i64 = 0_i64;
-        let mut maximum: f32 = f32((0.0_f64) as f64);
-        let mut total: f32 = f32((0.0_f64) as f64);
-        let mut logtotal: f32 = f32((0.0_f64) as f64);
-        let mut density: f32 = f32((0.0_f64) as f64);
-        let mut ranked: f32 = f32((0.0_f64) as f64);
-        let mut probability: f32 = f32((0.0_f64) as f64);
-        let mut score: f32 = f32((0.0_f64) as f64);
-        let mut cx: f32 = f32((0.0_f64) as f64);
-        let mut cy: f32 = f32((0.0_f64) as f64);
-        let mut left: f32 = f32((0.0_f64) as f64);
-        let mut top: f32 = f32((0.0_f64) as f64);
-        let mut right: f32 = f32((0.0_f64) as f64);
-        let mut bottom: f32 = f32((0.0_f64) as f64);
-        let mut value: f32 = f32((0.0_f64) as f64);
-        let mut low: f32 = f32((0.0_f64) as f64);
-        let mut high: f32 = f32((0.0_f64) as f64);
-        let mut span: f32 = f32((0.0_f64) as f64);
-        let mut origin: f32 = f32((0.0_f64) as f64);
-        let mut extent: f32 = f32((0.0_f64) as f64);
-        let mut unit: f32 = f32((0.0_f64) as f64);
         { let __barry_value = 0_i64; self.proposal_count = __barry_value; };
-        maximum = self.graph.arena[crate::numeric::checked_scratch_index(1548800_i64)];
+        let mut maximum: f32 = self.graph.arena[crate::numeric::checked_scratch_index(1548800_i64)];
         for i in 0_i64..6400_i64 {
             if (({ let __barry_left: i64 = i; let __barry_right: i64 = 80_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
                 return false;
             }
-            value = self.graph.arena[crate::numeric::checked_scratch_index(1548800_i64 + i)];
+            let value: f32 = self.graph.arena[crate::numeric::checked_scratch_index(1548800_i64 + i)];
             if value > maximum {
                 maximum = value;
             }
         }
-        total = f32((0.0_f64) as f64);
+        let mut total: f32 = f32((0.0_f64) as f64);
         for i in 0_i64..6400_i64 {
             if (({ let __barry_left: i64 = i; let __barry_right: i64 = 80_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
                 return false;
             }
             total = f32_add(total, f32_exp(f32_sub(self.graph.arena[crate::numeric::checked_scratch_index(1548800_i64 + i)], maximum)));
         }
-        logtotal = f32_log(total);
+        let logtotal: f32 = f32_log(total);
         for i in 0_i64..6400_i64 {
             if (({ let __barry_left: i64 = i; let __barry_right: i64 = 80_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
                 return false;
             }
-            density = f32_sub(f32_sub(self.graph.arena[crate::numeric::checked_scratch_index(1548800_i64 + i)], maximum), logtotal);
-            ranked = f32_add(self.graph.arena[crate::numeric::checked_scratch_index(1452800_i64 + i)], f32_mul(f32((0.5_f64) as f64), f32_add(density, f32((8.764053269347762_f64) as f64))));
-            probability = cnn_sigmoid(ranked);
+            let density: f32 = f32_sub(f32_sub(self.graph.arena[crate::numeric::checked_scratch_index(1548800_i64 + i)], maximum), logtotal);
+            let ranked: f32 = f32_add(self.graph.arena[crate::numeric::checked_scratch_index(1452800_i64 + i)], f32_mul(f32((0.5_f64) as f64), f32_add(density, f32((8.764053269347762_f64) as f64))));
+            let probability: f32 = cnn_sigmoid(ranked);
             { let __barry_value = probability; let __barry_index = crate::numeric::checked_scratch_index(1632000_i64 + i); self.graph.arena[__barry_index] = __barry_value; };
         }
         let mut queued = 0_i64;
@@ -1157,13 +985,13 @@ impl CNNLocalizer {
             if (({ let __barry_left: i64 = i; let __barry_right: i64 = 80_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
                 return false;
             }
-            score = self.graph.arena[crate::numeric::checked_scratch_index(1632000_i64 + i)];
+            let score: f32 = self.graph.arena[crate::numeric::checked_scratch_index(1632000_i64 + i)];
             if (!f64_isfinite(to_f64(&(score)))) || (score < f32((0.15_f64) as f64)) {
                 continue;
             }
             let mut peak = true;
-            x = { let __barry_left: i64 = i; let __barry_right: i64 = 80_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } };
-            y = { let __barry_left: i64 = i; let __barry_right: i64 = 80_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } };
+            let x: i64 = { let __barry_left: i64 = i; let __barry_right: i64 = 80_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } };
+            let y: i64 = { let __barry_left: i64 = i; let __barry_right: i64 = 80_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } };
             for yy in crate::numeric::maximum(0_i64, y - 1_i64)..minimum(80_i64, y + 2_i64) {
                 for xx in crate::numeric::maximum(0_i64, x - 1_i64)..minimum(80_i64, x + 2_i64) {
                     if (self.graph.arena[crate::numeric::checked_scratch_index((1632000_i64 + (yy * 80_i64)) + xx)]) > score {
@@ -1197,24 +1025,24 @@ impl CNNLocalizer {
             if perf_counter() >= deadline {
                 return false;
             }
-            i = to_i64(&(self.queue[crate::numeric::checked_scratch_index(q)]));
-            cx = f32_div(f32_add(f32((to_f64(&(({ let __barry_left: i64 = i; let __barry_right: i64 = 80_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } })))) as f64), self.graph.arena[crate::numeric::checked_scratch_index(1459200_i64 + i)]), f32((80.0_f64) as f64));
-            cy = f32_div(f32_add(f32((to_f64(&(({ let __barry_left: i64 = i; let __barry_right: i64 = 80_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } })))) as f64), self.graph.arena[crate::numeric::checked_scratch_index(1465600_i64 + i)]), f32((80.0_f64) as f64));
-            left = f32_sub(cx, self.graph.arena[crate::numeric::checked_scratch_index(1472000_i64 + i)]);
-            top = f32_sub(cy, self.graph.arena[crate::numeric::checked_scratch_index(1478400_i64 + i)]);
-            right = f32_add(cx, self.graph.arena[crate::numeric::checked_scratch_index(1484800_i64 + i)]);
-            bottom = f32_add(cy, self.graph.arena[crate::numeric::checked_scratch_index(1491200_i64 + i)]);
+            let i: i64 = to_i64(&(self.queue[crate::numeric::checked_scratch_index(q)]));
+            let cx: f32 = f32_div(f32_add(f32((to_f64(&(({ let __barry_left: i64 = i; let __barry_right: i64 = 80_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } })))) as f64), self.graph.arena[crate::numeric::checked_scratch_index(1459200_i64 + i)]), f32((80.0_f64) as f64));
+            let cy: f32 = f32_div(f32_add(f32((to_f64(&(({ let __barry_left: i64 = i; let __barry_right: i64 = 80_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } })))) as f64), self.graph.arena[crate::numeric::checked_scratch_index(1465600_i64 + i)]), f32((80.0_f64) as f64));
+            let left: f32 = f32_sub(cx, self.graph.arena[crate::numeric::checked_scratch_index(1472000_i64 + i)]);
+            let top: f32 = f32_sub(cy, self.graph.arena[crate::numeric::checked_scratch_index(1478400_i64 + i)]);
+            let right: f32 = f32_add(cx, self.graph.arena[crate::numeric::checked_scratch_index(1484800_i64 + i)]);
+            let bottom: f32 = f32_add(cy, self.graph.arena[crate::numeric::checked_scratch_index(1491200_i64 + i)]);
             let mut valid = true;
             let _c: i64;
             for c in 0_i64..4_i64 {
-                value = self.graph.arena[crate::numeric::checked_scratch_index((1472000_i64 + (c * 6400_i64)) + i)];
+                let value: f32 = self.graph.arena[crate::numeric::checked_scratch_index((1472000_i64 + (c * 6400_i64)) + i)];
                 valid = valid && f64_isfinite(to_f64(&(value.clone()))) && (value > f32((0.0_f64) as f64));
             }
             for axis in 0_i64..2_i64 {
-                low = self.graph.arena[crate::numeric::checked_scratch_index((1497600_i64 + (axis * 6400_i64)) + i)];
-                high = low;
+                let mut low: f32 = self.graph.arena[crate::numeric::checked_scratch_index((1497600_i64 + (axis * 6400_i64)) + i)];
+                let mut high: f32 = low;
                 for c in 0_i64..4_i64 {
-                    value = self.graph.arena[crate::numeric::checked_scratch_index((1497600_i64 + (((c * 2_i64) + axis) * 6400_i64)) + i)];
+                    let value: f32 = self.graph.arena[crate::numeric::checked_scratch_index((1497600_i64 + (((c * 2_i64) + axis) * 6400_i64)) + i)];
                     valid = valid && f64_isfinite(to_f64(&(value.clone())));
                     if value < low {
                         low = value;
@@ -1223,31 +1051,31 @@ impl CNNLocalizer {
                         high = value;
                     }
                 }
-                span = f32_sub(high.clone(), low.clone());
+                let mut span: f32 = f32_sub(high.clone(), low.clone());
                 valid = valid && (span > f32((1e-06_f64) as f64));
                 if span < f32((1e-06_f64) as f64) {
                     span = f32((1e-06_f64) as f64);
                 }
-                origin = left;
-                extent = f32_sub(right, left);
+                let mut origin: f32 = left;
+                let mut extent: f32 = f32_sub(right, left);
                 if axis == 1_i64 {
                     origin = top;
                     extent = f32_sub(bottom, top);
                 }
                 for c in 0_i64..4_i64 {
-                    unit = f32_div(f32_sub(self.graph.arena[crate::numeric::checked_scratch_index((1497600_i64 + (((c * 2_i64) + axis) * 6400_i64)) + i)], low.clone()), span);
+                    let unit: f32 = f32_div(f32_sub(self.graph.arena[crate::numeric::checked_scratch_index((1497600_i64 + (((c * 2_i64) + axis) * 6400_i64)) + i)], low.clone()), span);
                     { let __barry_value = to_f64(&(f32_add(origin, f32_mul(unit, extent)))); let __barry_index = crate::numeric::checked_scratch_index((c * 2_i64) + axis); self.raw[__barry_index] = __barry_value; };
                 }
             }
             let mut positive = true;
             let mut negative = true;
             for corner in 0_i64..4_i64 {
-                positive = positive && ({ let __barry_arg_1 = corner; barry_core__cnn_cross(&self.raw, __barry_arg_1) } > f32((1e-10_f64) as f64));
-                negative = negative && ({ let __barry_arg_1 = corner; barry_core__cnn_cross(&self.raw, __barry_arg_1) } < f32(((-1e-10_f64)) as f64));
+                positive = positive && ({ let __barry_arg_1 = corner; barry_core_cnn_cross(&self.raw, __barry_arg_1) } > f32((1e-10_f64) as f64));
+                negative = negative && ({ let __barry_arg_1 = corner; barry_core_cnn_cross(&self.raw, __barry_arg_1) } < f32(((-1e-10_f64)) as f64));
             }
             valid = valid && (positive || negative);
             let candidate: &RefCell<CNNRegion> = self.proposals.get(records, self.proposal_count);
-            if valid && { let __barry_arg_0 = candidate; let __barry_arg_2 = sx; let __barry_arg_3 = sy; let __barry_arg_4 = ox; let __barry_arg_5 = oy; let __barry_arg_6 = width; let __barry_arg_7 = height; let __barry_arg_8 = false; barry_core__cnn_finalize(__barry_arg_0, &self.raw, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8) } {
+            if valid && { let __barry_arg_0 = candidate; let __barry_arg_2 = sx; let __barry_arg_3 = sy; let __barry_arg_4 = ox; let __barry_arg_5 = oy; let __barry_arg_6 = width; let __barry_arg_7 = height; let __barry_arg_8 = false; barry_core_cnn_finalize(__barry_arg_0, &self.raw, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8) } {
                 { let __barry_value = to_f64(&(self.scores[crate::numeric::checked_scratch_index(q)])); candidate.borrow_mut().score = __barry_value; };
                 { let __barry_value = minimum(sx, sy); candidate.borrow_mut().quality = __barry_value; };
                 { let __barry_value = 0_i64; candidate.borrow_mut().specialist = __barry_value; };
@@ -1259,14 +1087,6 @@ impl CNNLocalizer {
 
     /// Decode fine heads, undoing the selected quarter-turn view before finalizing image-space proposals.
     pub fn _fine(&mut self, records: &RecordPool, sx: f64, sy: f64, ox: f64, oy: f64, width: i64, height: i64, quarter_turns: i64, deadline: f64) -> bool {
-        let mut x: f32 = f32((0.0_f64) as f64);
-        let mut y: f32 = f32((0.0_f64) as f64);
-        let mut local_x: f32 = f32((0.0_f64) as f64);
-        let mut local_y: f32 = f32((0.0_f64) as f64);
-        let mut marginal_x: f32 = f32((0.0_f64) as f64);
-        let mut marginal_y: f32 = f32((0.0_f64) as f64);
-        let mut axis: f32 = f32((0.0_f64) as f64);
-        let mut p: f32 = f32((0.0_f64) as f64);
         { let __barry_value = 0_i64; self.proposal_count = __barry_value; };
         for c in 0_i64..4_i64 {
             let _i: i64;
@@ -1278,24 +1098,24 @@ impl CNNLocalizer {
                     return true;
                 }
             }
-            if !{ let __barry_arg_1 = 1555200_i64 + (c * 6400_i64); let __barry_arg_2 = 1632000_i64; let __barry_arg_3 = deadline; let __barry_guard_0 = &mut self.graph; let __barry_owner_0 = &mut *__barry_guard_0; barry_core__cnn_distribution(&mut __barry_owner_0.arena, __barry_arg_1, __barry_arg_2, __barry_arg_3) } {
+            if !{ let __barry_arg_1 = 1555200_i64 + (c * 6400_i64); let __barry_arg_2 = 1632000_i64; let __barry_arg_3 = deadline; let __barry_guard_0 = &mut self.graph; let __barry_owner_0 = &mut *__barry_guard_0; barry_core_cnn_distribution(&mut __barry_owner_0.arena, __barry_arg_1, __barry_arg_2, __barry_arg_3) } {
                 return perf_counter() < deadline;
             }
-            x = f32((0.0_f64) as f64);
-            y = f32((0.0_f64) as f64);
-            local_x = f32((0.0_f64) as f64);
-            local_y = f32((0.0_f64) as f64);
+            let mut x: f32 = f32((0.0_f64) as f64);
+            let mut y: f32 = f32((0.0_f64) as f64);
+            let mut local_x: f32 = f32((0.0_f64) as f64);
+            let mut local_y: f32 = f32((0.0_f64) as f64);
             for k in 0_i64..80_i64 {
                 if perf_counter() >= deadline {
                     return false;
                 }
-                marginal_x = f32((0.0_f64) as f64);
-                marginal_y = f32((0.0_f64) as f64);
+                let mut marginal_x: f32 = f32((0.0_f64) as f64);
+                let mut marginal_y: f32 = f32((0.0_f64) as f64);
                 for j in 0_i64..80_i64 {
                     marginal_x = f32_add(marginal_x, self.graph.arena[crate::numeric::checked_scratch_index((1632000_i64 + (j * 80_i64)) + k)]);
                     marginal_y = f32_add(marginal_y, self.graph.arena[crate::numeric::checked_scratch_index((1632000_i64 + (k * 80_i64)) + j)]);
                 }
-                axis = f32_div(f32_add(f32((to_f64(&(k))) as f64), f32((0.5_f64) as f64)), f32((80.0_f64) as f64));
+                let axis: f32 = f32_div(f32_add(f32((to_f64(&(k))) as f64), f32((0.5_f64) as f64)), f32((80.0_f64) as f64));
                 x = f32_add(x, f32_mul(marginal_x, axis));
                 y = f32_add(y, f32_mul(marginal_y, axis));
             }
@@ -1303,7 +1123,7 @@ impl CNNLocalizer {
                 if (({ let __barry_left: i64 = i; let __barry_right: i64 = 80_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
                     return false;
                 }
-                p = self.graph.arena[crate::numeric::checked_scratch_index(1632000_i64 + i)];
+                let p: f32 = self.graph.arena[crate::numeric::checked_scratch_index(1632000_i64 + i)];
                 local_x = f32_add(local_x, f32_mul(p, self.graph.arena[crate::numeric::checked_scratch_index((1580800_i64 + (c * 12800_i64)) + i)]));
                 local_y = f32_add(local_y, f32_mul(p, self.graph.arena[crate::numeric::checked_scratch_index((1587200_i64 + (c * 12800_i64)) + i)]));
             }
@@ -1312,7 +1132,7 @@ impl CNNLocalizer {
         }
         let _corner: i64;
         for corner in 0_i64..4_i64 {
-            if ({ let __barry_arg_1 = corner; barry_core__cnn_cross(&self.raw, __barry_arg_1) } <= f32((1e-10_f64) as f64)) {
+            if ({ let __barry_arg_1 = corner; barry_core_cnn_cross(&self.raw, __barry_arg_1) } <= f32((1e-10_f64) as f64)) {
                 return true;
             }
         }
@@ -1324,7 +1144,7 @@ impl CNNLocalizer {
             }
         }
         let candidate: &RefCell<CNNRegion> = self.proposals.get(records, 0_i64);
-        if { let __barry_arg_0 = candidate; let __barry_arg_2 = sx; let __barry_arg_3 = sy; let __barry_arg_4 = ox; let __barry_arg_5 = oy; let __barry_arg_6 = width; let __barry_arg_7 = height; let __barry_arg_8 = true; barry_core__cnn_finalize(__barry_arg_0, &self.raw, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8) } {
+        if { let __barry_arg_0 = candidate; let __barry_arg_2 = sx; let __barry_arg_3 = sy; let __barry_arg_4 = ox; let __barry_arg_5 = oy; let __barry_arg_6 = width; let __barry_arg_7 = height; let __barry_arg_8 = true; barry_core_cnn_finalize(__barry_arg_0, &self.raw, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8) } {
             { let __barry_value = 1.0_f64; candidate.borrow_mut().score = __barry_value; };
             { let __barry_value = 1_i64; candidate.borrow_mut().specialist = __barry_value; };
             { let __barry_value = minimum(sx, sy); candidate.borrow_mut().quality = __barry_value; };
@@ -1352,7 +1172,7 @@ impl CNNLocalizer {
                 if difference < 0.0_f64 {
                     difference = -difference;
                 }
-                if (minimum(difference, 3.141592653589793_f64 - difference) <= ((3.141592653589793_f64 as f64) / (12.0_f64 as f64))) && ({ let __barry_arg_0 = candidate; let __barry_arg_1 = other; barry_core__cnn_iou(__barry_arg_0, __barry_arg_1, &mut self.clip_a, &mut self.clip_b) } >= 0.7_f64) {
+                if (minimum(difference, 3.141592653589793_f64 - difference) <= ((3.141592653589793_f64 as f64) / (12.0_f64 as f64))) && ({ let __barry_arg_0 = candidate; let __barry_arg_1 = other; barry_core_cnn_iou(__barry_arg_0, __barry_arg_1, &mut self.clip_a, &mut self.clip_b) } >= 0.7_f64) {
                     let better = (other.borrow().specialist > candidate.borrow().specialist) || ((other.borrow().specialist == candidate.borrow().specialist) && (other.borrow().quality > candidate.borrow().quality)) || ((other.borrow().specialist == candidate.borrow().specialist) && (other.borrow().quality == candidate.borrow().quality) && (other.borrow().score >= candidate.borrow().score));
                     if better {
                         dominated = true;
@@ -1379,13 +1199,13 @@ impl CNNLocalizer {
                 for i in index..(self.count - 1_i64) {
                     let destination: &RefCell<CNNRegion> = self.slots.get(records, i);
                     let shifted: &RefCell<CNNRegion> = self.slots.get(records, i + 1_i64);
-                    barry_core__cnn_copy(destination, shifted);
+                    barry_core_cnn_copy(destination, shifted);
                 }
                 self.count -= 1_i64;
                 r -= 1 as i64;
             }
             let appended: &RefCell<CNNRegion> = self.slots.get(records, self.count);
-            barry_core__cnn_copy(appended, candidate);
+            barry_core_cnn_copy(appended, candidate);
             self.count += 1_i64;
         }
     }
@@ -1423,8 +1243,8 @@ impl CNNLocalizer {
         let mut ch: f64 = to_f64(&(height));
         if view == 0_i64 {
             let scale: f64 = minimum((320.0_f64 as f64) / (cw as f64), (320.0_f64 as f64) / (ch as f64));
-            rw = maximum(1_i64, minimum(320_i64, barry_core__cnn_round(cw * scale)));
-            rh = maximum(1_i64, minimum(320_i64, barry_core__cnn_round(ch * scale)));
+            rw = maximum(1_i64, minimum(320_i64, barry_core_cnn_round(cw * scale)));
+            rh = maximum(1_i64, minimum(320_i64, barry_core_cnn_round(ch * scale)));
             px = { let __barry_left: i64 = 320_i64 - rw; let __barry_right: i64 = 2_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } };
             py = { let __barry_left: i64 = 320_i64 - rh; let __barry_right: i64 = 2_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } };
         } else {
@@ -1439,12 +1259,12 @@ impl CNNLocalizer {
         let sy: f64 = (to_f64(&(rh)) as f64) / (ch as f64);
         let ox: f64 = to_f64(&(px)) - (left * sx);
         let oy: f64 = to_f64(&(py)) - (top * sy);
-        if (!{ let __barry_arg_1 = pixels.clone(); let __barry_arg_2 = width; let __barry_arg_3 = height; let __barry_arg_4 = stride; let __barry_arg_5 = left; let __barry_arg_6 = top; let __barry_arg_7 = sx; let __barry_arg_8 = sy; let __barry_arg_9 = px; let __barry_arg_10 = py; let __barry_arg_11 = rw; let __barry_arg_12 = rh; let __barry_arg_13 = 0_i64; let __barry_arg_14 = deadline; let __barry_guard_0 = &mut self.graph; let __barry_owner_0 = &mut *__barry_guard_0; barry_core__cnn_sample(&mut __barry_owner_0.arena, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8, __barry_arg_9, __barry_arg_10, __barry_arg_11, __barry_arg_12, __barry_arg_13, __barry_arg_14) }) || ((deadline - perf_counter()) < 0.018_f64) {
+        if (!{ let __barry_arg_1 = pixels.clone(); let __barry_arg_2 = width; let __barry_arg_3 = height; let __barry_arg_4 = stride; let __barry_arg_5 = left; let __barry_arg_6 = top; let __barry_arg_7 = sx; let __barry_arg_8 = sy; let __barry_arg_9 = px; let __barry_arg_10 = py; let __barry_arg_11 = rw; let __barry_arg_12 = rh; let __barry_arg_13 = 0_i64; let __barry_arg_14 = deadline; let __barry_guard_0 = &mut self.graph; let __barry_owner_0 = &mut *__barry_guard_0; barry_core_cnn_sample(&mut __barry_owner_0.arena, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8, __barry_arg_9, __barry_arg_10, __barry_arg_11, __barry_arg_12, __barry_arg_13, __barry_arg_14) }) || ((deadline - perf_counter()) < 0.018_f64) {
             { let __barry_value = 1_i64; self.stop_code = __barry_value; };
             { let __barry_value = true; self.primary_done = __barry_value; };
             return self.count;
         }
-        let mut finished: bool = false;
+        let mut finished: bool;
         if view == 0_i64 {
             finished = self.graph.run_coarse(deadline);
             if finished {
@@ -1510,15 +1330,6 @@ impl CNNLocalizer {
         return self.count;
     }
 
-    /// Run primary localization under the supplied region cap and original absolute deadline.
-    pub(crate) fn locate(&mut self, records: &RecordPool, pixels: BarryGray, width: i64, height: i64, stride: i64, deadline: f64, max_regions: i64) -> i64 {
-        self.begin_primary();
-        while !self.primary_done {
-            self.primary_step(records, pixels.clone(), width, height, stride, deadline, max_regions);
-        }
-        return self.count;
-    }
-
     /// Order retained proposal slots by their stored scores without changing geometric payloads.
     pub fn _sort(&self, records: &RecordPool) {
         let temporary: &RefCell<CNNRegion> = self.proposals.get(records, 0_i64);
@@ -1531,9 +1342,9 @@ impl CNNLocalizer {
                 if ordered {
                     break;
                 }
-                barry_core__cnn_copy(temporary, previous);
-                barry_core__cnn_copy(previous, following);
-                barry_core__cnn_copy(following, temporary);
+                barry_core_cnn_copy(temporary, previous);
+                barry_core_cnn_copy(previous, following);
+                barry_core_cnn_copy(following, temporary);
                 j -= 1_i64;
             }
         }
@@ -1606,7 +1417,7 @@ impl CNNLocalizer {
         let sy = (256.0_f64 as f64) / ((bottom - top) as f64);
         let ox = 32.0_f64 - (left * sx);
         let oy = 32.0_f64 - (top * sy);
-        if (!{ let __barry_arg_1 = pixels.clone(); let __barry_arg_2 = width; let __barry_arg_3 = height; let __barry_arg_4 = stride; let __barry_arg_5 = left; let __barry_arg_6 = top; let __barry_arg_7 = sx; let __barry_arg_8 = sy; let __barry_arg_9 = 32_i64; let __barry_arg_10 = 32_i64; let __barry_arg_11 = 256_i64; let __barry_arg_12 = 256_i64; let __barry_arg_13 = quarter_turns; let __barry_arg_14 = deadline; let __barry_guard_0 = &mut self.graph; let __barry_owner_0 = &mut *__barry_guard_0; barry_core__cnn_sample(&mut __barry_owner_0.arena, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8, __barry_arg_9, __barry_arg_10, __barry_arg_11, __barry_arg_12, __barry_arg_13, __barry_arg_14) }) || ((deadline - perf_counter()) < 0.018_f64) {
+        if (!{ let __barry_arg_1 = pixels.clone(); let __barry_arg_2 = width; let __barry_arg_3 = height; let __barry_arg_4 = stride; let __barry_arg_5 = left; let __barry_arg_6 = top; let __barry_arg_7 = sx; let __barry_arg_8 = sy; let __barry_arg_9 = 32_i64; let __barry_arg_10 = 32_i64; let __barry_arg_11 = 256_i64; let __barry_arg_12 = 256_i64; let __barry_arg_13 = quarter_turns; let __barry_arg_14 = deadline; let __barry_guard_0 = &mut self.graph; let __barry_owner_0 = &mut *__barry_guard_0; barry_core_cnn_sample(&mut __barry_owner_0.arena, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8, __barry_arg_9, __barry_arg_10, __barry_arg_11, __barry_arg_12, __barry_arg_13, __barry_arg_14) }) || ((deadline - perf_counter()) < 0.018_f64) {
             { let __barry_value = 1_i64; self.stop_code = __barry_value; };
             return 0_i64;
         }

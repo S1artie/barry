@@ -178,7 +178,7 @@ fn states(out: &mut impl Write) {
         f64s(out,&homography);
         let mut points = vec![0.0;2048];
         for i in 0..1024 { points[2*i]=(i%32) as f64*0.75; points[2*i+1]=(i/32) as f64*0.75; }
-        flag(out,barry_core__qr_project_span(&homography,0,&mut points,0,1024,f64::INFINITY));
+        flag(out,barry_core_qr_project_span(&homography,0,&mut points,0,1024,f64::INFINITY));
         f64s(out,&points);
         let mut normal = [0.0;72]; let mut equation = [0.0;9]; let mut fitted = [-99.0;9];
         let controls = [0.0,0.0,corners[0],corners[1],21.0,0.0,corners[2],corners[3],
