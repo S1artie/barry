@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Barry contributors
 
-use crate::{execution::MatrixImage, projective::quad_homography, qr::numerics::barry_core__qr_sample_point};
+use crate::{execution::MatrixImage, projective::quad_homography, qr::numerics::barry_core_qr_sample_point};
 
 pub(super) type Point = [f64; 2];
 
@@ -72,7 +72,7 @@ impl Map {
 pub(super) fn sample(image: MatrixImage<'_>, [x,y]: Point) -> Option<f64> {
     let mut value = [0.];
     let mut valid = [0];
-    barry_core__qr_sample_point(image.pixels, image.width, image.height, image.stride,
+    barry_core_qr_sample_point(image.pixels, image.width, image.height, image.stride,
         x, y, &mut value, &mut valid, 0);
     (valid[0] != 0).then_some(value[0])
 }

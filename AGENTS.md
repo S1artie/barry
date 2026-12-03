@@ -4,9 +4,9 @@ Scope: this standalone public source tree. Start with [README.md](README.md) for
 
 ## Source and workspace boundaries
 
-- Make public changes here. Keep generated-data automation in this tree; keep proprietary SDK integration, photographic qualification adapters, and private report discovery out of it. The public Qt launcher must not discover a parent workspace. Flutter apps consume the assembled package, not a second decoder or a private workspace.
+- Make public changes here. Keep generated-data automation in this tree.
 - Use standard Python installation (editable for source development). Do not add `src/python/src` or the runtime package directory to `PYTHONPATH`; only the documented source-only helper roots may be exposed as needed. Do not add an import shim or a parent-workspace fallback. Keep generated output under this checkout's `build/` by default.
-- Preserve the byte-preserving Git attributes: no LFS or text normalization. In a parent workspace, use its recorded submodule pin (`git submodule update --init --recursive` from the parent root when explicitly updating a checkout). When commits are authorized, commit public source before updating the parent gitlink. Publishing is separately authorized; the public pinned commit must be available before publishing the parent reference.
+- Preserve the byte-preserving Git attributes: no LFS or text normalization.
 - Put new public non-code files in `LICENSE-ASSETS.json`; keep the standalone sdist manifest in sync where applicable. Use the [source audit](docs/release-check.md#check-and-export) for changes to the export surface.
 
 ## Build and tool custody

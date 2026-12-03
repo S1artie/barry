@@ -326,6 +326,7 @@ class Build:
                 "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "RUSTC", "RUSTDOC", "RUSTC_BOOTSTRAP",
                 "RUSTUP_TOOLCHAIN", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS",
                 "SDKROOT", "DEVELOPER_DIR", "MACOSX_DEPLOYMENT_TARGET", "IPHONEOS_DEPLOYMENT_TARGET",
+                "BARRY_REAL_ZIG", "BARRY_ZIG_LINK_LOGS", "BARRY_ZIG_LINK_TARGET",
             }:
                 env.pop(key, None)
         env.update(CARGO_HOME=str(proof.cargo_home()), RUSTUP_HOME=str(proof.rustup_home()),
@@ -375,7 +376,7 @@ class Build:
                 "CARGO_HOME", "CARGO_BUILD_JOBS", "RUSTUP_HOME", "RUSTUP_AUTO_INSTALL", "CARGO_NET_OFFLINE", "CARGO_TARGET_DIR",
                 "CARGO_INCREMENTAL", "RUSTC", "RUSTDOC", "RUSTUP_TOOLCHAIN", "RUSTFLAGS", "SDKROOT",
                 "MACOSX_DEPLOYMENT_TARGET", "IPHONEOS_DEPLOYMENT_TARGET", "JAVA_HOME", "CARGO_ZIGBUILD_ZIG_PATH",
-                "QEMU_LD_PREFIX"}}
+                "BARRY_REAL_ZIG", "BARRY_ZIG_LINK_LOGS", "BARRY_ZIG_LINK_TARGET", "QEMU_LD_PREFIX"}}
             self.command_journals.setdefault(key, []).append(
                 {"command": command, "log": str(relative_log), "exit_code": result.returncode,
                  "environment": recorded, "lane": lane, "purpose": purpose})
@@ -432,7 +433,7 @@ class Build:
 
     def rust(self):
         """Cross-build standalone Rust and C/C++ controls against one native sibling."""
-        from native_build import read_json, stage_toolchain_notices
+        from native_build import linux_link_records, read_json, stage_toolchain_notices
         from native_tools import desktop_link_flags
 
         keys, tools = self.rust_keys, self.rust_tools
@@ -485,6 +486,9 @@ class Build:
                 "rustflags": env["RUSTFLAGS"], "native_receipt": proof.facts(sibling / "build.json"),
                 "audits": proof.rust_variant_audits(variant, key),
             }
+            if family == "zig":
+                self.rust_build_info["variants"][key]["linux_links"] = linux_link_records(
+                    variant_work / "linker-logs")
         self.stage_notices("rust", products)
         stage_toolchain_notices(tools, products)
         copy(ROOT / "LICENSE", products / "LICENSE")

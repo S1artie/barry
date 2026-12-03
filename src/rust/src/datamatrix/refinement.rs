@@ -96,10 +96,8 @@ impl DataMatrixGridRefiner {
 
     /// Accumulate selected eight-coefficient normal equations, scale diagonals and pivot the solve; false rejects singular/nonfinite or expired work.
     pub fn _solve(&mut self, count: i64, deadline: f64) -> bool {
-        let mut i: i64 = 0_i64;
         let _j: i64 = 0_i64;
         let _k: i64 = 0_i64;
-        let mut p: i64 = 0_i64;
         let _q: i64 = 0_i64;
         for i in 0_i64..72_i64 {
             { let __barry_value = 0.0_f64; let __barry_index = crate::numeric::checked_scratch_index(i); self.normal[__barry_index] = __barry_value; };
@@ -139,7 +137,7 @@ impl DataMatrixGridRefiner {
             if perf_counter() >= deadline {
                 return false;
             }
-            p = k;
+            let mut p: i64 = k;
             let mut pivot: f64 = to_f64(&((to_f64(&(to_f64(&(self.normal[crate::numeric::checked_scratch_index((k * 9_i64) + k)]))))).abs()));
             for i in (k + 1_i64)..8_i64 {
                 value = (to_f64(&(to_f64(&(self.normal[crate::numeric::checked_scratch_index((i * 9_i64) + k)]))))).abs();
@@ -175,7 +173,7 @@ impl DataMatrixGridRefiner {
             if perf_counter() >= deadline {
                 return false;
             }
-            i = 7_i64 - q;
+            let i: i64 = 7_i64 - q;
             value = to_f64(&(to_f64(&(self.normal[crate::numeric::checked_scratch_index((i * 9_i64) + 8_i64)]))));
             for j in (i + 1_i64)..8_i64 {
                 value -= to_f64(&(to_f64(&(self.normal[crate::numeric::checked_scratch_index((i * 9_i64) + j)])))) * to_f64(&(to_f64(&(self.coefficients[crate::numeric::checked_scratch_index(j)]))));
@@ -222,7 +220,6 @@ assert!(homography.len() >= 9 && out.len() >= 9, "short Data Matrix refinement b
         }
         let _i: i64 = 0_i64;
         let _j: i64 = 0_i64;
-        let mut k: i64 = 0_i64;
         for i in 0_i64..9_i64 {
             if !f64_isfinite(to_f64(&(homography[crate::numeric::checked_scratch_index(i)]))) {
                 return false;
@@ -404,7 +401,7 @@ assert!(homography.len() >= 9 && out.len() >= 9, "short Data Matrix refinement b
                 }
                 { let __barry_value = error; let __barry_index = crate::numeric::checked_scratch_index(i); self.errors[__barry_index] = __barry_value; };
                 if to_i64(&(to_i64(&(self.selected[crate::numeric::checked_scratch_index(i)])))) != 0_i64 {
-                    k = ranked;
+                    let mut k: i64 = ranked;
                     while (k > 0_i64) && (to_f64(&(to_f64(&(self.ranks[crate::numeric::checked_scratch_index(k - 1_i64)])))) > error) {
                         if (({ let __barry_left: i64 = k; let __barry_right: i64 = 16_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
                             return false;

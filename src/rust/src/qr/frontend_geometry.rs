@@ -5,7 +5,7 @@
 //! Pixel evidence specific to the physical QR layouts, independent of payload decoding.
 
 use super::{BarryGray, QRFrontend, QrSourceIdentity, QrSubtype, QrSubtypeSet, perf_counter, quad_homography};
-use crate::qr::{matrix::physical, numerics::barry_core__qr_sample_point};
+use crate::qr::{matrix::physical, numerics::barry_core_qr_sample_point};
 
 const MODEL_1: QrSubtypeSet = QrSubtypeSet::EMPTY.with(QrSubtype::Model1);
 const MODEL_2: QrSubtypeSet = QrSubtypeSet::EMPTY.with(QrSubtype::Model2);
@@ -42,7 +42,7 @@ impl<'a> GridImage<'a> {
         let [x, y] = project(h, u, v)?;
         let mut value = [0.0];
         let mut valid = [0];
-        barry_core__qr_sample_point(self.pixels, self.width, self.height, self.stride,
+        barry_core_qr_sample_point(self.pixels, self.width, self.height, self.stride,
             x, y, &mut value, &mut valid, 0);
         (valid[0] != 0).then_some(value[0])
     }

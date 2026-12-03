@@ -15,7 +15,9 @@ use crate::InitError;
 #[path = "native_pool.rs"]
 mod pool;
 pub(crate) use pool::{FrameClient, LocalizationScope};
-use super::{FrameTask, FrameTaskHandle, FramePriority};
+#[cfg(test)]
+use super::FrameTask;
+use super::{FrameTaskHandle, FramePriority};
 use crate::algorithm::{self, BarryGray, DecodeEvidencePreparation, DecodeNumericalLane,
     DecodeNumerics, DecodePatternLane, DecodeRunResult, DecodeRunWave,
     MatrixJobResult, MatrixJobWave, QRFrontend, DataMatrixFrontend, CNNRegion, PortableWorkspace, RegionDecoderKernel,
@@ -643,7 +645,7 @@ impl ExecutionClient {
         assert!(scores.len()>=total && amplitudes.len()>=total && positions.len()>=total && widths.len()>=total, "short guard candidate buffers");
         disjoint(&[],&[region(scores.as_ptr(),scores.len()),region(amplitudes.as_ptr(),amplitudes.len()),
             region(positions.as_ptr(),positions.len()),region(widths.as_ptr(),widths.len())]);
-        algorithm::barry_core__dn_guard_candidates(scores,amplitudes,positions,widths,count,maximum_error,deadline)
+        algorithm::barry_core_dn_guard_candidates(scores,amplitudes,positions,widths,count,maximum_error,deadline)
     }
     /// Stably order score indices with caller-provided merge scratch.
     /// NaN scores are rejected; false indicates the original deadline was reached.
@@ -654,7 +656,7 @@ impl ExecutionClient {
             if i%256==0 && perf_counter()>=deadline {return false;}
             assert!(!score.is_nan(),"NaN is not supported by stable_order");
         }
-        algorithm::barry_core__dn_order(scores,indices,work,count,deadline)
+        algorithm::barry_core_dn_order(scores,indices,work,count,deadline)
     }
     /// Prepare five threshold/run evidence records from one profile span.
     /// The retained preparation scratch and record borrows cannot be mutated by another wave.
@@ -1307,7 +1309,7 @@ mod tests {
     #[test]
     fn itf_iata_native_wave_preserves_long_runs_and_rejected_bodies() {
         use crate::options::{ItfSubtype, ItfSubtypeSet, Symbology};
-        let mut owner=ExecutionOwner::new(2.min(ExecutionOwner::available_participants()));
+        let owner=ExecutionOwner::new(2.min(ExecutionOwner::available_participants()));
         let mut records=RecordPool::new();
         let inputs=algorithm::decode_run_inputs(&mut records);
         let mut numerics=DecodeNumerics::new(&mut records);

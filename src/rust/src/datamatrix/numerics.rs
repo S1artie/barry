@@ -131,8 +131,6 @@ assert!(offsets.len() >= (count) as usize && alongs.len() >= (count) as usize &&
             return -1_i64;
         }
         let _i: i64 = 0_i64;
-        let mut a: i64 = 0_i64;
-        let mut b: i64 = 0_i64;
         let _k: i64 = 0_i64;
         let mut ordinary: bool = ((1e-50_f64 <= length) && (length <= 1e+50_f64)) && (tolerance <= 1e+50_f64);
         let mut minimum_along: f64 = 0.0_f64;
@@ -164,8 +162,8 @@ assert!(offsets.len() >= (count) as usize && alongs.len() >= (count) as usize &&
         let mut best_intercept: f64 = 0.0_f64;
         let mut found: bool = false;
         if ordinary {
-            a = minimum(minimum_index, maximum_index);
-            b = maximum(minimum_index, maximum_index);
+            let a: i64 = minimum(minimum_index, maximum_index);
+            let b: i64 = maximum(minimum_index, maximum_index);
             let witness_baseline: f64 = to_f64(&(alongs[crate::numeric::checked_scratch_index(b)])) - to_f64(&(alongs[crate::numeric::checked_scratch_index(a)]));
             if (witness_baseline).abs() >= (0.35_f64 * length) {
                 best_slope = ((to_f64(&(offsets[crate::numeric::checked_scratch_index(b)])) - to_f64(&(offsets[crate::numeric::checked_scratch_index(a)]))) as f64) / (witness_baseline as f64);
@@ -682,7 +680,7 @@ assert!(values.len() >= (count) as usize && valid.len() >= (count) as usize && e
                 edge_whites += 1_i64;
             }
             if (i + 1_i64) == edge_stop {
-                let mut edge_error: f64 = 0.0_f64;
+                let edge_error: f64;
                 if edge_blacks == 0_i64 {
                     edge_error = (to_f64(&(edge_white_error)) as f64) / (to_f64(&(edge_whites)) as f64);
                 } else if edge_whites == 0_i64 {
@@ -1551,8 +1549,6 @@ assert!(row_left.len() >= (81920) as usize && row_right.len() >= (81920) as usiz
         }
         let base: i64 = slot * 640_i64;
         let bounds: i64 = slot * 4_i64;
-        let mut left: i64 = 0_i64;
-        let mut right: i64 = 0_i64;
         let _row: i64 = 0_i64;
         if ready == 0_i64 {
             let mut low_x: i64 = source_width;
@@ -1563,8 +1559,8 @@ assert!(row_left.len() >= (81920) as usize && row_right.len() >= (81920) as usiz
                 if (({ let __barry_left: i64 = row; let __barry_right: i64 = 32_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
                     return false;
                 }
-                left = to_i64(&(row_left[crate::numeric::checked_scratch_index(base + row)]));
-                right = to_i64(&(row_right[crate::numeric::checked_scratch_index(base + row)]));
+                let left: i64 = to_i64(&(row_left[crate::numeric::checked_scratch_index(base + row)]));
+                let right: i64 = to_i64(&(row_right[crate::numeric::checked_scratch_index(base + row)]));
                 if (left == source_width) && (right == 0_i64) {
                     continue;
                 }
@@ -1629,8 +1625,8 @@ assert!(row_left.len() >= (81920) as usize && row_right.len() >= (81920) as usiz
             if (({ let __barry_left: i64 = row; let __barry_right: i64 = 32_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
                 return false;
             }
-            left = to_i64(&(row_left[crate::numeric::checked_scratch_index(base + row)]));
-            right = to_i64(&(row_right[crate::numeric::checked_scratch_index(base + row)]));
+            let left: i64 = to_i64(&(row_left[crate::numeric::checked_scratch_index(base + row)]));
+            let right: i64 = to_i64(&(row_right[crate::numeric::checked_scratch_index(base + row)]));
             if left >= right {
                 continue;
             }
@@ -1653,6 +1649,7 @@ assert!(row_left.len() >= (81920) as usize && row_right.len() >= (81920) as usiz
     }
 
     /// Permanently close this backend; frontend/decoder output is reset where applicable. Further processing is invalid.
+    #[cfg(test)]
     pub fn close(&mut self) {
         { let __barry_value = true; self.closed = __barry_value; };
     }

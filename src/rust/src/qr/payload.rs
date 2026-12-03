@@ -9,7 +9,7 @@
 
 use super::{QrMatrixDecoder, physical::{Header, MICRO_LAYOUTS, MicroLayout, extension_origins}};
 use crate::QrSubtype;
-use crate::algorithm::{barry_core__qr_alpha, barry_core__qr_mask, qr_sjis};
+use crate::algorithm::{barry_core_qr_alpha, barry_core_qr_mask, qr_sjis};
 
 #[derive(Clone, Copy)]
 struct BlockLayout {
@@ -115,7 +115,7 @@ impl QrMatrixDecoder {
                     if value < 0 {
                         erased = true;
                     } else {
-                        word |= (value ^ i64::from(barry_core__qr_mask(mask, xx, yy))) << (dy * width + dx);
+                        word |= (value ^ i64::from(barry_core_qr_mask(mask, xx, yy))) << (dy * width + dx);
                     }
                 }
             }
@@ -183,7 +183,7 @@ impl QrMatrixDecoder {
                     if value < 0 {
                         erased = true;
                     } else {
-                        word |= value ^ i64::from(barry_core__qr_mask(mask, x, y));
+                        word |= value ^ i64::from(barry_core_qr_mask(mask, x, y));
                     }
                     count += 1;
                     let is_short = short && index + 1 == layout.data;
@@ -351,14 +351,14 @@ impl QrMatrixDecoder {
             2 => {
                 while count >= 2 {
                     let Some(value) = read(self, 11).filter(|&value| value < 45 * 45) else { return false };
-                    if !self._emit(barry_core__qr_alpha(value / 45)) || !self._emit(barry_core__qr_alpha(value % 45)) {
+                    if !self._emit(barry_core_qr_alpha(value / 45)) || !self._emit(barry_core_qr_alpha(value % 45)) {
                         return false;
                     }
                     count -= 2;
                 }
                 if count == 1 {
                     let Some(value) = read(self, 6).filter(|&value| value < 45) else { return false };
-                    return self._emit(barry_core__qr_alpha(value));
+                    return self._emit(barry_core_qr_alpha(value));
                 }
             }
             4 => {

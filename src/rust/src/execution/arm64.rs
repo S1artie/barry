@@ -19,7 +19,7 @@ use crate::algorithm::*;
 /// Project two independent QR coordinates with the same homography using paired binary64 lanes.
 /// Denominator validity remains lane-local; arithmetic order matches scalar projection.
 #[inline(always)]
-pub fn barry_core__qr_project_pair(
+pub fn barry_core_qr_project_pair(
     h0: f64, h1: f64, h2: f64, h3: f64, h4: f64, h5: f64,
     h6: f64, h7: f64, points: &mut [f64], i: i64,
 ) {
@@ -359,7 +359,7 @@ None
 
 #[cfg(test)]
 mod projection_pair_tests {
-    use super::barry_core__qr_project_pair;
+    use super::barry_core_qr_project_pair;
 
     // Independent scalar expression, not another call through the paired leaf.
     /// Compute the ordered scalar reference used to check the paired numerical specialization.
@@ -381,7 +381,7 @@ mod projection_pair_tests {
         let second = scalar(h, input[2], input[3]);
         // Nonzero index and immutable guards also check interleaved lane order.
         let mut points = [17.0, -23.0, input[0], input[1], input[2], input[3], 31.0];
-        barry_core__qr_project_pair(
+        barry_core_qr_project_pair(
             h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], &mut points, 1,
         );
         let expected = [17.0, -23.0, first[0], first[1], second[0], second[1], 31.0];
@@ -439,7 +439,7 @@ mod projection_pair_tests {
             let mut points = [1.0_f64, -0.0, 3.0];
             let before = points.map(f64::to_bits);
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                barry_core__qr_project_pair(
+                barry_core_qr_project_pair(
                     1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, &mut points, index,
                 );
             }));

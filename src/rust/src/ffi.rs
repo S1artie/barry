@@ -1683,7 +1683,7 @@ mod tests {
             BarryHanXinECI { offset: 3, assignment: 3 },
         ]);
         record.format_info = BarryFormatInfo { han_xin_info: info };
-        assert_eq!(accessor(&record), unsafe { ptr::addr_of!(record.format_info.han_xin_info) });
+        assert_eq!(accessor(&record), ptr::addr_of!(record.format_info.han_xin_info));
         for invalidate in [
             (|info: &mut BarryHanXinInfo| info.version = 85) as fn(&mut BarryHanXinInfo),
             |info| info.payload_length = 7828,
@@ -1733,7 +1733,7 @@ mod tests {
             let info = BarryEanUpcInfo { subtype, supplement_length };
             record.format_info.ean_upc_info = info;
             let active = accessor(&record);
-            assert_eq!(active, unsafe { ptr::addr_of!(record.format_info.ean_upc_info) });
+            assert_eq!(active, ptr::addr_of!(record.format_info.ean_upc_info));
             assert_eq!(unsafe { *active }, info);
         }
 
@@ -1797,7 +1797,7 @@ mod tests {
             record.format_info.itf_info = info;
             let active = accessor(&record);
             if valid {
-                assert_eq!(active, unsafe { ptr::addr_of!(record.format_info.itf_info) });
+                assert_eq!(active, ptr::addr_of!(record.format_info.itf_info));
                 assert_eq!(unsafe { *active }, info);
             } else {
                 assert!(active.is_null());

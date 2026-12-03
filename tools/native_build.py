@@ -51,10 +51,10 @@ def source_paths():
 
 def source_inputs(*, version=None):
     """Bind the complete maintained recipe, recognition source and immutable data."""
-    # Empty SDKROOT is cargo-zigbuild 0.20.1's explicit no-SDK sentinel.
-    # Removing it on macOS would instead execute xcrun SDK auto-discovery.
+    # This is the intended Apple SDK policy, not observation of linker children.
     configuration = {"abi": 16, "jni": 12, "options_contract": 6, "supported_symbologies": 0xfee70,
                      "rust": proof.STABLE, "profile": "release", "panic": "unwind", "targets": targets(),
+                     "linux_link_policy": {"drop": "-Wl,-O1", "glibc": "2.17", "retain_a53_replay": True},
                      "apple_sdk_policy": {"macos_zigbuild_sdkroot": "", "ios_sdkroot": "absent",
                                           "xcrun": "never", "sdk_paths": "forbidden"}}
     version = library_version(ROOT) if version is None else validate_version(version)
@@ -265,8 +265,8 @@ def authenticate_release(directory, required=JNI_PLATFORMS, *, expected_version=
                 native_audit.import_library(product / "barry.lib", targets()[key]["architecture"], required_exports(False))
                 if (product / "libbarry.dll.a").exists():
                     native_audit.import_library(product / "libbarry.dll.a", targets()[key]["architecture"])
-            if key == "linux-arm64":
-                validate_erratum(product)
+            if targets()[key]["family"] == "zig":
+                validate_linux_product(product / "linker-commands", key, receipt["commands"], receipt["tools"])
         expected = proof.facts(binary)
         if any(type(entry.get(k)) is not type(v) or entry.get(k) != v for k, v in expected.items()):
             raise ValueError("native manifest binary fingerprint mismatch")
@@ -348,6 +348,9 @@ def validate_provenance(receipt, selected):
         text = " ".join(command["command"]) + " " + str(env.get("RUSTFLAGS", ""))
         if env.get("SDKROOT") or env.get("DEVELOPER_DIR") or any(token in text for token in ("-isysroot", "--sysroot=", "dynamic_lookup", "undefined,dynamic", "xcrun", "xcodebuild")):
             raise ValueError("native library provenance contains SDK or unresolved-import escape")
+    for key in selected:
+        if targets()[key]["family"] == "zig":
+            linux_producer_lane(key, commands, inventories[key])
     flags = receipt.get("link_flags")
     if not isinstance(flags, dict) or set(flags) != set(selected) or any(not isinstance(value, str) or not value.strip() for value in flags.values()):
         raise ValueError("compiler-derived native static linkage missing")
@@ -377,15 +380,62 @@ def validate_consumer_files(product, key, flags, *, root=None):
     validate_notices(product, root=root)
 
 
-def validate_erratum(product):
-    """Keep the Linux arm64 Cortex-A53 linker proof mandatory after transfer."""
-    logs = sorted((product / "linker-commands").glob("*.json"))
-    if not logs:
-        raise ValueError("Linux arm64 link omitted its Cortex-A53 erratum proof")
-    for path in logs:
-        record = read_json(path)
-        if record.get("final_exit_code") != 0 or "--fix-cortex-a53-843419" not in record.get("final_command", ()):
-            raise ValueError(f"Linux arm64 erratum-fixing link did not finish: {path}")
+def linux_link_records(directory):
+    """Read the exact successful-link evidence set staged by the lane launcher."""
+    paths = sorted(directory.glob("*.json"))
+    if not paths or any(path.is_symlink() or not path.is_file() for path in paths):
+        raise ValueError(f"missing or invalid Linux link receipts: {directory}")
+    return [read_json(path) for path in paths]
+
+
+def linux_link_environment(env, target, root, work, tools):
+    """Bind the launcher to its target, exact work lane and inventoried driver."""
+    zig = env.get("BARRY_REAL_ZIG")
+    if not isinstance(zig, str):
+        raise ValueError("Linux Zig driver identity missing")
+    path = PurePosixPath(zig)
+    triple = target.split(".", 1)[0].replace("-linux-", "-unknown-linux-", 1)
+    linker = "CARGO_TARGET_" + triple.upper().replace("-", "_") + "_LINKER"
+    linkers = {name: value for name, value in env.items() if name.startswith("CARGO_TARGET_") and name.endswith("_LINKER")}
+    if (not path.is_absolute() or path.as_posix() != zig or ".." in path.parts
+            or not (zig in tools or path.is_relative_to(root) and path.relative_to(root).as_posix() in tools)
+            or env.get("BARRY_ZIG_LINK_TARGET") != target
+            or env.get("BARRY_ZIG_LINK_LOGS") != (work / "linker-logs").as_posix()
+            or env.get("CARGO_ZIGBUILD_ZIG_PATH") != (work / "zig-driver").as_posix()
+            or linkers != {linker: (work / "zig-clang").as_posix()}
+            or env.get("CARGO_TARGET_DIR") != (work / "cargo").as_posix()):
+        raise ValueError("Linux Zig driver differs from its pinned lane")
+    return zig
+
+
+def linux_producer_lane(key, commands, tools):
+    """Recover the producer-relative lane without opening any producer paths."""
+    definition = targets()[key]
+    target = definition["triple"].split("-")[0] + "-linux-gnu." + definition["minimum"]
+    rows = [row for row in commands if row.get("lane") == key and row.get("purpose") == "compile"]
+    if len(rows) != 1:
+        raise ValueError("Linux native link requires exactly one compile lane")
+    row, = rows
+    log = PurePosixPath(row["log"])
+    env = row["environment"]
+    cargo = PurePosixPath(env.get("CARGO_TARGET_DIR", ""))
+    if (len(log.parts) != 5 or log.parts[:2] != ("build", "logs") or log.parts[-2:] != (key, "build.log")
+            or not cargo.is_absolute() or ".." in cargo.parts
+            or cargo.parts[-5:] != ("build", "work", log.parts[2], key, "cargo")):
+        raise ValueError("Linux native link evidence names the wrong generation")
+    work = cargo.parent
+    zig = linux_link_environment(env, target, cargo.parents[4], work, tools)
+    return target, zig, cargo / definition["triple"] / "release/deps/libbarry.so"
+
+
+def validate_linux_product(directory, key, commands, tools):
+    """Require the final Linux link receipt for the exact shared-library output."""
+    from zig_link import validate_record
+
+    target, zig, output = linux_producer_lane(key, commands, tools)
+    records = linux_link_records(directory)
+    if len(records) != 1 or validate_record(records[0], target=target, zig=zig) != output.as_posix():
+        raise ValueError("Linux shared link evidence names the wrong output")
 
 
 def ios_link_settings(flags):
@@ -636,14 +686,10 @@ class NativeBuild:
         from build import write_json
         write_json(destination / "link-settings.json", {"target": key, "triple": triple, "native_static_libs": self.link_flags[key]})
         copy(ROOT / "bindings/c/barry.h", destination / "barry.h")
-        if key == "linux-arm64":
-            logs = sorted((work / "linker-logs").glob("*.json"))
-            if not logs:
-                raise ValueError("Linux arm64 link omitted its Cortex-A53 erratum proof")
-            for path in logs:
-                record = read_json(path)
-                if record.get("final_exit_code") != 0 or "--fix-cortex-a53-843419" not in record.get("final_command", ()):
-                    raise ValueError(f"Linux arm64 erratum-fixing link did not finish: {path}")
+        if target["family"] == "zig":
+            commands = self.builder.commands_for((key,))
+            validate_linux_product(work / "linker-logs", key, commands, self.tools.inventories[key])
+            for path in sorted((work / "linker-logs").glob("*.json")):
                 copy(path, destination / "linker-commands" / path.name)
         if target["family"] == "mingw" and not self.flutter_only:
             self.windows_imports(target, work, destination, env)

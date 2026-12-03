@@ -13,7 +13,7 @@
 use crate::algorithm::*;
 
 /// Multiply byte-valued field elements in ECC200 GF(256); zero is handled before logarithm lookup.
-pub fn barry_core__dm_mul(a: i64, b: i64) -> i64 {
+pub fn barry_core_dm_mul(a: i64, b: i64) -> i64 {
     if (a == 0_i64) || (b == 0_i64) {
         return 0_i64;
     }
@@ -21,7 +21,7 @@ pub fn barry_core__dm_mul(a: i64, b: i64) -> i64 {
 }
 
 /// Divide field elements using logarithms; zero numerator returns zero and callers must supply a nonzero divisor.
-pub fn barry_core__dm_div(a: i64, b: i64) -> i64 {
+pub fn barry_core_dm_div(a: i64, b: i64) -> i64 {
     if a == 0_i64 {
         return 0_i64;
     }
@@ -132,21 +132,21 @@ impl DmMatrixDecoder {
     pub fn new() -> Self {
         let mut __field_payload: crate::buffers::I64Buffer = crate::buffers::empty_i64();
         let mut __field_utf8: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__cells: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__visited: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__words: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__unknown: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__data: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__block: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__erasures: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__syndrome: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__modified: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__locator: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__erase_locator: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__previous: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__saved: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__roots: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__equations: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_cells: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_visited: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_words: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_unknown: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_data: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_block: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_erasures: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_syndrome: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_modified: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_locator: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_erase_locator: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_previous: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_saved: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_roots: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_equations: crate::buffers::I64Buffer = crate::buffers::empty_i64();
         let mut __field_payload_length = 0;
         let mut __field_utf8_length = 0;
         let mut __field_has_text = false;
@@ -165,36 +165,36 @@ impl DmMatrixDecoder {
         let mut __field_complete = false;
         let mut __field_stop_code = 0;
         let mut __field_error_code = 0;
-        let mut __field__deadline = 0.0;
-        let mut __field__nr = 0;
-        let mut __field__nc = 0;
-        let mut __field__word_count = 0;
-        let mut __field__total = 0;
-        let mut __field__data_count = 0;
-        let mut __field__position = 0;
-        let mut __field__text_start = 0;
-        let mut __field__active_eci = 0;
-        let mut __field__text_available = false;
-        let mut __field__block_corrections = 0;
+        let mut __field_deadline = 0.0;
+        let mut __field_nr = 0;
+        let mut __field_nc = 0;
+        let mut __field_word_count = 0;
+        let mut __field_total = 0;
+        let mut __field_data_count = 0;
+        let mut __field_position = 0;
+        let mut __field_text_start = 0;
+        let mut __field_active_eci = 0;
+        let mut __field_text_available = false;
+        let mut __field_block_corrections = 0;
         let mut __field_closed = false;
         '__ctor_16: {
             __field_payload = crate::buffers::filled_i64(0_i64, usize::try_from(4096_i64).expect("negative capacity"));
             __field_utf8 = crate::buffers::filled_i64(0_i64, usize::try_from(8192_i64).expect("negative capacity"));
-            __field__cells = crate::buffers::filled_i64(0_i64, usize::try_from(17424_i64).expect("negative capacity"));
-            __field__visited = crate::buffers::filled_i64(0_i64, usize::try_from(17424_i64).expect("negative capacity"));
-            __field__words = crate::buffers::filled_i64(0_i64, usize::try_from(2178_i64).expect("negative capacity"));
-            __field__unknown = crate::buffers::filled_i64(0_i64, usize::try_from(2178_i64).expect("negative capacity"));
-            __field__data = crate::buffers::filled_i64(0_i64, usize::try_from(1558_i64).expect("negative capacity"));
-            __field__block = crate::buffers::filled_i64(0_i64, usize::try_from(255_i64).expect("negative capacity"));
-            __field__erasures = crate::buffers::filled_i64(0_i64, usize::try_from(68_i64).expect("negative capacity"));
-            __field__syndrome = crate::buffers::filled_i64(0_i64, usize::try_from(68_i64).expect("negative capacity"));
-            __field__modified = crate::buffers::filled_i64(0_i64, usize::try_from(68_i64).expect("negative capacity"));
-            __field__locator = crate::buffers::filled_i64(0_i64, usize::try_from(69_i64).expect("negative capacity"));
-            __field__erase_locator = crate::buffers::filled_i64(0_i64, usize::try_from(69_i64).expect("negative capacity"));
-            __field__previous = crate::buffers::filled_i64(0_i64, usize::try_from(69_i64).expect("negative capacity"));
-            __field__saved = crate::buffers::filled_i64(0_i64, usize::try_from(69_i64).expect("negative capacity"));
-            __field__roots = crate::buffers::filled_i64(0_i64, usize::try_from(68_i64).expect("negative capacity"));
-            __field__equations = crate::buffers::filled_i64(0_i64, usize::try_from(4692_i64).expect("negative capacity"));
+            __field_cells = crate::buffers::filled_i64(0_i64, usize::try_from(17424_i64).expect("negative capacity"));
+            __field_visited = crate::buffers::filled_i64(0_i64, usize::try_from(17424_i64).expect("negative capacity"));
+            __field_words = crate::buffers::filled_i64(0_i64, usize::try_from(2178_i64).expect("negative capacity"));
+            __field_unknown = crate::buffers::filled_i64(0_i64, usize::try_from(2178_i64).expect("negative capacity"));
+            __field_data = crate::buffers::filled_i64(0_i64, usize::try_from(1558_i64).expect("negative capacity"));
+            __field_block = crate::buffers::filled_i64(0_i64, usize::try_from(255_i64).expect("negative capacity"));
+            __field_erasures = crate::buffers::filled_i64(0_i64, usize::try_from(68_i64).expect("negative capacity"));
+            __field_syndrome = crate::buffers::filled_i64(0_i64, usize::try_from(68_i64).expect("negative capacity"));
+            __field_modified = crate::buffers::filled_i64(0_i64, usize::try_from(68_i64).expect("negative capacity"));
+            __field_locator = crate::buffers::filled_i64(0_i64, usize::try_from(69_i64).expect("negative capacity"));
+            __field_erase_locator = crate::buffers::filled_i64(0_i64, usize::try_from(69_i64).expect("negative capacity"));
+            __field_previous = crate::buffers::filled_i64(0_i64, usize::try_from(69_i64).expect("negative capacity"));
+            __field_saved = crate::buffers::filled_i64(0_i64, usize::try_from(69_i64).expect("negative capacity"));
+            __field_roots = crate::buffers::filled_i64(0_i64, usize::try_from(68_i64).expect("negative capacity"));
+            __field_equations = crate::buffers::filled_i64(0_i64, usize::try_from(4692_i64).expect("negative capacity"));
             __field_payload_length = 0_i64;
             __field_utf8_length = 0_i64;
             __field_has_text = false;
@@ -213,37 +213,37 @@ impl DmMatrixDecoder {
             __field_complete = true;
             __field_stop_code = 0_i64;
             __field_error_code = 0_i64;
-            __field__deadline = 0.0_f64;
-            __field__nr = 0_i64;
-            __field__nc = 0_i64;
-            __field__word_count = 0_i64;
-            __field__total = 0_i64;
-            __field__data_count = 0_i64;
-            __field__position = 0_i64;
-            __field__text_start = 0_i64;
-            __field__active_eci = -1_i64;
-            __field__text_available = true;
-            __field__block_corrections = 0_i64;
+            __field_deadline = 0.0_f64;
+            __field_nr = 0_i64;
+            __field_nc = 0_i64;
+            __field_word_count = 0_i64;
+            __field_total = 0_i64;
+            __field_data_count = 0_i64;
+            __field_position = 0_i64;
+            __field_text_start = 0_i64;
+            __field_active_eci = -1_i64;
+            __field_text_available = true;
+            __field_block_corrections = 0_i64;
             __field_closed = false;
         }
         DmMatrixDecoder {
             payload: __field_payload,
             utf8: __field_utf8,
-            _cells: __field__cells,
-            _visited: __field__visited,
-            _words: __field__words,
-            _unknown: __field__unknown,
-            _data: __field__data,
-            _block: __field__block,
-            _erasures: __field__erasures,
-            _syndrome: __field__syndrome,
-            _modified: __field__modified,
-            _locator: __field__locator,
-            _erase_locator: __field__erase_locator,
-            _previous: __field__previous,
-            _saved: __field__saved,
-            _roots: __field__roots,
-            _equations: __field__equations,
+            _cells: __field_cells,
+            _visited: __field_visited,
+            _words: __field_words,
+            _unknown: __field_unknown,
+            _data: __field_data,
+            _block: __field_block,
+            _erasures: __field_erasures,
+            _syndrome: __field_syndrome,
+            _modified: __field_modified,
+            _locator: __field_locator,
+            _erase_locator: __field_erase_locator,
+            _previous: __field_previous,
+            _saved: __field_saved,
+            _roots: __field_roots,
+            _equations: __field_equations,
             payload_length: __field_payload_length,
             utf8_length: __field_utf8_length,
             has_text: __field_has_text,
@@ -262,17 +262,17 @@ impl DmMatrixDecoder {
             complete: __field_complete,
             stop_code: __field_stop_code,
             error_code: __field_error_code,
-            _deadline: __field__deadline,
-            _nr: __field__nr,
-            _nc: __field__nc,
-            _word_count: __field__word_count,
-            _total: __field__total,
-            _data_count: __field__data_count,
-            _position: __field__position,
-            _text_start: __field__text_start,
-            _active_eci: __field__active_eci,
-            _text_available: __field__text_available,
-            _block_corrections: __field__block_corrections,
+            _deadline: __field_deadline,
+            _nr: __field_nr,
+            _nc: __field_nc,
+            _word_count: __field_word_count,
+            _total: __field_total,
+            _data_count: __field_data_count,
+            _position: __field_position,
+            _text_start: __field_text_start,
+            _active_eci: __field_active_eci,
+            _text_available: __field_text_available,
+            _block_corrections: __field_block_corrections,
             closed: __field_closed,
         }
     }
@@ -304,6 +304,7 @@ impl DmMatrixDecoder {
     }
 
     /// Permanently close this backend; frontend/decoder output is reset where applicable. Further processing is invalid.
+    #[cfg(test)]
     pub fn close(&mut self) {
         self._reset_output();
         { let __barry_value = true; self.closed = __barry_value; };
@@ -326,8 +327,6 @@ impl DmMatrixDecoder {
         let rc: i64 = dm_layout(layout, 4_i64);
         { let __barry_value = rows - (2_i64 * ({ let __barry_left: i64 = rows; let __barry_right: i64 = rr; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } })); self._nr = __barry_value; };
         { let __barry_value = columns - (2_i64 * ({ let __barry_left: i64 = columns; let __barry_right: i64 = rc; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } })); self._nc = __barry_value; };
-        let mut y: i64 = 0_i64;
-        let mut x: i64 = 0_i64;
         let _by: i64 = 0_i64;
         let _bx: i64 = 0_i64;
         let _side: i64 = 0_i64;
@@ -361,8 +360,8 @@ impl DmMatrixDecoder {
                     let mut known: i64 = 0_i64;
                     let mut errors: i64 = 0_i64;
                     for k in 0_i64..count {
-                        y = by;
-                        x = bx + k;
+                        let mut y: i64 = by;
+                        let mut x: i64 = bx + k;
                         let mut expected: i64 = 1_i64 - ({ let __barry_left: i64 = k; let __barry_right: i64 = 2_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } });
                         if side == 1_i64 {
                             y = (by + rr) - 1_i64;
@@ -578,7 +577,7 @@ impl DmMatrixDecoder {
             let x: i64 = dm_gf_exp(k + 1_i64);
             let mut value: i64 = 0_i64;
             for j in 0_i64..length {
-                value = barry_core__dm_mul(value, x) ^ to_i64(&(to_i64(&(self._block[crate::numeric::checked_scratch_index(j)]))));
+                value = barry_core_dm_mul(value, x) ^ to_i64(&(to_i64(&(self._block[crate::numeric::checked_scratch_index(j)]))));
             }
             { let __barry_value = value; let __barry_index = crate::numeric::checked_scratch_index(k); self._syndrome[__barry_index] = __barry_value; };
             if value != 0_i64 {
@@ -603,7 +602,6 @@ impl DmMatrixDecoder {
         let _i: i64 = 0_i64;
         let _j: i64 = 0_i64;
         let _k: i64 = 0_i64;
-        let mut position: i64 = 0_i64;
         let _pivot: i64 = 0_i64;
         for i in 0_i64..69_i64 {
             { let __barry_value = 0_i64; let __barry_index = crate::numeric::checked_scratch_index(i); self._erase_locator[__barry_index] = __barry_value; };
@@ -617,7 +615,7 @@ impl DmMatrixDecoder {
             x = dm_gf_exp({ let __barry_left: i64 = (length - 1_i64) - to_i64(&(to_i64(&(self._erasures[crate::numeric::checked_scratch_index(i)])))); let __barry_right: i64 = 255_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } });
             let mut j: i64 = degree + 1_i64;
             while j > 0_i64 {
-                { let __barry_value = to_i64(&(to_i64(&(self._erase_locator[crate::numeric::checked_scratch_index(j)])))) ^ barry_core__dm_mul(x, to_i64(&(to_i64(&(self._erase_locator[crate::numeric::checked_scratch_index(j - 1_i64)]))))); let __barry_index = crate::numeric::checked_scratch_index(j); self._erase_locator[__barry_index] = __barry_value; };
+                { let __barry_value = to_i64(&(to_i64(&(self._erase_locator[crate::numeric::checked_scratch_index(j)])))) ^ barry_core_dm_mul(x, to_i64(&(to_i64(&(self._erase_locator[crate::numeric::checked_scratch_index(j - 1_i64)]))))); let __barry_index = crate::numeric::checked_scratch_index(j); self._erase_locator[__barry_index] = __barry_value; };
                 j -= 1 as i64;
             }
             degree += 1_i64;
@@ -626,7 +624,7 @@ impl DmMatrixDecoder {
         for k in erasures..ec {
             value = 0_i64;
             for j in 0_i64..(erasures + 1_i64) {
-                value ^= barry_core__dm_mul(to_i64(&(to_i64(&(self._erase_locator[crate::numeric::checked_scratch_index(j)])))), to_i64(&(to_i64(&(self._syndrome[crate::numeric::checked_scratch_index(k - j)])))));
+                value ^= barry_core_dm_mul(to_i64(&(to_i64(&(self._erase_locator[crate::numeric::checked_scratch_index(j)])))), to_i64(&(to_i64(&(self._syndrome[crate::numeric::checked_scratch_index(k - j)])))));
             }
             { let __barry_value = value; let __barry_index = crate::numeric::checked_scratch_index(k - erasures); self._modified[__barry_index] = __barry_value; };
         }
@@ -642,7 +640,7 @@ impl DmMatrixDecoder {
             }
             let mut discrepancy: i64 = to_i64(&(to_i64(&(self._modified[crate::numeric::checked_scratch_index(k)]))));
             for j in 1_i64..(degree + 1_i64) {
-                discrepancy ^= barry_core__dm_mul(to_i64(&(to_i64(&(self._locator[crate::numeric::checked_scratch_index(j)])))), to_i64(&(to_i64(&(self._modified[crate::numeric::checked_scratch_index(k - j)])))));
+                discrepancy ^= barry_core_dm_mul(to_i64(&(to_i64(&(self._locator[crate::numeric::checked_scratch_index(j)])))), to_i64(&(to_i64(&(self._modified[crate::numeric::checked_scratch_index(k - j)])))));
             }
             if discrepancy == 0_i64 {
                 shift += 1_i64;
@@ -650,9 +648,9 @@ impl DmMatrixDecoder {
                 for j in 0_i64..69_i64 {
                     { let __barry_value = to_i64(&(self._locator[crate::numeric::checked_scratch_index(j)])); let __barry_index = crate::numeric::checked_scratch_index(j); self._saved[__barry_index] = __barry_value; };
                 }
-                factor = barry_core__dm_div(discrepancy, last);
+                factor = barry_core_dm_div(discrepancy, last);
                 for j in shift..(ec + 1_i64) {
-                    { let __barry_value = to_i64(&(to_i64(&(self._locator[crate::numeric::checked_scratch_index(j)])))) ^ barry_core__dm_mul(factor, to_i64(&(to_i64(&(self._previous[crate::numeric::checked_scratch_index(j - shift)]))))); let __barry_index = crate::numeric::checked_scratch_index(j); self._locator[__barry_index] = __barry_value; };
+                    { let __barry_value = to_i64(&(to_i64(&(self._locator[crate::numeric::checked_scratch_index(j)])))) ^ barry_core_dm_mul(factor, to_i64(&(to_i64(&(self._previous[crate::numeric::checked_scratch_index(j - shift)]))))); let __barry_index = crate::numeric::checked_scratch_index(j); self._locator[__barry_index] = __barry_value; };
                 }
                 if (2_i64 * degree) <= k {
                     degree = (k + 1_i64) - degree;
@@ -675,7 +673,7 @@ impl DmMatrixDecoder {
         }
         for i in 0_i64..(degree + 1_i64) {
             for j in 0_i64..(erasures + 1_i64) {
-                { let __barry_value = to_i64(&(to_i64(&(self._locator[crate::numeric::checked_scratch_index(i + j)])))) ^ barry_core__dm_mul(to_i64(&(to_i64(&(self._saved[crate::numeric::checked_scratch_index(i)])))), to_i64(&(to_i64(&(self._erase_locator[crate::numeric::checked_scratch_index(j)]))))); let __barry_index = crate::numeric::checked_scratch_index(i + j); self._locator[__barry_index] = __barry_value; };
+                { let __barry_value = to_i64(&(to_i64(&(self._locator[crate::numeric::checked_scratch_index(i + j)])))) ^ barry_core_dm_mul(to_i64(&(to_i64(&(self._saved[crate::numeric::checked_scratch_index(i)])))), to_i64(&(to_i64(&(self._erase_locator[crate::numeric::checked_scratch_index(j)]))))); let __barry_index = crate::numeric::checked_scratch_index(i + j); self._locator[__barry_index] = __barry_value; };
             }
         }
         degree += erasures;
@@ -691,7 +689,7 @@ impl DmMatrixDecoder {
             value = to_i64(&(to_i64(&(self._locator[crate::numeric::checked_scratch_index(degree)]))));
             let mut j: i64 = degree - 1_i64;
             while j > (-1_i64) {
-                value = barry_core__dm_mul(value, x) ^ to_i64(&(to_i64(&(self._locator[crate::numeric::checked_scratch_index(j)]))));
+                value = barry_core_dm_mul(value, x) ^ to_i64(&(to_i64(&(self._locator[crate::numeric::checked_scratch_index(j)]))));
                 j -= 1 as i64;
             }
             if value == 0_i64 {
@@ -710,7 +708,7 @@ impl DmMatrixDecoder {
             value = x;
             for j in 0_i64..degree {
                 { let __barry_value = value; let __barry_index = crate::numeric::checked_scratch_index((j * 69_i64) + i); self._equations[__barry_index] = __barry_value; };
-                value = barry_core__dm_mul(value, x);
+                value = barry_core_dm_mul(value, x);
             }
             { let __barry_value = to_i64(&(self._syndrome[crate::numeric::checked_scratch_index(i)])); let __barry_index = crate::numeric::checked_scratch_index((i * 69_i64) + degree); self._equations[__barry_index] = __barry_value; };
         }
@@ -734,14 +732,14 @@ impl DmMatrixDecoder {
             }
             value = to_i64(&(to_i64(&(self._equations[crate::numeric::checked_scratch_index((pivot * 69_i64) + pivot)]))));
             for j in pivot..(degree + 1_i64) {
-                { let __barry_value = barry_core__dm_div(to_i64(&(to_i64(&(self._equations[crate::numeric::checked_scratch_index((pivot * 69_i64) + j)])))), value); let __barry_index = crate::numeric::checked_scratch_index((pivot * 69_i64) + j); self._equations[__barry_index] = __barry_value; };
+                { let __barry_value = barry_core_dm_div(to_i64(&(to_i64(&(self._equations[crate::numeric::checked_scratch_index((pivot * 69_i64) + j)])))), value); let __barry_index = crate::numeric::checked_scratch_index((pivot * 69_i64) + j); self._equations[__barry_index] = __barry_value; };
             }
             for i in 0_i64..degree {
                 if i != pivot {
                     factor = to_i64(&(to_i64(&(self._equations[crate::numeric::checked_scratch_index((i * 69_i64) + pivot)]))));
                     if factor != 0_i64 {
                         for j in pivot..(degree + 1_i64) {
-                            { let __barry_value = to_i64(&(to_i64(&(self._equations[crate::numeric::checked_scratch_index((i * 69_i64) + j)])))) ^ barry_core__dm_mul(factor, to_i64(&(to_i64(&(self._equations[crate::numeric::checked_scratch_index((pivot * 69_i64) + j)]))))); let __barry_index = crate::numeric::checked_scratch_index((i * 69_i64) + j); self._equations[__barry_index] = __barry_value; };
+                            { let __barry_value = to_i64(&(to_i64(&(self._equations[crate::numeric::checked_scratch_index((i * 69_i64) + j)])))) ^ barry_core_dm_mul(factor, to_i64(&(to_i64(&(self._equations[crate::numeric::checked_scratch_index((pivot * 69_i64) + j)]))))); let __barry_index = crate::numeric::checked_scratch_index((i * 69_i64) + j); self._equations[__barry_index] = __barry_value; };
                         }
                     }
                 }
@@ -750,7 +748,7 @@ impl DmMatrixDecoder {
         for i in 0_i64..degree {
             value = to_i64(&(to_i64(&(self._equations[crate::numeric::checked_scratch_index((i * 69_i64) + degree)]))));
             if value != 0_i64 {
-                position = to_i64(&(to_i64(&(self._roots[crate::numeric::checked_scratch_index(i)]))));
+                let position: i64 = to_i64(&(to_i64(&(self._roots[crate::numeric::checked_scratch_index(i)]))));
                 { let __barry_value = to_i64(&(to_i64(&(self._block[crate::numeric::checked_scratch_index(position)])))) ^ value; let __barry_index = crate::numeric::checked_scratch_index(position); self._block[__barry_index] = __barry_value; };
                 self._block_corrections += 1_i64;
             }
@@ -1056,7 +1054,7 @@ impl DmMatrixDecoder {
             }
             for index in 0_i64..3_i64 {
                 let value: i64 = if index == 0_i64 { { let __barry_left: i64 = combined; let __barry_right: i64 = 1600_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } } } else { if index == 1_i64 { { let __barry_left: i64 = { let __barry_left: i64 = combined; let __barry_right: i64 = 40_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } }; let __barry_right: i64 = 40_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } } } else { { let __barry_left: i64 = combined; let __barry_right: i64 = 40_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } } } };
-                let mut cp: i64 = -1_i64;
+                let mut cp: i64;
                 if mode == 238_i64 {
                     if value == 0_i64 {
                         cp = 13_i64;

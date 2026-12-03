@@ -12,7 +12,7 @@
 use crate::algorithm::*;
 
 /// Canonicalize four pixel x/y corners into destination[0..8], starting at minimum y/x with positive winding; reject short, nonfinite, tiny or nonconvex input. Destination requires eight elements and can be partially written on rejection.
-pub fn barry_core__dm_canonical(source: &[f64], destination: &mut [f64]) -> bool {
+pub fn barry_core_dm_canonical(source: &[f64], destination: &mut [f64]) -> bool {
     if (source.len() as i64) < 8_i64 {
         return false;
     }
@@ -300,7 +300,7 @@ impl DataMatrixFrontend {
             source_numerics: DmNumerics::new(),
             decoder: DmMatrixDecoder::new(),
             grid_refiner: DataMatrixGridRefiner::new(),
-            regions: barry_core__cnn_region_slots(records, 128_i64),
+            regions: barry_core_cnn_region_slots(records, 128_i64),
             source_rows: Self::zeros_i64(usize::try_from(128_i64).expect("negative capacity")),
             source_columns: Self::zeros_i64(usize::try_from(128_i64).expect("negative capacity")),
             corners: Self::zeros_f64(usize::try_from(8_i64).expect("negative capacity")),
@@ -537,7 +537,6 @@ impl DataMatrixFrontend {
         let sw: i64 = self.source_width;
         let sh: i64 = self.source_height;
         let mut admitted: i64 = 0_i64;
-        let mut y: i64 = 0_i64;
         while self.source_stage < 7_i64 {
             if admitted >= 16_i64 {
                 return false;
@@ -548,7 +547,7 @@ impl DataMatrixFrontend {
             }
             let stop: i64;
             if self.source_stage == 0_i64 {
-                y = self.source_row;
+                let y: i64 = self.source_row;
                 if y >= sh {
                     { let __barry_value = 1_i64; self.source_stage = __barry_value; };
                     continue;
@@ -581,7 +580,7 @@ impl DataMatrixFrontend {
                 { let __barry_value = 2_i64; self.source_stage = __barry_value; };
                 { let __barry_value = 0_i64; self.source_row = __barry_value; };
             } else if self.source_stage == 2_i64 {
-                y = self.source_row;
+                let y: i64 = self.source_row;
                 if y >= sh {
                     { let __barry_value = 3_i64; self.source_stage = __barry_value; };
                     { let __barry_value = 0_i64; self.source_index = __barry_value; };
@@ -785,7 +784,7 @@ impl DataMatrixFrontend {
                 b = to_i64(&(to_i64(&(self.hull[crate::numeric::checked_scratch_index({ let __barry_left: i64 = i + 1_i64; let __barry_right: i64 = used; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } })]))));
                 dx = to_f64(&(to_f64(&(self.hull_points[crate::numeric::checked_scratch_index(2_i64 * b)])))) - to_f64(&(to_f64(&(self.hull_points[crate::numeric::checked_scratch_index(2_i64 * a)]))));
                 dy = to_f64(&(to_f64(&(self.hull_points[crate::numeric::checked_scratch_index((2_i64 * b) + 1_i64)])))) - to_f64(&(to_f64(&(self.hull_points[crate::numeric::checked_scratch_index((2_i64 * a) + 1_i64)]))));
-                let mut length: f64 = 0.0_f64;
+                let length: f64;
                 if side == 0_i64 {
                     length = sqrt((dx * dx) + (dy * dy));
                     { let __barry_value = length; let __barry_index = crate::numeric::checked_scratch_index(2_i64 * i); self.gray[__barry_index] = __barry_value; };
@@ -803,7 +802,7 @@ impl DataMatrixFrontend {
                     }
                 }
                 if distinct {
-                    let mut support: f64 = 0.0_f64;
+                    let support: f64;
                     if side == 0_i64 {
                         let nx: f64 = (dy as f64) / (length as f64);
                         let ny: f64 = ((-dx) as f64) / (length as f64);
@@ -870,7 +869,7 @@ impl DataMatrixFrontend {
             { let __barry_value = (((ac * by) - (ay * bc)) as f64) / (determinant as f64); let __barry_index = crate::numeric::checked_scratch_index(2_i64 * i); self.oriented[__barry_index] = __barry_value; };
             { let __barry_value = (((ax * bc) - (ac * bx)) as f64) / (determinant as f64); let __barry_index = crate::numeric::checked_scratch_index((2_i64 * i) + 1_i64); self.oriented[__barry_index] = __barry_value; };
         }
-        return barry_core__dm_canonical(&self.oriented, &mut self.proposal);
+        return barry_core_dm_canonical(&self.oriented, &mut self.proposal);
     }
 
     /// Infer a physical solid-border L proposal from component support and image observations.
@@ -1102,7 +1101,7 @@ impl DataMatrixFrontend {
                 { let __barry_value = (cy + (ax * va)) + (bx * vb); let __barry_index = crate::numeric::checked_scratch_index(5_i64); self.oriented[__barry_index] = __barry_value; };
                 { let __barry_value = cx - (by * vb); let __barry_index = crate::numeric::checked_scratch_index(6_i64); self.oriented[__barry_index] = __barry_value; };
                 { let __barry_value = cy + (bx * vb); let __barry_index = crate::numeric::checked_scratch_index(7_i64); self.oriented[__barry_index] = __barry_value; };
-                if barry_core__dm_canonical(&self.oriented, &mut self.best_corners) {
+                if barry_core_dm_canonical(&self.oriented, &mut self.best_corners) {
                     for k in 0_i64..8_i64 {
                         { let __barry_value = to_f64(&(to_f64(&(self.best_corners[crate::numeric::checked_scratch_index(k)])))); let __barry_index = crate::numeric::checked_scratch_index(k); self.l_proposal[__barry_index] = __barry_value; };
                     }
@@ -1296,7 +1295,7 @@ impl DataMatrixFrontend {
             }
             { let __barry_value = (to_f64(&(to_f64(&(self.l_refined[crate::numeric::checked_scratch_index(0_i64)])))) + to_f64(&(to_f64(&(self.l_refined[crate::numeric::checked_scratch_index(4_i64)]))))) - x; let __barry_index = crate::numeric::checked_scratch_index(2_i64); self.l_refined[__barry_index] = __barry_value; };
             { let __barry_value = (to_f64(&(to_f64(&(self.l_refined[crate::numeric::checked_scratch_index(1_i64)])))) + to_f64(&(to_f64(&(self.l_refined[crate::numeric::checked_scratch_index(5_i64)]))))) - y; let __barry_index = crate::numeric::checked_scratch_index(3_i64); self.l_refined[__barry_index] = __barry_value; };
-            if !{  barry_core__dm_canonical(&self.l_refined, &mut self.proposal) } {
+            if !{  barry_core_dm_canonical(&self.l_refined, &mut self.proposal) } {
                 continue;
             }
             if !self._prove_fragment_l(pixels.clone(), width, height, stride, deadline) {
@@ -1305,7 +1304,7 @@ impl DataMatrixFrontend {
                 }
                 continue;
             }
-            if !{  barry_core__dm_canonical(&self.l_refined, &mut self.l_proposal) } {
+            if !{  barry_core_dm_canonical(&self.l_refined, &mut self.l_proposal) } {
                 continue;
             }
             let mut nearest: f64 = 1e+300_f64;
@@ -1375,7 +1374,6 @@ impl DataMatrixFrontend {
             let mut count: i64 = 0_i64;
             let mut dark_quiet: i64 = 0_i64;
             let mut light_quiet: i64 = 0_i64;
-            let mut foreground: i64 = 0_i64;
             for track in 0_i64..24_i64 {
                 let along: f64 = (0.06_f64 + (((0.88_f64 * (to_f64(&(track)) + (0.23_f64 * to_f64(&(({ let __barry_left: i64 = track; let __barry_right: i64 = 3_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } })))))) as f64) / (23.46_f64 as f64))) * length;
                 { let __barry_value = along; let __barry_index = crate::numeric::checked_scratch_index(track); self.alongs[__barry_index] = __barry_value; };
@@ -1406,7 +1404,7 @@ impl DataMatrixFrontend {
                 { let __barry_value = if dark_quiet > light_quiet { 1_i64 } else { 0_i64 }; self.polarity = __barry_value; };
             }
             if inner {
-                foreground = if self.source_pass == 0_i64 { dark_quiet } else { light_quiet };
+                let foreground: i64 = if self.source_pass == 0_i64 { dark_quiet } else { light_quiet };
                 if (foreground * 6_i64) < (24_i64 * 5_i64) {
                     return false;
                 }
@@ -1444,7 +1442,7 @@ impl DataMatrixFrontend {
             { let __barry_value = (((ac * by) - (ay * bc)) as f64) / (determinant as f64); let __barry_index = crate::numeric::checked_scratch_index(2_i64 * i); self.oriented[__barry_index] = __barry_value; };
             { let __barry_value = (((ax * bc) - (ac * bx)) as f64) / (determinant as f64); let __barry_index = crate::numeric::checked_scratch_index((2_i64 * i) + 1_i64); self.oriented[__barry_index] = __barry_value; };
         }
-        return barry_core__dm_canonical(&self.oriented, &mut self.proposal);
+        return barry_core_dm_canonical(&self.oriented, &mut self.proposal);
     }
 
     /// Refit the two solid L borders from image tracks rather than accepting coarse component extents.
@@ -1494,7 +1492,7 @@ impl DataMatrixFrontend {
             dy /= length;
             nx = dy;
             ny = -dx;
-            let mut radius: f64 = 0.0_f64;
+            let radius: f64;
             if edge == 2_i64 {
                 radius = self.l_depth_bottom;
             } else {
@@ -1562,7 +1560,7 @@ impl DataMatrixFrontend {
             { let __barry_value = (((ac * by) - (ay * bc)) as f64) / (determinant as f64); let __barry_index = crate::numeric::checked_scratch_index(2_i64 * i); self.oriented[__barry_index] = __barry_value; };
             { let __barry_value = (((ax * bc) - (ac * bx)) as f64) / (determinant as f64); let __barry_index = crate::numeric::checked_scratch_index((2_i64 * i) + 1_i64); self.oriented[__barry_index] = __barry_value; };
         }
-        if !{  barry_core__dm_canonical(&self.oriented, &mut self.proposal) } {
+        if !{  barry_core_dm_canonical(&self.oriented, &mut self.proposal) } {
             return false;
         }
         let rotation: i64 = { let __barry_left: i64 = self.l_clock_corner + 3_i64; let __barry_right: i64 = 4_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } };
@@ -1584,7 +1582,6 @@ impl DataMatrixFrontend {
             let _coordinate: i64 = 0_i64;
             let _rotation: i64 = 0_i64;
             let _corner: i64 = 0_i64;
-            let mut candidate: i64 = 0_i64;
             for coordinate in 0_i64..8_i64 {
                 if to_f64(&(to_f64(&(self.coarse_proposal[crate::numeric::checked_scratch_index(coordinate)])))) != to_f64(&(to_f64(&(self.l_proposal[crate::numeric::checked_scratch_index(coordinate)])))) {
                     independent = true;
@@ -1599,7 +1596,7 @@ impl DataMatrixFrontend {
                         if corner == self.l_clock_corner {
                             continue;
                         }
-                        candidate = { let __barry_left: i64 = corner + rotation; let __barry_right: i64 = 4_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } };
+                        let candidate: i64 = { let __barry_left: i64 = corner + rotation; let __barry_right: i64 = 4_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } };
                         let delta_x: f64 = to_f64(&(to_f64(&(self.l_refined[crate::numeric::checked_scratch_index(2_i64 * corner)])))) - to_f64(&(to_f64(&(self.coarse_proposal[crate::numeric::checked_scratch_index(2_i64 * candidate)]))));
                         let delta_y: f64 = to_f64(&(to_f64(&(self.l_refined[crate::numeric::checked_scratch_index((2_i64 * corner) + 1_i64)])))) - to_f64(&(to_f64(&(self.coarse_proposal[crate::numeric::checked_scratch_index((2_i64 * candidate) + 1_i64)]))));
                         distance += (delta_x * delta_x) + (delta_y * delta_y);
@@ -1609,10 +1606,10 @@ impl DataMatrixFrontend {
                         matched_rotation = rotation;
                     }
                 }
-                candidate = { let __barry_left: i64 = self.l_clock_corner + matched_rotation; let __barry_right: i64 = 4_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } };
+                let candidate: i64 = { let __barry_left: i64 = self.l_clock_corner + matched_rotation; let __barry_right: i64 = 4_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } };
                 { let __barry_value = to_f64(&(to_f64(&(self.coarse_proposal[crate::numeric::checked_scratch_index(2_i64 * candidate)])))); let __barry_index = crate::numeric::checked_scratch_index(2_i64 * self.l_clock_corner); self.l_refined[__barry_index] = __barry_value; };
                 { let __barry_value = to_f64(&(to_f64(&(self.coarse_proposal[crate::numeric::checked_scratch_index((2_i64 * candidate) + 1_i64)])))); let __barry_index = crate::numeric::checked_scratch_index((2_i64 * self.l_clock_corner) + 1_i64); self.l_refined[__barry_index] = __barry_value; };
-                return barry_core__dm_canonical(&self.l_refined, &mut self.proposal);
+                return barry_core_dm_canonical(&self.l_refined, &mut self.proposal);
             }
         }
         self._orient_l(refined);
@@ -1696,7 +1693,7 @@ impl DataMatrixFrontend {
         let joint_y: f64 = (((ax * bc) - (ac * bx)) as f64) / (determinant as f64);
         { let __barry_value = joint_x; let __barry_index = crate::numeric::checked_scratch_index(2_i64 * self.l_clock_corner); self.l_refined[__barry_index] = __barry_value; };
         { let __barry_value = joint_y; let __barry_index = crate::numeric::checked_scratch_index((2_i64 * self.l_clock_corner) + 1_i64); self.l_refined[__barry_index] = __barry_value; };
-        return barry_core__dm_canonical(&self.l_refined, &mut self.proposal);
+        return barry_core_dm_canonical(&self.l_refined, &mut self.proposal);
     }
 
     /// Map the normalized 144-by-144 symbol frame to the currently oriented image quadrilateral.
@@ -1751,7 +1748,7 @@ impl DataMatrixFrontend {
             return 0_i64;
         }
         if total > 0_i64 {
-            let mut sampled: bool = false;
+            let sampled: bool;
             if homography_stride == 0_i64 {
                 sampled = { let __barry_arg_0 = pixels.clone(); let __barry_arg_1 = width; let __barry_arg_2 = height; let __barry_arg_3 = stride; let __barry_arg_5 = 0_i64; let __barry_arg_7 = sets; let __barry_arg_11 = deadline; self.numerics.sample_projected_sets(__barry_arg_0, __barry_arg_1, __barry_arg_2, __barry_arg_3, &self.homography, __barry_arg_5, &self.catalog_offsets, __barry_arg_7, &mut self.points, &mut self.gray, &mut self.evidence, __barry_arg_11) };
             } else {
@@ -1922,7 +1919,7 @@ impl DataMatrixFrontend {
             { let __barry_value = to_f64(&(to_f64(&(self.oriented[crate::numeric::checked_scratch_index(i)])))); let __barry_index = crate::numeric::checked_scratch_index(i); self.best_corners[__barry_index] = __barry_value; };
         }
         for i in 0_i64..9_i64 {
-            let mut coefficient: f64 = 0.0_f64;
+            let coefficient: f64;
             if homography_slot < 0_i64 {
                 coefficient = to_f64(&(to_f64(&(self.homography[crate::numeric::checked_scratch_index(i)]))));
             } else {
@@ -2101,7 +2098,7 @@ impl DataMatrixFrontend {
         }
         { let __barry_value = (((ac * by) - (ay * bc)) as f64) / (determinant as f64); let __barry_index = crate::numeric::checked_scratch_index(2_i64); self.oriented[__barry_index] = __barry_value; };
         { let __barry_value = (((ax * bc) - (ac * bx)) as f64) / (determinant as f64); let __barry_index = crate::numeric::checked_scratch_index(3_i64); self.oriented[__barry_index] = __barry_value; };
-        if (!{  barry_core__dm_canonical(&self.oriented, &mut self.proposal) }) || (!self._homography(deadline)) {
+        if (!{  barry_core_dm_canonical(&self.oriented, &mut self.proposal) }) || (!self._homography(deadline)) {
             return;
         }
         let error: f64 = self._border(pixels.clone(), width, height, stride, rows, columns, deadline);
@@ -2131,7 +2128,7 @@ impl DataMatrixFrontend {
                     }
                     { let __barry_value = to_f64(&(to_f64(&(self.best_corners[crate::numeric::checked_scratch_index(2_i64)])))); let __barry_index = crate::numeric::checked_scratch_index(2_i64 * self.l_clock_corner); self.l_refined[__barry_index] = __barry_value; };
                     { let __barry_value = to_f64(&(to_f64(&(self.best_corners[crate::numeric::checked_scratch_index(3_i64)])))); let __barry_index = crate::numeric::checked_scratch_index((2_i64 * self.l_clock_corner) + 1_i64); self.l_refined[__barry_index] = __barry_value; };
-                    { let __barry_value = {  barry_core__dm_canonical(&self.l_refined, &mut self.proposal) }; self.classify_refined_available = __barry_value; };
+                    { let __barry_value = {  barry_core_dm_canonical(&self.l_refined, &mut self.proposal) }; self.classify_refined_available = __barry_value; };
                 } else {
                     { let __barry_value = self._refit_l_joint(pixels.clone(), width, height, stride, false, deadline); self.classify_refined_available = __barry_value; };
                 }
@@ -2243,7 +2240,7 @@ impl DataMatrixFrontend {
                 { let __barry_value = joint_x; let __barry_index = crate::numeric::checked_scratch_index(2_i64 * planned); self.catalog_joints[__barry_index] = __barry_value; };
                 { let __barry_value = joint_y; let __barry_index = crate::numeric::checked_scratch_index((2_i64 * planned) + 1_i64); self.catalog_joints[__barry_index] = __barry_value; };
                 selected = -1_i64;
-                if ({  barry_core__dm_canonical(&self.oriented, &mut self.proposal) } && self._homography(deadline)) {
+                if ({  barry_core_dm_canonical(&self.oriented, &mut self.proposal) } && self._homography(deadline)) {
                     selected = layout;
                     for j in 0_i64..9_i64 {
                         { let __barry_value = to_f64(&(to_f64(&(self.homography[crate::numeric::checked_scratch_index(j)])))); let __barry_index = crate::numeric::checked_scratch_index((9_i64 * planned) + j); self.catalog_homographies[__barry_index] = __barry_value; };
@@ -2435,7 +2432,7 @@ impl DataMatrixFrontend {
         for i in 0_i64..9_i64 {
             { let __barry_value = to_f64(&(to_f64(&(self.best_homography[crate::numeric::checked_scratch_index(i)])))); let __barry_index = crate::numeric::checked_scratch_index(i); self.homography[__barry_index] = __barry_value; };
         }
-        return barry_core__dm_canonical(&self.best_corners, &mut self.corners);
+        return barry_core_dm_canonical(&self.best_corners, &mut self.corners);
     }
 
     /// Suppress nearby duplicate geometry and copy accepted localization metadata into the next record-pool slot; this does not prove a payload.
@@ -2546,15 +2543,12 @@ impl DataMatrixFrontend {
         let mut mode: i64 = self.source_threshold_mode;
         let mut next_pass: i64 = -1_i64;
         let mut threshold: f64 = self.source_threshold;
-        let mut global_level: f64 = 0.0_f64;
-        let mut dark_level: f64 = 0.0_f64;
-        let mut light_level: f64 = 0.0_f64;
         if self.source_pass == 0_i64 {
             if mode < 2_i64 {
                 next_pass = 1_i64;
             } else {
-                global_level = self.source_global_threshold;
-                light_level = self.source_light_threshold;
+                let global_level: f64 = self.source_global_threshold;
+                let light_level: f64 = self.source_light_threshold;
                 if (light_level != self.source_baseline_threshold) && (light_level != global_level) {
                     next_pass = 1_i64;
                     threshold = light_level;
@@ -2580,15 +2574,15 @@ impl DataMatrixFrontend {
                 { let __barry_value = to_f64(&(to_f64(&(self.border_state[crate::numeric::checked_scratch_index(2_i64)])))); self.source_light_threshold = __barry_value; };
                 { let __barry_value = true; self.source_thresholds_ready = __barry_value; };
             }
-            global_level = self.source_global_threshold;
+            let global_level: f64 = self.source_global_threshold;
             if (mode == 0_i64) && (global_level != self.source_baseline_threshold) {
                 mode = 1_i64;
                 next_pass = 0_i64;
                 threshold = global_level;
             } else {
                 mode = 2_i64;
-                dark_level = self.source_dark_threshold;
-                light_level = self.source_light_threshold;
+                let dark_level: f64 = self.source_dark_threshold;
+                let light_level: f64 = self.source_light_threshold;
                 if (dark_level != self.source_baseline_threshold) && (dark_level != global_level) {
                     next_pass = 0_i64;
                     threshold = dark_level;
@@ -2697,15 +2691,6 @@ impl DataMatrixFrontend {
         }
         self._visible_prefix(records);
         return self.source_done;
-    }
-
-    /// Drive resumable localization to completion/stop and return the published region count, not a decoded-symbol count.
-    pub(crate) fn locate(&mut self, records: &RecordPool, pixels: BarryGray, width: i64, height: i64, stride: i64, deadline: f64, max_regions: i64) -> i64 {
-        self.start_locate(pixels.clone(), width, height, stride, deadline, max_regions, f64::INFINITY);
-        while !self.source_done {
-            self.advance_locate(records, pixels.clone(), width, height, stride, deadline, f64::INFINITY);
-        }
-        return self.count;
     }
 
     /// Project five samples per module (center and axial offsets), average valid evidence and mark low-contrast/missing samples -1 for erasure-aware decoding.
@@ -2827,7 +2812,7 @@ impl DataMatrixFrontend {
                 { let __barry_value = ((((to_f64(&(to_f64(&(self.homography[crate::numeric::checked_scratch_index(0_i64)])))) * u) + (to_f64(&(to_f64(&(self.homography[crate::numeric::checked_scratch_index(1_i64)])))) * v)) + to_f64(&(to_f64(&(self.homography[crate::numeric::checked_scratch_index(2_i64)]))))) as f64) / (denominator as f64); let __barry_index = crate::numeric::checked_scratch_index(2_i64 * i); self.best_corners[__barry_index] = __barry_value; };
                 { let __barry_value = ((((to_f64(&(to_f64(&(self.homography[crate::numeric::checked_scratch_index(3_i64)])))) * u) + (to_f64(&(to_f64(&(self.homography[crate::numeric::checked_scratch_index(4_i64)])))) * v)) + to_f64(&(to_f64(&(self.homography[crate::numeric::checked_scratch_index(5_i64)]))))) as f64) / (denominator as f64); let __barry_index = crate::numeric::checked_scratch_index((2_i64 * i) + 1_i64); self.best_corners[__barry_index] = __barry_value; };
             }
-            if !{  barry_core__dm_canonical(&self.best_corners, &mut self.corners) } {
+            if !{  barry_core_dm_canonical(&self.best_corners, &mut self.corners) } {
                 return false;
             }
             if !self._sample_matrix(pixels.clone(), width, height, stride, deadline) {
@@ -2861,7 +2846,7 @@ impl DataMatrixFrontend {
             { let __barry_value = 1_i64; self.decoder.error_code = __barry_value; };
             return false;
         }
-        if !{  barry_core__dm_canonical(&self.oriented, &mut self.proposal) } {
+        if !{  barry_core_dm_canonical(&self.oriented, &mut self.proposal) } {
             { let __barry_value = 1_i64; self.decoder.error_code = __barry_value; };
             return false;
         }
@@ -2911,7 +2896,7 @@ impl DataMatrixFrontend {
             for i in 0_i64..9_i64 {
                 { let __barry_value = to_f64(&(to_f64(&(self.best_homography[crate::numeric::checked_scratch_index(i)])))); let __barry_index = crate::numeric::checked_scratch_index(i); self.homography[__barry_index] = __barry_value; };
             }
-            let success: bool = ({  barry_core__dm_canonical(&self.best_corners, &mut self.corners) } && self._sample_and_decode(pixels.clone(), width, height, stride, deadline, admit_until));
+            let success: bool = ({  barry_core_dm_canonical(&self.best_corners, &mut self.corners) } && self._sample_and_decode(pixels.clone(), width, height, stride, deadline, admit_until));
             if success && (!self._expired(deadline)) {
                 return true;
             }
@@ -2956,7 +2941,7 @@ impl DataMatrixFrontend {
             return false;
         }
         self._image(pixels.clone(), width, height, stride);
-        if (!supplied) || (!{  barry_core__dm_canonical(&self.oriented, &mut self.proposal) }) {
+        if (!supplied) || (!{  barry_core_dm_canonical(&self.oriented, &mut self.proposal) }) {
             return false;
         }
         self._prepare_classification(false);
@@ -2983,6 +2968,7 @@ impl DataMatrixFrontend {
     }
 
     /// Permanently close this backend; frontend/decoder output is reset where applicable. Further processing is invalid.
+    #[cfg(test)]
     pub fn close(&mut self) {
         if !self.closed {
             self._reset();

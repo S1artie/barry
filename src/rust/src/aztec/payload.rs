@@ -118,7 +118,6 @@ impl Payload {
             if active == latched && input.remaining() < word_width
                 && bits[input.cursor..].iter().all(|&bit| bit == 1)
             {
-                input.cursor = bits.len();
                 break;
             }
             let code = input.read(if active == Table::Digit { 4 } else { 5 })?;

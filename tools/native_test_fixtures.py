@@ -12,6 +12,7 @@ import hashlib
 import json
 from pathlib import Path
 import struct
+import shlex
 
 EXPORTS = ("barry_abi_version", "Java_de_firehead_barry_internal_NativeBridge_abiVersion")
 
@@ -213,6 +214,28 @@ def coff_imports(architecture="x86_64", exports=EXPORTS, dll="barry.dll"):
     return ar(*objects)
 
 
+def linux_link_fixture(command, target):
+    """Encode fictional link evidence for portable validation, not a compiler run."""
+    effective = [arg for arg in command if arg != "-Wl,-O1"]
+    record = {"kind": "zig-driver", "incoming_command": command, "effective_command": effective,
+              "driver_command": effective, "driver_exit_code": 0, "driver_stdout": "", "driver_stderr": ""}
+    if target.startswith("aarch64-"):
+        fix = "--fix-cortex-a53-843419"
+        index = effective.index("-o") + 1
+        out = effective[index]
+        temporary = out + ".zig-driver-" + "0" * 32
+        driver = effective.copy()
+        driver[index] = temporary
+        driver.remove(f"-Wl,{fix}")
+        driver.append("-v")
+        rendered = ["ld.lld", "-o", temporary]
+        record.update(kind="zig-driver-embedded-lld-a53", required_fix=fix,
+                      driver_command=driver, driver_stderr=shlex.join(rendered) + "\n",
+                      final_command=[command[0], "ld.lld", "-o", out, fix],
+                      final_exit_code=0, final_stdout="", final_stderr="")
+    return record
+
+
 def create_native_release(directory, inputs, source_identity, exports=None, keys=None):
     """Write a versioned JNI release using public inputs and fictional producer facts.
 
@@ -296,16 +319,32 @@ def create_native_release(directory, inputs, source_identity, exports=None, keys
         inventory = {notice_origin: fact(notice_bytes), tool_origin: fact(b"synthetic compiler")}
         versions = ({"zig": "0.14.1", "cargo-zigbuild": "0.20.1"} if family in ("apple", "zig") else
                     {"llvm-mingw": "20261104"} if family == "mingw" else {"ndk": "27.2.12479018"})
-        if key == "linux-arm64":
+        command = {"command": [tool_origin, "--target", definition["triple"]],
+                   "exit_code": 0, "environment": {"RUSTFLAGS": "-C panic=unwind --print=native-static-libs"}}
+        if family == "zig":
+            work = Path(tool_origin).parents[1] / "build/work/fixture" / key
+            cargo = work / "cargo"
+            target = f"{definition['triple'].split('-')[0]}-linux-gnu.2.17"
+            command.update(lane=key, purpose="compile", log=f"build/logs/fixture/{key}/build.log")
+            command["environment"].update(CARGO_TARGET_DIR=str(cargo), BARRY_REAL_ZIG=tool_origin,
+                                          BARRY_ZIG_LINK_TARGET=target, BARRY_ZIG_LINK_LOGS=str(work / "linker-logs"),
+                                          CARGO_ZIGBUILD_ZIG_PATH=str(work / "zig-driver"))
+            linker = "CARGO_TARGET_" + definition["triple"].upper().replace("-", "_") + "_LINKER"
+            command["environment"][linker] = str(work / "zig-clang")
+            output = cargo / definition["triple"] / "release/deps/libbarry.so"
+            incoming = [tool_origin, "cc", "-target", target, "-shared", "-Wl,-O1", str(output.with_suffix(".o"))]
+            if key == "linux-arm64":
+                incoming.append("-Wl,--fix-cortex-a53-843419")
+            else:
+                incoming.append("-m64")
             logs = product / "linker-commands"
             logs.mkdir()
-            write_json(logs / "fixture.json", {"final_exit_code": 0, "final_command": [tool_origin, "--fix-cortex-a53-843419"]})
+            write_json(logs / "fixture.json", linux_link_fixture([*incoming, "-o", str(output)], target))
         symbols = ["malloc"] if family == "android" else None
         receipt = {"schema_version": 3, "target": key, "target_scope": scope, "source_identity": source_identity, **inputs,
                    "features": ["c-abi", "jni"], "tools": inventory, "tool_inventories": {key: inventory}, "sdks": {},
                    "provisioning": {key: {"rust": proof.STABLE, "versions": versions, "files_identity": proof.digest(inventory)}},
-                   "link_flags": {key: flags}, "commands": [{"command": [tool_origin, "--target", definition["triple"]],
-                       "exit_code": 0, "environment": {"RUSTFLAGS": "-C panic=unwind --print=native-static-libs"}}],
+                   "link_flags": {key: flags}, "commands": [command],
                    "notice_sources": {str(tool_notice.relative_to(product)): {"producer_path": notice_origin, **fact(notice_bytes)}},
                    "artifact": {"path": binary.name, **proof.facts(binary)},
                    "audit": native.inspect(binary, key, symbols=symbols),

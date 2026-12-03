@@ -468,7 +468,7 @@ impl MatrixJobWave {
         let mut __field_known_count = 0;
         let mut __field_count = 0;
         '__ctor_21: {
-            __field_regions = barry_core__cnn_region_slots(records, 128_i64);
+            __field_regions = barry_core_cnn_region_slots(records, 128_i64);
             __field_results = matrix_job_results(records);
             __field_states = crate::buffers::filled_i64(0_i64, usize::try_from(128_i64).expect("negative capacity"));
             __field_families = crate::buffers::filled_i64(0_i64, usize::try_from(128_i64).expect("negative capacity"));
@@ -522,7 +522,7 @@ impl MatrixJobWave {
             { let __barry_value = 0_i64; let __barry_index = crate::numeric::checked_scratch_index(i); self.families[__barry_index] = __barry_value; };
             { let __barry_value = f64::INFINITY; let __barry_index = crate::numeric::checked_scratch_index(i); self.admit_until[__barry_index] = __barry_value; };
             let region: &RefCell<CNNRegion> = self.regions.get(records, i);
-            barry_core__cnn_clear_matrix(region);
+            barry_core_cnn_clear_matrix(region);
             let result: &RefCell<MatrixJobResult> = self.results.get(records, i);
             result.borrow_mut().reset();
         }
@@ -566,20 +566,8 @@ fn has_itf_evidence(rejected: &ItfRejectedSpans) -> bool {
     rejected.ambiguous_grammar || !rejected.as_slice().is_empty()
 }
 
-/// Admitted job not yet claimed.
-pub const QUEUED: i64 = 0_i64;
-
-/// Job claimed by an execution lane; its borrow is still live.
-pub const RUNNING: i64 = 1_i64;
-
-/// Terminal completed job; acceptance is stored separately.
-pub const COMPLETE: i64 = 2_i64;
-
 /// Terminal unclaimed job cancelled without recognition.
 pub const CANCELLED: i64 = 3_i64;
-
-/// Terminal unfinished job stopped by the original deadline.
-pub const DEADLINE: i64 = 4_i64;
 
 /// Reusable threshold/run evidence record borrowed by active pattern waves.
 #[derive(Debug)]
@@ -762,7 +750,7 @@ impl DecodeRunWave {
                 { let __barry_value = { let __barry_left: i64 = task; let __barry_right: i64 = 10_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } }; let __barry_index = crate::numeric::checked_scratch_index(task); __field_families[__barry_index] = __barry_value; };
                 { let __barry_value = { let __barry_left: i64 = { let __barry_left: i64 = task; let __barry_right: i64 = 10_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }; let __barry_right: i64 = 2_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } }; let __barry_index = crate::numeric::checked_scratch_index(task); __field_thresholds[__barry_index] = __barry_value; };
                 { let __barry_value = { let __barry_left: i64 = task; let __barry_right: i64 = 2_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }; let __barry_index = crate::numeric::checked_scratch_index(task); __field_reverse_flags[__barry_index] = __barry_value; };
-                { let __barry_value = unsafe { CANCELLED }; let __barry_index = crate::numeric::checked_scratch_index(task); __field_states[__barry_index] = __barry_value; };
+                { let __barry_value = CANCELLED; let __barry_index = crate::numeric::checked_scratch_index(task); __field_states[__barry_index] = __barry_value; };
                 task += 1_i64;
             }
         }
@@ -786,7 +774,7 @@ impl DecodeRunWave {
             { let __barry_value = { let __barry_left: i64 = task; let __barry_right: i64 = 2_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }; let __barry_index = crate::numeric::checked_scratch_index(task); self.reverse_flags[__barry_index] = __barry_value; };
             { let __barry_value = 0_i64; let __barry_index = crate::numeric::checked_scratch_index(task); self.counts[__barry_index] = __barry_value; };
             { let __barry_value = 0_i64; let __barry_index = crate::numeric::checked_scratch_index(task); self.first_blacks[__barry_index] = __barry_value; };
-            { let __barry_value = unsafe { CANCELLED }; let __barry_index = crate::numeric::checked_scratch_index(task); self.states[__barry_index] = __barry_value; };
+            { let __barry_value = CANCELLED; let __barry_index = crate::numeric::checked_scratch_index(task); self.states[__barry_index] = __barry_value; };
             let result: &RefCell<DecodeRunResult> = self.results.get(records, task);
             result.borrow_mut().reset();
             task += 1_i64;
@@ -896,7 +884,7 @@ impl DecodePatternLane {
 }
 
 /// Choose the binary32 minimum using the implementation's explicit tie/NaN handling.
-pub fn barry_core__dn_min32(a: f32, b: f32) -> f32 {
+pub fn barry_core_dn_min32(a: f32, b: f32) -> f32 {
     if a != a {
         return a;
     }
@@ -913,7 +901,7 @@ pub fn barry_core__dn_min32(a: f32, b: f32) -> f32 {
 }
 
 /// Choose the binary32 maximum using the implementation's explicit tie/NaN handling.
-pub fn barry_core__dn_max32(a: f32, b: f32) -> f32 {
+pub fn barry_core_dn_max32(a: f32, b: f32) -> f32 {
     if a != a {
         return a;
     }
@@ -931,7 +919,7 @@ pub fn barry_core__dn_max32(a: f32, b: f32) -> f32 {
 
 /// Interpolate a profile at a sample-space coordinate with endpoint handling.
 #[inline(always)]
-pub fn barry_core__dn_sample(profile: &[f64], count: i64, coordinate: f64) -> f64 {
+pub fn barry_core_dn_sample(profile: &[f64], count: i64, coordinate: f64) -> f64 {
     let clipped: f64 = maximum(0.0_f64, minimum(to_f64(&((count - 1_i64))), coordinate));
     let lower: i64 = to_i64(&(clipped));
     let fraction: f64 = clipped - to_f64(&(lower));
@@ -939,35 +927,28 @@ pub fn barry_core__dn_sample(profile: &[f64], count: i64, coordinate: f64) -> f6
 }
 
 /// Stable merge ordering of score indices with retained work storage; false reports expiry.
-pub fn barry_core__dn_order(scores: &[f64], indices: &mut [i64], work: &mut [i64], count: i64, deadline: f64) -> bool {
+pub fn barry_core_dn_order(scores: &[f64], indices: &mut [i64], work: &mut [i64], count: i64, deadline: f64) -> bool {
     let _i: i64 = 0_i64;
     let _out: i64 = 0_i64;
-    let mut width: i64 = 0_i64;
-    let mut start: i64 = 0_i64;
-    let mut middle: i64 = 0_i64;
-    let mut end: i64 = 0_i64;
-    let mut a: i64 = 0_i64;
-    let mut b: i64 = 0_i64;
-    let mut take_a: bool = false;
     for i in 0_i64..count {
         if (({ let __barry_left: i64 = i; let __barry_right: i64 = 256_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
             return false;
         }
         { let __barry_value = i; let __barry_index = crate::numeric::checked_scratch_index(i); indices[__barry_index] = __barry_value; };
     }
-    width = 1_i64;
+    let mut width: i64 = 1_i64;
     while width < count {
-        start = 0_i64;
+        let mut start: i64 = 0_i64;
         while start < count {
-            middle = minimum(start + width, count);
-            end = minimum(start + (2_i64 * width), count);
-            a = start;
-            b = middle;
+            let middle: i64 = minimum(start + width, count);
+            let end: i64 = minimum(start + (2_i64 * width), count);
+            let mut a: i64 = start;
+            let mut b: i64 = middle;
             for out in start..end {
                 if (({ let __barry_left: i64 = out; let __barry_right: i64 = 256_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
                     return false;
                 }
-                take_a = b >= end;
+                let mut take_a: bool = b >= end;
                 if (a < middle) && (b < end) {
                     take_a = scores[crate::numeric::checked_scratch_index(indices[crate::numeric::checked_scratch_index(a)])] <= scores[crate::numeric::checked_scratch_index(indices[crate::numeric::checked_scratch_index(b)])];
                 }
@@ -996,10 +977,9 @@ pub fn barry_core__dn_order(scores: &[f64], indices: &mut [i64], work: &mut [i64
 }
 
 /// Filter/compact guard scores and their aligned amplitudes, positions and widths.
-pub fn barry_core__dn_guard_candidates(scores: &mut [f64], amplitudes: &mut [f64], positions: &mut [f64], widths: &mut [f64], count: i64, maximum_error: f64, deadline: f64) -> i64 {
+pub fn barry_core_dn_guard_candidates(scores: &mut [f64], amplitudes: &mut [f64], positions: &mut [f64], widths: &mut [f64], count: i64, maximum_error: f64, deadline: f64) -> i64 {
     let _i: i64 = 0_i64;
     let mut kept: i64 = 0_i64;
-    let mut score: f64 = 0.0_f64;
     if perf_counter() >= deadline {
         return -1_i64;
     }
@@ -1007,7 +987,7 @@ pub fn barry_core__dn_guard_candidates(scores: &mut [f64], amplitudes: &mut [f64
         if (({ let __barry_left: i64 = i; let __barry_right: i64 = 256_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
             return -1_i64;
         }
-        score = scores[crate::numeric::checked_scratch_index(i)];
+        let score: f64 = scores[crate::numeric::checked_scratch_index(i)];
         if score != score {
             panic!("{}", "NaN guard candidate score".to_string());
         }
@@ -1016,7 +996,7 @@ pub fn barry_core__dn_guard_candidates(scores: &mut [f64], amplitudes: &mut [f64
         if (({ let __barry_left: i64 = i; let __barry_right: i64 = 256_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
             return -1_i64;
         }
-        score = scores[crate::numeric::checked_scratch_index(i)];
+        let score: f64 = scores[crate::numeric::checked_scratch_index(i)];
         if score <= maximum_error {
             if kept != i {
                 { let __barry_value = score; let __barry_index = crate::numeric::checked_scratch_index(kept); scores[__barry_index] = __barry_value; };
@@ -1034,46 +1014,39 @@ pub fn barry_core__dn_guard_candidates(scores: &mut [f64], amplitudes: &mut [f64
 }
 
 /// Select separated low-error guards into the caller's offset/limit output window.
-pub fn barry_core__dn_guard_select(errors: &[f64], amplitudes: &[f64], positions: &[f64], widths: &[f64], indices: &[i64], count: i64, maximum_error: f64, guards: &mut [f64], offset: i64, limit: i64) -> i64 {
+pub fn barry_core_dn_guard_select(errors: &[f64], amplitudes: &[f64], positions: &[f64], widths: &[f64], indices: &[i64], count: i64, maximum_error: f64, guards: &mut [f64], offset: i64, limit: i64) -> i64 {
     let _rank: i64 = 0_i64;
-    let mut index: i64 = 0_i64;
     let _old: i64 = 0_i64;
-    let mut base: i64 = 0_i64;
     let mut selected: i64 = 0_i64;
-    let mut position: f64 = 0.0_f64;
-    let mut width: f64 = 0.0_f64;
-    let mut old_position: f64 = 0.0_f64;
-    let mut old_width: f64 = 0.0_f64;
-    let mut duplicate: bool = false;
     for rank in 0_i64..minimum(2048_i64, count) {
-        index = to_i64(&(indices[crate::numeric::checked_scratch_index(rank)]));
+        let index: i64 = to_i64(&(indices[crate::numeric::checked_scratch_index(rank)]));
         if (index < 0_i64) || (index >= count) {
             panic!("{}", "invalid guard selection index".to_string());
         }
-        position = to_f64(&(positions[crate::numeric::checked_scratch_index(index)]));
-        width = to_f64(&(widths[crate::numeric::checked_scratch_index(index)]));
+        let position: f64 = to_f64(&(positions[crate::numeric::checked_scratch_index(index)]));
+        let width: f64 = to_f64(&(widths[crate::numeric::checked_scratch_index(index)]));
         if (!f64_isfinite(position)) || (!f64_isfinite(width)) || (width <= 0.0_f64) {
             panic!("{}", "invalid guard selection geometry".to_string());
         }
     }
     for rank in 0_i64..minimum(2048_i64, count) {
-        index = to_i64(&(indices[crate::numeric::checked_scratch_index(rank)]));
+        let index: i64 = to_i64(&(indices[crate::numeric::checked_scratch_index(rank)]));
         if to_f64(&(errors[crate::numeric::checked_scratch_index(index)])) > maximum_error {
             break;
         }
-        position = to_f64(&(positions[crate::numeric::checked_scratch_index(index)]));
-        width = to_f64(&(widths[crate::numeric::checked_scratch_index(index)]));
-        duplicate = false;
+        let position: f64 = to_f64(&(positions[crate::numeric::checked_scratch_index(index)]));
+        let width: f64 = to_f64(&(widths[crate::numeric::checked_scratch_index(index)]));
+        let mut duplicate: bool = false;
         for old in 0_i64..selected {
-            base = offset + (old * 4_i64);
-            old_position = to_f64(&(guards[crate::numeric::checked_scratch_index(base)]));
-            old_width = to_f64(&(guards[crate::numeric::checked_scratch_index(base + 1_i64)]));
+            let base: i64 = offset + (old * 4_i64);
+            let old_position: f64 = to_f64(&(guards[crate::numeric::checked_scratch_index(base)]));
+            let old_width: f64 = to_f64(&(guards[crate::numeric::checked_scratch_index(base + 1_i64)]));
             if (((position - old_position)).abs() < (0.8_f64 * minimum(width, old_width))) && ((((((width as f64) / (old_width as f64)) - 1.0_f64)).abs()) < 0.2_f64) {
                 duplicate = true;
             }
         }
         if !duplicate {
-            base = offset + (selected * 4_i64);
+            let base: i64 = offset + (selected * 4_i64);
             { let __barry_value = position; let __barry_index = crate::numeric::checked_scratch_index(base); guards[__barry_index] = __barry_value; };
             { let __barry_value = width; let __barry_index = crate::numeric::checked_scratch_index(base + 1_i64); guards[__barry_index] = __barry_value; };
             { let __barry_value = errors[crate::numeric::checked_scratch_index(index)]; let __barry_index = crate::numeric::checked_scratch_index(base + 2_i64); guards[__barry_index] = __barry_value; };
@@ -1258,13 +1231,13 @@ let mut merge_width: i64 = 1_i64;
                 }
                 i -= 1 as i64;
             }
-            let mut minimum: f64 = 0.0_f64;
-            let mut maximum: f64 = 0.0_f64;
             let mut i: i64 = n - 1_i64;
             while i > (-1_i64) {
                 if (({ let __barry_left: i64 = i; let __barry_right: i64 = 64_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
                     return false;
                 }
+                let maximum: f64;
+                let minimum: f64;
                 let window_left: i64 = crate::numeric::maximum(0_i64, i - half);
                 let window_right: i64 = crate::numeric::minimum(n - 1_i64, i + half);
                 if ({ let __barry_left: i64 = window_left; let __barry_right: i64 = window; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } }) != ({ let __barry_left: i64 = window_right; let __barry_right: i64 = window; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } }) {
@@ -1379,34 +1352,18 @@ impl DecodeNumericalLane {
 
     /// Fit the selected guard model at a profile position/width and retain its error and amplitude.
     pub fn _guard(&mut self, profile: &[f64], count: i64, minimum_amplitude: f64, maximum_amplitude: f64, kind: i64, position: f64, width: f64) {
-        let mut size: i64 = 0_i64;
         let _j: i64 = 0_i64;
         let _model: i64 = 0_i64;
-        let mut mean: f64 = 0.0_f64;
-        let mut axis_norm: f64 = 0.0_f64;
-        let mut x: f64 = 0.0_f64;
-        let mut axis: f64 = 0.0_f64;
-        let mut slope: f64 = 0.0_f64;
-        let mut energy: f64 = 0.0_f64;
-        let mut best: f64 = 0.0_f64;
-        let mut dot: f64 = 0.0_f64;
-        let mut norm: f64 = 0.0_f64;
-        #[cfg(not(all(target_arch = "aarch64", not(target_family = "wasm"))))]
-        let mut template: f64 = 0.0_f64;
-        let mut amplitude: f64 = 0.0_f64;
-        let mut explained: f64 = 0.0_f64;
-        let mut first: f64 = 0.0_f64;
-        let mut last: f64 = 0.0_f64;
-        size = 14_i64;
+        let mut size: i64 = 14_i64;
         if kind == 1_i64 {
             size = 10_i64;
         }
-        mean = 0.0_f64;
-        axis_norm = 0.0_f64;
+        let mut mean: f64 = 0.0_f64;
+        let mut axis_norm: f64 = 0.0_f64;
         let mut observed_value: f64;
         for j in 0_i64..size {
-            x = asset_get_GRAY_GUARD_0_X(j);
-            axis = asset_get_GRAY_GUARD_0_AXIS(j);
+            let mut x: f64 = asset_get_GRAY_GUARD_0_X(j);
+            let mut axis: f64 = asset_get_GRAY_GUARD_0_AXIS(j);
             if kind == 1_i64 {
                 x = asset_get_GRAY_GUARD_1_X(j);
                 axis = asset_get_GRAY_GUARD_1_AXIS(j);
@@ -1414,15 +1371,15 @@ impl DecodeNumericalLane {
                 x = asset_get_GRAY_GUARD_2_X(j);
                 axis = asset_get_GRAY_GUARD_2_AXIS(j);
             }
-            observed_value = -{ let __barry_arg_1 = count; let __barry_arg_2 = position + (width * x); barry_core__dn_sample(&*profile, __barry_arg_1, __barry_arg_2) };
+            observed_value = -{ let __barry_arg_1 = count; let __barry_arg_2 = position + (width * x); barry_core_dn_sample(&*profile, __barry_arg_1, __barry_arg_2) };
             { let __barry_value = observed_value; let __barry_index = crate::numeric::checked_scratch_index(j); self.guard_observed[__barry_index] = __barry_value; };
             mean += observed_value;
             axis_norm += axis * axis;
         }
         mean /= to_f64(&(size));
-        slope = 0.0_f64;
+        let mut slope: f64 = 0.0_f64;
         for j in 0_i64..size {
-            axis = asset_get_GRAY_GUARD_0_AXIS(j);
+            let mut axis: f64 = asset_get_GRAY_GUARD_0_AXIS(j);
             if kind == 1_i64 {
                 axis = asset_get_GRAY_GUARD_1_AXIS(j);
             } else if kind == 2_i64 {
@@ -1434,9 +1391,9 @@ impl DecodeNumericalLane {
             slope += observed_value * axis;
         }
         slope /= axis_norm;
-        energy = 0.0_f64;
+        let mut energy: f64 = 0.0_f64;
         for j in 0_i64..size {
-            axis = asset_get_GRAY_GUARD_0_AXIS(j);
+            let mut axis: f64 = asset_get_GRAY_GUARD_0_AXIS(j);
             if kind == 1_i64 {
                 axis = asset_get_GRAY_GUARD_1_AXIS(j);
             } else if kind == 2_i64 {
@@ -1447,7 +1404,7 @@ impl DecodeNumericalLane {
             { let __barry_value = observed_value; let __barry_index = crate::numeric::checked_scratch_index(j); self.guard_observed[__barry_index] = __barry_value; };
             energy += observed_value * observed_value;
         }
-        best = -1.0_f64;
+        let mut best: f64 = -1.0_f64;
         { let __barry_value = 0.0_f64; self.guard_amplitude = __barry_value; };
         #[cfg(all(target_arch = "aarch64", not(target_family = "wasm")))]
 let __barry_guard_model_dots = unsafe { match kind {
@@ -1456,30 +1413,31 @@ let __barry_guard_model_dots = unsafe { match kind {
 _ => __barry_guard_model_pairs::<14, _>(&self.guard_observed, asset_get_GRAY_GUARD_0_TABLE),
 } };
 for model in 0_i64..12_i64 {
-            dot = 0.0_f64;
-            norm = asset_get_GRAY_GUARD_0_NORM(model);
+            #[cfg(not(all(target_arch = "aarch64", not(target_family = "wasm"))))]
+            let mut dot: f64 = 0.0_f64;
+            let mut norm: f64 = asset_get_GRAY_GUARD_0_NORM(model);
             #[cfg(all(target_arch = "aarch64", not(target_family = "wasm")))]
-{ dot = __barry_guard_model_dots[model as usize]; }
-#[cfg(not(all(target_arch = "aarch64", not(target_family = "wasm"))))]
-{
-for j in 0_i64..size {
-                template = asset_get_GRAY_GUARD_0_TABLE(((model * size) + j));
-                if (kind == 1_i64) {
-                    template = asset_get_GRAY_GUARD_1_TABLE(((model * size) + j));
-                } else if (kind == 2_i64) {
-                    template = asset_get_GRAY_GUARD_2_TABLE(((model * size) + j));
+            let dot: f64 = __barry_guard_model_dots[model as usize];
+            #[cfg(not(all(target_arch = "aarch64", not(target_family = "wasm"))))]
+            {
+                for j in 0_i64..size {
+                    let mut template: f64 = asset_get_GRAY_GUARD_0_TABLE((model * size) + j);
+                    if kind == 1_i64 {
+                        template = asset_get_GRAY_GUARD_1_TABLE((model * size) + j);
+                    } else if kind == 2_i64 {
+                        template = asset_get_GRAY_GUARD_2_TABLE((model * size) + j);
+                    }
+                    observed_value = to_f64(&(self.guard_observed[crate::numeric::checked_scratch_index(j)]));
+                    dot += observed_value * template;
                 }
-                observed_value = to_f64(&(self.guard_observed[crate::numeric::checked_scratch_index(j)]));
-                dot += (observed_value * template);
             }
-}
             if kind == 1_i64 {
                 norm = asset_get_GRAY_GUARD_1_NORM(model);
             } else if kind == 2_i64 {
                 norm = asset_get_GRAY_GUARD_2_NORM(model);
             }
-            amplitude = (dot as f64) / (norm as f64);
-            explained = -1.0_f64;
+            let amplitude: f64 = (dot as f64) / (norm as f64);
+            let mut explained: f64 = -1.0_f64;
             if (amplitude >= minimum_amplitude) && (amplitude <= maximum_amplitude) && (dot > 0.0_f64) {
                 explained = ((dot * dot) as f64) / (maximum(norm * energy, 1e-12_f64) as f64);
             }
@@ -1488,8 +1446,8 @@ for j in 0_i64..size {
                 { let __barry_value = amplitude; self.guard_amplitude = __barry_value; };
             }
         }
-        first = asset_get_GRAY_GUARD_0_X(0_i64);
-        last = asset_get_GRAY_GUARD_0_X(size - 1_i64);
+        let mut first: f64 = asset_get_GRAY_GUARD_0_X(0_i64);
+        let mut last: f64 = asset_get_GRAY_GUARD_0_X(size - 1_i64);
         if kind == 1_i64 {
             first = asset_get_GRAY_GUARD_1_X(0_i64);
             last = asset_get_GRAY_GUARD_1_X(size - 1_i64);
@@ -1534,23 +1492,15 @@ for j in 0_i64..size {
     /// Resample one digit/side/warp hypothesis into retained observation scratch and return its energy.
     pub fn _observe(&mut self, profile: &[f64], count: i64, envelope: &[f64], base: i64, side: i64, warp: i64, digit: i64, digits: i64) -> f32 {
         let _j: i64 = 0_i64;
-        let mut low: f64 = 0.0_f64;
-        let mut high: f64 = 0.0_f64;
+        let low: f64 = envelope[crate::numeric::checked_scratch_index((base + 4_i64) + (side * 2_i64))];
+        let high: f64 = envelope[crate::numeric::checked_scratch_index((base + 5_i64) + (side * 2_i64))];
         let mut mean: f64 = 0.0_f64;
         let mut slope: f64 = 0.0_f64;
         let mut axis_norm: f64 = 0.0_f64;
-        let mut t: f64 = 0.0_f64;
-        let mut warped: f64 = 0.0_f64;
-        let mut raw_value: f64 = 0.0_f64;
-        low = envelope[crate::numeric::checked_scratch_index((base + 4_i64) + (side * 2_i64))];
-        high = envelope[crate::numeric::checked_scratch_index((base + 5_i64) + (side * 2_i64))];
-        mean = 0.0_f64;
-        slope = 0.0_f64;
-        axis_norm = 0.0_f64;
         for j in 0_i64..28_i64 {
-            t = (((to_f64(&(digit)) * 7.0_f64) + asset_get_GRAY_DIGIT_X(j)) as f64) / ((7.0_f64 * to_f64(&(digits))) as f64);
-            warped = (t + (((((1.0_f64 - t) * asset_get_GRAY_WARPS(warp * 3_i64)) + (t * asset_get_GRAY_WARPS((warp * 3_i64) + 1_i64))) as f64) / ((7.0_f64 * to_f64(&(digits))) as f64))) + ((asset_get_GRAY_WARPS((warp * 3_i64) + 2_i64) * t) * (1.0_f64 - t));
-            raw_value = -{ let __barry_arg_1 = count; let __barry_arg_2 = low + ((high - low) * warped); barry_core__dn_sample(&*profile, __barry_arg_1, __barry_arg_2) };
+            let t: f64 = (((to_f64(&(digit)) * 7.0_f64) + asset_get_GRAY_DIGIT_X(j)) as f64) / ((7.0_f64 * to_f64(&(digits))) as f64);
+            let warped: f64 = (t + (((((1.0_f64 - t) * asset_get_GRAY_WARPS(warp * 3_i64)) + (t * asset_get_GRAY_WARPS((warp * 3_i64) + 1_i64))) as f64) / ((7.0_f64 * to_f64(&(digits))) as f64))) + ((asset_get_GRAY_WARPS((warp * 3_i64) + 2_i64) * t) * (1.0_f64 - t));
+            let raw_value: f64 = -{ let __barry_arg_1 = count; let __barry_arg_2 = low + ((high - low) * warped); barry_core_dn_sample(&*profile, __barry_arg_1, __barry_arg_2) };
             { let __barry_value = raw_value; let __barry_index = crate::numeric::checked_scratch_index(j); self.guard_scores[__barry_index] = __barry_value; };
             mean += raw_value;
             axis_norm += asset_get_GRAY_DIGIT_AXIS(j) * asset_get_GRAY_DIGIT_AXIS(j);
@@ -1643,7 +1593,7 @@ for j in 0_i64..size {
             let energy: f32 = energies[crate::numeric::checked_scratch_index(observation)];
             let mut norm: f32 = f32((0.0_f64) as f64);
             if screen {
-                norm = f32_sqrt(barry_core__dn_max32(energy, f32((1e-09_f64) as f64)));
+                norm = f32_sqrt(barry_core_dn_max32(energy, f32((1e-09_f64) as f64)));
             }
             if screen {
                 for j in 0_i64..28_i64 {
@@ -1678,17 +1628,18 @@ else { __barry_digit_phase_dots(observed, observation, asset_get_GRAY_DIGITS, __
 };
 for phase in 0_i64..5_i64 {
                         let offset: i64 = ((((selected_model * 40_i64) + (side * 20_i64)) + selected_pattern) * 5_i64) + phase;
+                        #[cfg(not(all(target_arch = "aarch64", not(target_family = "wasm"))))]
                         let mut dot: f32 = f32((0.0_f64) as f64);
                         #[cfg(all(target_arch = "aarch64", not(target_family = "wasm")))]
-{ dot = __barry_digit_dots[phase as usize]; }
+                        let mut dot: f32 = __barry_digit_dots[phase as usize];
 #[cfg(not(all(target_arch = "aarch64", not(target_family = "wasm"))))]
 {
 for j in 0_i64..28_i64 {
-                            let mut template: f32 = asset_get_GRAY_DIGITS(((offset * 28_i64) + j));
+                            let mut template: f32 = asset_get_GRAY_DIGITS((offset * 28_i64) + j);
                             if screen {
-                                template = asset_get_GRAY_UNIT_DIGITS(((offset * 28_i64) + j));
+                                template = asset_get_GRAY_UNIT_DIGITS((offset * 28_i64) + j);
                             }
-                            let mut value: f32 = observed[crate::numeric::checked_scratch_index(((observation * 28_i64) + j))];
+                            let mut value: f32 = observed[crate::numeric::checked_scratch_index((observation * 28_i64) + j)];
                             if screen {
                                 value = self.observed[crate::numeric::checked_scratch_index(j)];
                             }
@@ -1696,18 +1647,18 @@ for j in 0_i64..28_i64 {
                         }
 }
                         if screen {
-                            dot = barry_core__dn_max32(dot, f32((0.0_f64) as f64));
-                            best = barry_core__dn_max32(best, f32_mul(dot, dot));
+                            dot = barry_core_dn_max32(dot, f32((0.0_f64) as f64));
+                            best = barry_core_dn_max32(best, f32_mul(dot, dot));
                         } else {
                             norm = asset_get_GRAY_DIGIT_NORM(offset);
                             let amplitude: f32 = f32_div(dot, norm);
-                            let explained: f32 = f32_div(f32_mul(dot, dot), barry_core__dn_max32(f32_mul(norm, energy), f32((1e-12_f64) as f64)));
+                            let explained: f32 = f32_div(f32_mul(dot, dot), barry_core_dn_max32(f32_mul(norm, energy), f32((1e-12_f64) as f64)));
                             let mut cost: f32 = f32_add(f32_sub(f32((1.0_f64) as f64), explained), asset_get_GRAY_PHASE_PENALTY(phase));
                             if (amplitude < minimum_amplitude) || (amplitude > maximum_amplitude) || (dot <= f32((0.0_f64) as f64)) {
                                 cost = f32((10.0_f64) as f64);
                             }
                             cost = f32_add(cost, asset_get_GRAY_WARP_PENALTY(first_warp + ({ let __barry_left: i64 = observation; let __barry_right: i64 = digits; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } })));
-                            best = barry_core__dn_min32(best, cost);
+                            best = barry_core_dn_min32(best, cost);
                         }
                     }
                 }
@@ -1958,7 +1909,7 @@ for j in 0_i64..28_i64 {
 }
 
 /// Sort the active count-element prefix in place; unused retained tail storage is not an input.
-pub fn barry_core__pd_sort(values: &mut [f64], count: i64) {
+pub fn barry_core_pd_sort(values: &mut [f64], count: i64) {
 if __barry_decoding_sort_prefix_supported(values, count) {
 values[..count as usize].sort_unstable_by(|left, right| left.partial_cmp(right).expect("audited finite decoding sort"));
 return;
@@ -1996,7 +1947,7 @@ return;
 }
 
 /// Interpolate a quantile from an already ordered active prefix.
-pub fn barry_core__stripe_percentile(ordered: &[f64], count: i64, quantile: f64) -> f64 {
+pub fn barry_core_stripe_percentile(ordered: &[f64], count: i64, quantile: f64) -> f64 {
     let position: f64 = to_f64(&((count - 1_i64))) * quantile;
     let lower: i64 = to_i64(&(position));
     let fraction: f64 = position - to_f64(&(lower));
@@ -2009,7 +1960,7 @@ pub fn barry_core__stripe_percentile(ordered: &[f64], count: i64, quantile: f64)
 }
 
 /// Sum a span in the fixed 128-element block reduction order.
-pub fn barry_core__stripe_sum128(values: &[f64], start: i64, count: i64) -> f64 {
+pub fn barry_core_stripe_sum128(values: &[f64], start: i64, count: i64) -> f64 {
     let mut total: f64 = -0.0_f64;
     let mut i: i64;
     if count < 8_i64 {
@@ -2136,13 +2087,6 @@ impl DecodeNumerics {
         }
     }
 
-    /// Validate positive pixel dimensions, byte stride and accessible final-row bytes before execution.
-    pub(crate) fn require_image(&self, pixels: BarryGray, width: i64, height: i64, stride: i64) {
-        if (width < 1_i64) || (height < 1_i64) || (stride < width) || ((pixels.len() as i64) < (((height - 1_i64) * stride) + width)) {
-            panic!("{}", "invalid borrowed grayscale image".to_string());
-        }
-    }
-
     /// Score valid recovery samples using retained ordering and left/right validity scratch.
     pub fn recovery_scores(&mut self, values: &[f64], valid: &[i64], dx: f64, dy: f64, valid_left: &mut [i64], valid_right: &mut [i64], ordered: &mut [f64], scores: &mut [f64], deadline: f64) -> bool {
         self.require_open();
@@ -2170,7 +2114,7 @@ impl DecodeNumerics {
                 gradient = ((to_f64(&(values[crate::numeric::checked_scratch_index(((row * 256_i64) + column) + 65_i64)])) - to_f64(&(values[crate::numeric::checked_scratch_index(((row * 256_i64) + column) + 64_i64)]))) as f64) / (dx as f64);
                 { let __barry_value = gradient * gradient; let __barry_index = crate::numeric::checked_scratch_index(column); ordered[__barry_index] = __barry_value; };
             }
-            let xx: f64 = ({ let __barry_arg_1 = 0_i64; let __barry_arg_2 = 127_i64; barry_core__stripe_sum128(&*ordered, __barry_arg_1, __barry_arg_2) } as f64) / (127.0_f64 as f64);
+            let xx: f64 = ({ let __barry_arg_1 = 0_i64; let __barry_arg_2 = 127_i64; barry_core_stripe_sum128(&*ordered, __barry_arg_1, __barry_arg_2) } as f64) / (127.0_f64 as f64);
             for column in 0_i64..128_i64 {
                 if row == 0_i64 {
                     gradient = to_f64(&(values[crate::numeric::checked_scratch_index((256_i64 + column) + 64_i64)])) - to_f64(&(values[crate::numeric::checked_scratch_index(column + 64_i64)]));
@@ -2182,14 +2126,14 @@ impl DecodeNumerics {
                 gradient /= dy;
                 { let __barry_value = gradient * gradient; let __barry_index = crate::numeric::checked_scratch_index(column); ordered[__barry_index] = __barry_value; };
             }
-            let yy: f64 = ({ let __barry_arg_1 = 0_i64; let __barry_arg_2 = 128_i64; barry_core__stripe_sum128(&*ordered, __barry_arg_1, __barry_arg_2) } as f64) / (128.0_f64 as f64);
+            let yy: f64 = ({ let __barry_arg_1 = 0_i64; let __barry_arg_2 = 128_i64; barry_core_stripe_sum128(&*ordered, __barry_arg_1, __barry_arg_2) } as f64) / (128.0_f64 as f64);
             let coherence: f64 = maximum(0.0_f64, ((xx - yy) as f64) / (maximum(xx + yy, 1e-09_f64) as f64));
             for column in 0_i64..128_i64 {
                 { let __barry_value = values[crate::numeric::checked_scratch_index(((row * 256_i64) + column) + 64_i64)]; let __barry_index = crate::numeric::checked_scratch_index(column); ordered[__barry_index] = __barry_value; };
             }
-            { let __barry_arg_1 = 128_i64; barry_core__pd_sort(&mut *ordered, __barry_arg_1) };
-            let low: f64 = { let __barry_arg_1 = 128_i64; let __barry_arg_2 = 0.1_f64; barry_core__stripe_percentile(&*ordered, __barry_arg_1, __barry_arg_2) };
-            let high: f64 = { let __barry_arg_1 = 128_i64; let __barry_arg_2 = 0.9_f64; barry_core__stripe_percentile(&*ordered, __barry_arg_1, __barry_arg_2) };
+            { let __barry_arg_1 = 128_i64; barry_core_pd_sort(&mut *ordered, __barry_arg_1) };
+            let low: f64 = { let __barry_arg_1 = 128_i64; let __barry_arg_2 = 0.1_f64; barry_core_stripe_percentile(&*ordered, __barry_arg_1, __barry_arg_2) };
+            let high: f64 = { let __barry_arg_1 = 128_i64; let __barry_arg_2 = 0.9_f64; barry_core_stripe_percentile(&*ordered, __barry_arg_1, __barry_arg_2) };
             let threshold: f64 = (low + high) * 0.5_f64;
             let mut transitions: i64 = 0_i64;
             let mut previous: bool = to_f64(&(values[crate::numeric::checked_scratch_index((row * 256_i64) + 64_i64)])) < threshold;
@@ -2271,7 +2215,7 @@ impl DecodeNumerics {
         && offset <= guards.len() as i64 - 4 * limit, "invalid guard selection capacity");
 
         self.require_open();
-        return { let __barry_arg_5 = count; let __barry_arg_6 = maximum_error; let __barry_arg_8 = offset; let __barry_arg_9 = limit; barry_core__dn_guard_select(&*errors, &*amplitudes, &*positions, &*widths, &*indices, __barry_arg_5, __barry_arg_6, &mut *guards, __barry_arg_8, __barry_arg_9) };
+        return { let __barry_arg_5 = count; let __barry_arg_6 = maximum_error; let __barry_arg_8 = offset; let __barry_arg_9 = limit; barry_core_dn_guard_select(&*errors, &*amplitudes, &*positions, &*widths, &*indices, __barry_arg_5, __barry_arg_6, &mut *guards, __barry_arg_8, __barry_arg_9) };
     }
 
     /// Produce 28-sample binary32 digit observations and energies for selected warps.
@@ -2317,7 +2261,7 @@ impl DecodeNumerics {
                             }
                         }
                         let cost: f32 = f32((to_f64(&(costs[crate::numeric::checked_scratch_index(base + source_pattern)]))) as f64);
-                        best = barry_core__dn_min32(best, cost);
+                        best = barry_core_dn_min32(best, cost);
                     }
                     { let __barry_value = best; let __barry_index = crate::numeric::checked_scratch_index((offset + (((warp * digits) + digit) * families)) + family); minima[__barry_index] = __barry_value; };
                 }
@@ -2338,14 +2282,12 @@ impl DecodeNumerics {
         }
         let _warp: i64 = 0_i64;
         let _digit: i64 = 0_i64;
-        let mut family: i64 = 0_i64;
         let mut chosen: i64 = 0_i64;
         let mut best: f32 = f32((f64::INFINITY) as f64);
-        let mut total: f32 = f32((0.0_f64) as f64);
         for warp in 0_i64..13_i64 {
-            total = f32((0.0_f64) as f64);
+            let mut total: f32 = f32((0.0_f64) as f64);
             for digit in 0_i64..digits {
-                family = 0_i64;
+                let mut family: i64 = 0_i64;
                 if families == 2_i64 {
                     family = (parity >> digit) & 1_i64;
                 }
@@ -2373,20 +2315,12 @@ impl DecodeNumerics {
         let _digit: i64 = 0_i64;
         let _pattern: i64 = 0_i64;
         let mut source_side: i64 = side;
-        let mut source_digit: i64 = 0_i64;
-        let mut family: i64 = 0_i64;
-        let mut base: i64 = 0_i64;
-        let mut first_digit: i64 = 0_i64;
-        let mut second_digit: i64 = 0_i64;
-        let mut first: f32 = f32((f64::INFINITY) as f64);
-        let mut second: f32 = f32((f64::INFINITY) as f64);
-        let mut cost: f32 = f32((0.0_f64) as f64);
         if reverse {
             source_side = 1_i64 - side;
         }
         for digit in 0_i64..digits {
-            family = (parity >> digit) & 1_i64;
-            source_digit = digit;
+            let mut family: i64 = (parity >> digit) & 1_i64;
+            let mut source_digit: i64 = digit;
             if reverse {
                 source_digit = (digits - 1_i64) - digit;
                 if side == 0_i64 {
@@ -2395,13 +2329,13 @@ impl DecodeNumerics {
                     family = 1_i64;
                 }
             }
-            base = ((source_side * 18720_i64) + (((((model * 13_i64) + warp) * 6_i64) + source_digit) * 20_i64)) + (family * 10_i64);
-            first = f32((f64::INFINITY) as f64);
-            second = f32((f64::INFINITY) as f64);
-            first_digit = 0_i64;
-            second_digit = 0_i64;
+            let base: i64 = ((source_side * 18720_i64) + (((((model * 13_i64) + warp) * 6_i64) + source_digit) * 20_i64)) + (family * 10_i64);
+            let mut first: f32 = f32((f64::INFINITY) as f64);
+            let mut second: f32 = f32((f64::INFINITY) as f64);
+            let mut first_digit: i64 = 0_i64;
+            let mut second_digit: i64 = 0_i64;
             for pattern in 0_i64..10_i64 {
-                cost = f32((to_f64(&(costs[crate::numeric::checked_scratch_index(base + pattern)]))) as f64);
+                let cost: f32 = f32((to_f64(&(costs[crate::numeric::checked_scratch_index(base + pattern)]))) as f64);
                 if cost < first {
                     second = first;
                     second_digit = first_digit;
@@ -2434,8 +2368,6 @@ impl DecodeNumerics {
         let mut strong: i64 = 0_i64;
         let mut total: f32 = f32((0.0_f64) as f64);
         let mut worst: f32 = f32((0.0_f64) as f64);
-        let mut cost: f32 = f32((0.0_f64) as f64);
-        let mut margin: f32 = f32((0.0_f64) as f64);
         if count == 6_i64 {
             for digit in 0_i64..6_i64 {
                 total = f32_add(total, f32((to_f64(&(best_costs[crate::numeric::checked_scratch_index(digit)]))) as f64));
@@ -2447,9 +2379,9 @@ impl DecodeNumerics {
             }
         }
         for digit in 0_i64..count {
-            cost = f32((to_f64(&(best_costs[crate::numeric::checked_scratch_index(digit)]))) as f64);
-            worst = barry_core__dn_max32(worst, cost);
-            margin = f32_sub(f32((to_f64(&(second_costs[crate::numeric::checked_scratch_index(digit)]))) as f64), cost);
+            let cost: f32 = f32((to_f64(&(best_costs[crate::numeric::checked_scratch_index(digit)]))) as f64);
+            worst = barry_core_dn_max32(worst, cost);
+            let margin: f32 = f32_sub(f32((to_f64(&(second_costs[crate::numeric::checked_scratch_index(digit)]))) as f64), cost);
             if margin >= f32((0.015_f64) as f64) {
                 strong += 1_i64;
             }
@@ -2584,6 +2516,7 @@ impl DecodeNumerics {
 
     /// Retire pending execution and mark this object closed; subsequent recognition is invalid.
     /// Retained outputs are separate from borrowed input lifetimes.
+    #[cfg(test)]
     pub fn close(&mut self, records: &RecordPool) { if !self.closed { self.end_patterns(records, true); self.end_matrix(records, None, true); if let Some(execution) = self.__barry_execution.as_mut() { execution.close(); } self.matrix_lane.close(); self.datamatrix_lane.close(); self.closed = true; } }
 
     /// Read a parity-table bit for the requested row and digit position.
@@ -2595,17 +2528,6 @@ impl DecodeNumerics {
             panic!("{}", "invalid parity lookup".to_string());
         }
         return to_i64(&(asset_get_GRAY_PARITY((row * 6_i64) + digit)));
-    }
-
-    /// Return an embedded width hypothesis by element index; invalid indices panic.
-    pub fn width_factor(&self, index: i64) -> f64 {
-        if self.closed {
-            panic!("{}", "decoding numerical backend is closed".to_string());
-        }
-        if (index < 0_i64) || (index >= 36_i64) {
-            panic!("{}", "invalid width factor lookup".to_string());
-        }
-        return to_f64(&(asset_get_GRAY_WIDTH_FACTORS(index)));
     }
 
     /// Return an embedded position hypothesis by element index; invalid indices panic.
@@ -2694,7 +2616,7 @@ mod requested_policy_tests {
     #[test]
     fn failed_enabled_matrix_does_not_touch_disabled_alternate_and_reuses_result() {
         let mut records = RecordPool::new();
-        let regions = barry_core__cnn_region_slots(&mut records, 1);
+        let regions = barry_core_cnn_region_slots(&mut records, 1);
         {
             let mut region = regions.get(&records, 0).borrow_mut();
             region.corners.copy_from_slice(&[16., 16., 64., 16., 64., 64., 16., 64.]);

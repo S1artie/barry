@@ -109,17 +109,9 @@ pub fn asset_get_GRAY_GUARD_2_TABLE(index: i64) -> f64 { static DATA: [f64; 168]
 /// Index is an element offset in 0..14; negative or out-of-range indices panic.
 pub fn asset_get_GRAY_GUARD_2_X(index: i64) -> f64 { static DATA: [f64; 14] = include!("GRAY_GUARD_2_X.rs"); DATA[usize::try_from(index).expect("negative asset index")] }
 
-/// Return one scalar from the embedded GRAY_MODELS table.
-/// Index is an element offset in 0..24; negative or out-of-range indices panic.
-pub fn asset_get_GRAY_MODELS(index: i64) -> f64 { static DATA: [f64; 24] = include!("GRAY_MODELS.rs"); DATA[usize::try_from(index).expect("negative asset index")] }
-
 /// Return one scalar from the embedded GRAY_PARITY table.
 /// Index is an element offset in 0..60; negative or out-of-range indices panic.
 pub fn asset_get_GRAY_PARITY(index: i64) -> i64 { static DATA: [i64; 60] = include!("GRAY_PARITY.rs"); DATA[usize::try_from(index).expect("negative asset index")] }
-
-/// Return one scalar from the embedded GRAY_PHASES table.
-/// Index is an element offset in 0..5; negative or out-of-range indices panic.
-pub fn asset_get_GRAY_PHASES(index: i64) -> f64 { static DATA: [f64; 5] = include!("GRAY_PHASES.rs"); DATA[usize::try_from(index).expect("negative asset index")] }
 
 /// Return one scalar from the embedded GRAY_PHASE_PENALTY table.
 /// Index is an element offset in 0..5; negative or out-of-range indices panic.

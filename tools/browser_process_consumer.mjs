@@ -1139,7 +1139,7 @@ async function main(config) {
           60000, 'GS1 DataBar browser selftest watchdog expired');
         await bounded(dotCodeSelfTest(page, config.execution, allocation.participantLimit),
           60000, 'DotCode browser selftest watchdog expired');
-        await bounded(hanXinSelfTest(page), 60000, 'Han Xin browser selftest watchdog expired');
+        await hanXinSelfTest(page, config.execution);
         await eanUpcSelfTest(page, config.execution, allocation.participantLimit);
         await bounded(itfSelfTest(page, config.execution, allocation.participantLimit),
           60000, 'ITF browser selftest watchdog expired');
@@ -1830,7 +1830,8 @@ async function exerciseDotCode({ordinary, opaque, execution, maxParticipants, di
 }
 
 /** Drive the real worker and raw11 conversion with the pinned writer matrices. */
-async function hanXinSelfTest(page) {
+async function hanXinSelfTest(page, execution) {
+  const selftestStarted = performance.now();
   const {witnesses} = JSON.parse(await fsp.readFile(path.join(ROOT, 'tests/fixtures/hanxin_app_witnesses.json'), 'utf8'));
   const {rows} = JSON.parse(await fsp.readFile(path.join(ROOT, 'tests/barry_testdata/hanxin-bwipp.json'), 'utf8'));
   for (const row of rows.filter(r => ['gs1-bwipp-04', 'gs1-bwipp-14'].includes(r.id))) {
@@ -1838,6 +1839,7 @@ async function hanXinSelfTest(page) {
       text: Buffer.from(row.payload_hex, 'hex').toString('ascii'), gs1: true, eci_controls: []});
   }
   const symbologies = {enabled: ['HAN_XIN']};
+  const previousAllSelection = {enabled: SYMBOLOGIES.filter(name => name !== 'HAN_XIN')};
   for (const {case_id, dimension, inverted, matrix_hex, modules_sha256, matrix, matrix_sha256, text, payload_hex,
     version, level, mask, gs1, eci_controls} of witnesses) {
     let modules;
@@ -1859,12 +1861,27 @@ async function hanXinSelfTest(page) {
         raster.fill(inverted ? 255 : 0, start, start + pitch);
       }
     }
-    const args = {pixels: raster.toString('base64'), width, height: width, stride, budgetMs: 0, maxRegions: 32, symbologies};
+    const args = {pixels: raster.toString('base64'), width, height: width, stride, budgetMs: 0, maxRegions: 32};
     const corners = [near, near, far, near, far, far, near, far];
     const sameBody = actual => [0, 2, 4, 6].every(i => [0, 2, 4, 6].some(j =>
       Math.hypot(actual[i] - corners[j], actual[i + 1] - corners[j + 1]) <= 5));
-    const call = async (operation, overrides = {}) =>
-      dto(await page.evaluate(runRequest, {...args, operation, ...overrides}), operation);
+    const call = async (operation, selection = symbologies, regions) => {
+      const timing = {execution, case_id, operation, selection: selection === symbologies ? 'han-xin-only' : 'previous-all'};
+      const log = (event, now, clocks) => process.stderr.write(`${JSON.stringify({browser_selftest_timing: {
+        ...timing, event, selftest_elapsed_ms: now - selftestStarted, ...clocks,
+      }})}\n`);
+      // Emit admission before awaiting Playwright so a watchdog leaves the in-flight call visible.
+      const started = performance.now();
+      log('start', started);
+      // Bound each Unlimited request, not the combined cost of four different fixtures.
+      const record = await bounded(page.evaluate(runRequest, {...args, operation, symbologies: selection, regions}),
+        60000, `Han Xin browser selftest watchdog expired: ${case_id} ${operation} (${timing.selection})`);
+      const result = dto(record, operation);
+      const finished = performance.now();
+      log('finish', finished, {wall_ms: finished - started, api_ms: result.elapsed_ms,
+        browser_outer_ms: result.outer_elapsed_ms});
+      return result;
+    };
     const localized = await call('find_regions');
     if (!localized.complete || localized.regions.length !== 1 || !sameBody(localized.regions[0].corners)) {
       fail(`Han Xin localization differs from body truth: ${case_id}`);
@@ -1872,7 +1889,7 @@ async function hanXinSelfTest(page) {
     const expected = {payload_bytes: [...Buffer.from(payload_hex, 'hex')], has_text: text !== null,
       version, level, mask, corrected_codewords: 0, gs1, eci_controls};
     const scan = await call('scan');
-    const decoded = await call('decode_regions', {regions: [{corners}]});
+    const decoded = await call('decode_regions', symbologies, [{corners}]);
     for (const result of [scan, decoded]) {
       const [barcode] = result.barcodes;
       if (!result.complete || result.barcodes.length !== 1 || barcode.symbology !== 'HAN_XIN' ||
@@ -1880,7 +1897,7 @@ async function hanXinSelfTest(page) {
           canonical(barcode.han_xin_info) !== canonical(expected)) fail(`Han Xin result differs from writer truth: ${case_id}`);
     }
     if (decoded.localization_ms !== 0) fail('Han Xin supplied decoding performed localization');
-    const previousAll = await call('scan', {symbologies: {enabled: SYMBOLOGIES.filter(name => name !== 'HAN_XIN')}});
+    const previousAll = await call('scan', previousAllSelection);
     if (!previousAll.complete || previousAll.barcodes.some(b => b.symbology === 'HAN_XIN')) {
       fail('explicit previous-all selection enabled Han Xin');
     }

@@ -337,16 +337,13 @@ impl GrayProfileKernel {
     pub fn cache_match_scales(&mut self) {
         let _i: i64 = 0_i64;
         let _j: i64 = 0_i64;
-        let mut midpoint: f64 = 0.0_f64;
-        let mut scale: f64 = 0.0_f64;
-        let mut value: f64 = 0.0_f64;
         let match_start: f64 = to_f64(&(to_f64(&(self.last_match_envelope[crate::numeric::checked_scratch_index(2_i64)]))));
         let match_end: f64 = to_f64(&(to_f64(&(self.last_match_envelope[crate::numeric::checked_scratch_index(3_i64)]))));
-        midpoint = (match_start + match_end) * 0.5_f64;
+        let midpoint: f64 = (match_start + match_end) * 0.5_f64;
         for i in 0_i64..3_i64 {
-            scale = 0.98_f64 + (0.02_f64 * to_f64(&(i)));
+            let scale: f64 = 0.98_f64 + (0.02_f64 * to_f64(&(i)));
             for j in 0_i64..8_i64 {
-                value = to_f64(&(to_f64(&(self.last_match_envelope[crate::numeric::checked_scratch_index(j)]))));
+                let mut value: f64 = to_f64(&(to_f64(&(self.last_match_envelope[crate::numeric::checked_scratch_index(j)]))));
                 if j >= 2_i64 {
                     value = midpoint + ((value - midpoint) * scale);
                 }
@@ -357,24 +354,13 @@ impl GrayProfileKernel {
     }
 
     /// Correlate one guard kind over its permitted profile-position window, rank stably, and retain bounded guard candidates before the absolute deadline.
-    pub fn _acquire(&mut self, numerics: &mut DecodeNumerics, profile: &[f64], count: i64, contrast: f64, kind: i64, deadline: f64, upce: bool, retain_outer: bool) -> bool { let mut low: f64 = 0.0_f64;
-    let mut high: f64 = 0.0_f64;
-    let mut threshold: f64 = 0.0_f64;
-    let mut limit: i64 = 0_i64;
-    let mut offset: i64 = 0_i64;
-    let mut first: i64 = 0_i64;
-    let mut total: i64 = 0_i64;
-    let mut selected: i64 = 0_i64;
-    let mut lower: i64 = 0_i64;
-    let mut upper: i64 = 0_i64;
-    let mut middle: i64 = 0_i64;
-    let mut positions: i64 = 0_i64;
+    pub fn _acquire(&mut self, numerics: &mut DecodeNumerics, profile: &[f64], count: i64, contrast: f64, kind: i64, deadline: f64, upce: bool, retain_outer: bool) -> bool {
     let _i: i64 = 0_i64;
-    low = 0.1_f64;
-    high = 0.45_f64;
-    limit = 48_i64;
-    offset = 0_i64;
-    threshold = 0.28_f64;
+    let mut low: f64 = 0.1_f64;
+    let mut high: f64 = 0.45_f64;
+    let mut limit: i64 = 48_i64;
+    let mut offset: i64 = 0_i64;
+    let mut threshold: f64 = 0.28_f64;
     if kind == 1_i64 {
         low = 0.3_f64;
         high = 0.7_f64;
@@ -390,28 +376,28 @@ impl GrayProfileKernel {
         high = 0.9_f64;
         offset = 448_i64;
     }
-    lower = 0_i64;
-    upper = 1024_i64;
+    let mut lower: i64 = 0_i64;
+    let mut upper: i64 = 1024_i64;
     while lower < upper {
-        middle = { let __barry_left: i64 = lower + upper; let __barry_right: i64 = 2_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } };
+        let middle: i64 = { let __barry_left: i64 = lower + upper; let __barry_right: i64 = 2_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } };
         if to_f64(&(numerics.position_fraction(middle))) < low {
             lower = middle + 1_i64;
         } else {
             upper = middle;
         }
     }
-    first = lower;
+    let first: i64 = lower;
     upper = 1024_i64;
     while lower < upper {
-        middle = { let __barry_left: i64 = lower + upper; let __barry_right: i64 = 2_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } };
+        let middle: i64 = { let __barry_left: i64 = lower + upper; let __barry_right: i64 = 2_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } };
         if to_f64(&(numerics.position_fraction(middle))) <= high {
             lower = middle + 1_i64;
         } else {
             upper = middle;
         }
     }
-    positions = lower - first;
-    total = 36_i64 * positions;
+    let positions: i64 = lower - first;
+    let mut total: i64 = 36_i64 * positions;
     { let __barry_arg_0 = count; let __barry_arg_1 = first; let __barry_arg_2 = positions; numerics.guard_layout(__barry_arg_0, __barry_arg_1, __barry_arg_2, &mut self.guard_positions, &mut self.guard_widths) };
     if !{ let __barry_arg_1 = count; let __barry_arg_2 = kind; let __barry_arg_5 = total; let __barry_arg_6 = maximum(12.0_f64, 0.24_f64 * contrast); let __barry_arg_7 = minimum(263.0_f64, 3.5_f64 * contrast); let __barry_arg_10 = deadline; numerics.guard_scores(&*profile, __barry_arg_1, __barry_arg_2, &self.guard_positions, &self.guard_widths, __barry_arg_5, __barry_arg_6, __barry_arg_7, &mut self.guard_scores, &mut self.guard_amplitudes, __barry_arg_10) } {
         return false;
@@ -423,7 +409,7 @@ impl GrayProfileKernel {
     if !{ let __barry_arg_1 = total; let __barry_arg_4 = deadline; numerics.stable_order(&self.guard_scores, __barry_arg_1, &mut self.indices, &mut self.order_work, __barry_arg_4) } {
         return false;
     }
-    selected = { let __barry_arg_5 = total; let __barry_arg_6 = threshold; let __barry_arg_8 = offset; let __barry_arg_9 = limit; numerics.guard_select(&self.guard_scores, &self.guard_amplitudes, &self.guard_positions, &self.guard_widths, &self.indices, __barry_arg_5, __barry_arg_6, &mut self.guards, __barry_arg_8, __barry_arg_9) };
+    let selected: i64 = { let __barry_arg_5 = total; let __barry_arg_6 = threshold; let __barry_arg_8 = offset; let __barry_arg_9 = limit; numerics.guard_select(&self.guard_scores, &self.guard_amplitudes, &self.guard_positions, &self.guard_widths, &self.indices, __barry_arg_5, __barry_arg_6, &mut self.guards, __barry_arg_8, __barry_arg_9) };
     { let __barry_value = selected; let __barry_index = crate::numeric::checked_scratch_index(kind); self.guard_counts[__barry_index] = __barry_value; };
     if retain_outer && (kind != 1_i64) {
         let slot: i64 = { let __barry_left: i64 = kind; let __barry_right: i64 = 2_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } };
@@ -435,88 +421,67 @@ impl GrayProfileKernel {
     return selected > 0_i64; }
 
     /// Join compatible outer/middle guards into enabled 67/95-module envelopes, rank and suppress near-duplicate geometry into at most 80 rows.
-    pub fn _envelopes(&mut self, numerics: &mut DecodeNumerics, count: i64, deadline: f64) -> bool { let mut population: i64 = 0_i64;
+    pub fn _envelopes(&mut self, numerics: &mut DecodeNumerics, count: i64, deadline: f64) -> bool {
     let _format_index: i64 = 0_i64;
-    let mut modules: i64 = 0_i64;
-    let mut digits: i64 = 0_i64;
     let _ci: i64 = 0_i64;
-    let mut c: i64 = 0_i64;
     let _ai: i64 = 0_i64;
-    let mut a: i64 = 0_i64;
     let _bi: i64 = 0_i64;
-    let mut b: i64 = 0_i64;
-    let mut base: i64 = 0_i64;
     let _rank: i64 = 0_i64;
     let _old: i64 = 0_i64;
-    let mut ob: i64 = 0_i64;
     let _j: i64 = 0_i64;
-    let mut band: f64 = 0.0_f64;
-    let mut left_start: f64 = 0.0_f64;
-    let mut wl: f64 = 0.0_f64;
-    let mut gl: f64 = 0.0_f64;
-    let mut right_start: f64 = 0.0_f64;
-    let mut wr: f64 = 0.0_f64;
-    let mut gr: f64 = 0.0_f64;
-    let mut end: f64 = 0.0_f64;
-    let mut span: f64 = 0.0_f64;
-    let mut error: f64 = 0.0_f64;
-    let mut da: f64 = 0.0_f64;
-    let mut db: f64 = 0.0_f64;
-    let mut scale: f64 = 0.0_f64;
-    let mut duplicate: bool = false;
-    population = 0_i64;
+    let mut population: i64 = 0_i64;
     for format_index in 0_i64..2_i64 {
         if !Self::modules_enabled(numerics, if format_index == 0 { 95 } else { 67 }) { continue; }
-        modules = 95_i64;
-        digits = 6_i64;
+        let mut modules: i64 = 95_i64;
+        let mut digits: i64 = 6_i64;
         if format_index == 1_i64 {
             modules = 67_i64;
             digits = 4_i64;
         }
-        band = 7.0_f64 * to_f64(&(digits));
+        let band: f64 = 7.0_f64 * to_f64(&(digits));
         for ci in 0_i64..to_i64(&(to_i64(&(self.guard_counts[crate::numeric::checked_scratch_index(1_i64)])))) {
             if perf_counter() >= deadline {
                 return false;
             }
-            c = 192_i64 + (ci * 4_i64);
+            let c: i64 = 192_i64 + (ci * 4_i64);
             let c_position: f64 = to_f64(&(to_f64(&(self.guards[crate::numeric::checked_scratch_index(c)]))));
             let c_width: f64 = to_f64(&(to_f64(&(self.guards[crate::numeric::checked_scratch_index(c + 1_i64)]))));
             let c_error: f64 = to_f64(&(to_f64(&(self.guards[crate::numeric::checked_scratch_index(c + 2_i64)]))));
             let c_amplitude: f64 = to_f64(&(to_f64(&(self.guards[crate::numeric::checked_scratch_index(c + 3_i64)]))));
             for ai in 0_i64..to_i64(&(to_i64(&(self.guard_counts[crate::numeric::checked_scratch_index(0_i64)])))) {
-                a = ai * 4_i64;
+                let a: i64 = ai * 4_i64;
                 let a_position: f64 = to_f64(&(to_f64(&(self.guards[crate::numeric::checked_scratch_index(a)]))));
                 let a_width: f64 = to_f64(&(to_f64(&(self.guards[crate::numeric::checked_scratch_index(a + 1_i64)]))));
                 let a_error: f64 = to_f64(&(to_f64(&(self.guards[crate::numeric::checked_scratch_index(a + 2_i64)]))));
                 let a_amplitude: f64 = to_f64(&(to_f64(&(self.guards[crate::numeric::checked_scratch_index(a + 3_i64)]))));
-                left_start = a_position + (3.0_f64 * a_width);
-                wl = ((c_position - left_start) as f64) / (band as f64);
+                let left_start: f64 = a_position + (3.0_f64 * a_width);
+                let wl: f64 = ((c_position - left_start) as f64) / (band as f64);
                 if (wl <= 0.0_f64) || (!((0.72_f64 < ((wl as f64) / (a_width as f64))) && (((wl as f64) / (a_width as f64)) < 1.38_f64))) || (!((0.72_f64 < ((wl as f64) / (c_width as f64))) && (((wl as f64) / (c_width as f64)) < 1.38_f64))) {
                     continue;
                 }
-                gl = ((wl as f64) / ((0.5_f64 * (a_width + c_width)) as f64)) - 1.0_f64;
+                let gl: f64 = ((wl as f64) / ((0.5_f64 * (a_width + c_width)) as f64)) - 1.0_f64;
                 if (gl).abs() > 0.16_f64 {
                     continue;
                 }
                 for bi in 0_i64..to_i64(&(to_i64(&(self.guard_counts[crate::numeric::checked_scratch_index(2_i64)])))) {
-                    b = 448_i64 + (bi * 4_i64);
+                    let b: i64 = 448_i64 + (bi * 4_i64);
                     let b_position: f64 = to_f64(&(to_f64(&(self.guards[crate::numeric::checked_scratch_index(b)]))));
                     let b_width: f64 = to_f64(&(to_f64(&(self.guards[crate::numeric::checked_scratch_index(b + 1_i64)]))));
                     let b_error: f64 = to_f64(&(to_f64(&(self.guards[crate::numeric::checked_scratch_index(b + 2_i64)]))));
                     let b_amplitude: f64 = to_f64(&(to_f64(&(self.guards[crate::numeric::checked_scratch_index(b + 3_i64)]))));
-                    right_start = c_position + (5.0_f64 * c_width);
-                    wr = ((b_position - right_start) as f64) / (band as f64);
+                    let right_start: f64 = c_position + (5.0_f64 * c_width);
+                    let wr: f64 = ((b_position - right_start) as f64) / (band as f64);
                     if (wr <= 0.0_f64) || (!((0.72_f64 < ((wr as f64) / (b_width as f64))) && (((wr as f64) / (b_width as f64)) < 1.38_f64))) || (!((0.72_f64 < ((wr as f64) / (c_width as f64))) && (((wr as f64) / (c_width as f64)) < 1.38_f64))) || (!((0.55_f64 < ((wl as f64) / (wr as f64))) && (((wl as f64) / (wr as f64)) < 1.82_f64))) {
                         continue;
                     }
-                    gr = ((wr as f64) / ((0.5_f64 * (b_width + c_width)) as f64)) - 1.0_f64;
-                    end = b_position + (3.0_f64 * b_width);
-                    span = end - a_position;
+                    let gr: f64 = ((wr as f64) / ((0.5_f64 * (b_width + c_width)) as f64)) - 1.0_f64;
+                    let end: f64 = b_position + (3.0_f64 * b_width);
+                    let span: f64 = end - a_position;
                     if ((gr).abs() > 0.16_f64) || (!(((0.275_f64 * to_f64(&((count - 1_i64)))) < span) && (span < (0.99_f64 * to_f64(&((count - 1_i64))))))) || (maximum(maximum(a_amplitude, b_amplitude), c_amplitude) > (4.0_f64 * minimum(minimum(a_amplitude, b_amplitude), c_amplitude))) {
                         continue;
                     }
-                    error = (((((a_error + c_error) + b_error) as f64) / (3.0_f64 as f64)) + (gl * gl)) + (gr * gr);
-                    base = population * 8_i64;
+                    let error: f64 = (((((a_error + c_error) + b_error) as f64) / (3.0_f64 as f64)) + (gl * gl)) + (gr * gr);
+                    let base: i64 = population * 8_i64;
                     { let __barry_value = error; let __barry_index = crate::numeric::checked_scratch_index(base); self.raw[__barry_index] = __barry_value; };
                     { let __barry_value = to_f64(&(modules)); let __barry_index = crate::numeric::checked_scratch_index(base + 1_i64); self.raw[__barry_index] = __barry_value; };
                     { let __barry_value = a_position; let __barry_index = crate::numeric::checked_scratch_index(base + 2_i64); self.raw[__barry_index] = __barry_value; };
@@ -525,8 +490,8 @@ impl GrayProfileKernel {
                     { let __barry_value = c_position; let __barry_index = crate::numeric::checked_scratch_index(base + 5_i64); self.raw[__barry_index] = __barry_value; };
                     { let __barry_value = right_start; let __barry_index = crate::numeric::checked_scratch_index(base + 6_i64); self.raw[__barry_index] = __barry_value; };
                     { let __barry_value = b_position; let __barry_index = crate::numeric::checked_scratch_index(base + 7_i64); self.raw[__barry_index] = __barry_value; };
-                    da = ((a_position as f64) / (to_f64(&((count - 1_i64))) as f64)) - 0.25_f64;
-                    db = ((end as f64) / (to_f64(&((count - 1_i64))) as f64)) - 0.75_f64;
+                    let da: f64 = ((a_position as f64) / (to_f64(&((count - 1_i64))) as f64)) - 0.25_f64;
+                    let db: f64 = ((end as f64) / (to_f64(&((count - 1_i64))) as f64)) - 0.75_f64;
                     { let __barry_value = error + (6.0_f64 * ((da * da) + (db * db))); let __barry_index = crate::numeric::checked_scratch_index(population); self.scores[__barry_index] = __barry_value; };
                     population += 1_i64;
                 }
@@ -542,15 +507,15 @@ impl GrayProfileKernel {
             return false;
         }
         let candidate_index: i64 = to_i64(&(to_i64(&(self.indices[crate::numeric::checked_scratch_index(rank)]))));
-        base = candidate_index * 8_i64;
+        let base: i64 = candidate_index * 8_i64;
         let candidate_modules: f64 = to_f64(&(to_f64(&(self.raw[crate::numeric::checked_scratch_index(base + 1_i64)]))));
         let candidate_start: f64 = to_f64(&(to_f64(&(self.raw[crate::numeric::checked_scratch_index(base + 2_i64)]))));
         let candidate_end: f64 = to_f64(&(to_f64(&(self.raw[crate::numeric::checked_scratch_index(base + 3_i64)]))));
         let candidate_center: f64 = to_f64(&(to_f64(&(self.raw[crate::numeric::checked_scratch_index(base + 5_i64)]))));
-        scale = ((candidate_end - candidate_start) as f64) / (candidate_modules as f64);
-        duplicate = false;
+        let scale: f64 = ((candidate_end - candidate_start) as f64) / (candidate_modules as f64);
+        let mut duplicate: bool = false;
         for old in 0_i64..self.envelope_count {
-            ob = old * 8_i64;
+            let ob: i64 = old * 8_i64;
             let old_modules: f64 = to_f64(&(to_f64(&(self.envelopes[crate::numeric::checked_scratch_index(ob + 1_i64)]))));
             let old_start: f64 = to_f64(&(to_f64(&(self.envelopes[crate::numeric::checked_scratch_index(ob + 2_i64)]))));
             let old_end: f64 = to_f64(&(to_f64(&(self.envelopes[crate::numeric::checked_scratch_index(ob + 3_i64)]))));
@@ -573,46 +538,27 @@ impl GrayProfileKernel {
 
     /// Refit cached guards against this profile using bounded position shifts; copy only geometrically compatible, currently supported envelopes.
     pub fn _revalidate(&mut self, numerics: &mut DecodeNumerics, profile: &[f64], count: i64, contrast: f64, deadline: f64) { let _row: i64 = 0_i64;
-    let mut base: i64 = 0_i64;
     let _j: i64 = 0_i64;
     let _kind: i64 = 0_i64;
-    let mut first: i64 = 0_i64;
-    let mut last: i64 = 0_i64;
-    let mut modules: i64 = 0_i64;
     let _shift_index: i64 = 0_i64;
-    let mut error: f64 = 0.0_f64;
-    let mut width: f64 = 0.0_f64;
-    let mut best: f64 = 0.0_f64;
-    let mut chosen_error: f64 = 0.0_f64;
-    let mut chosen_amplitude: f64 = 0.0_f64;
-    let mut chosen_position: f64 = 0.0_f64;
-    let mut shift: f64 = 0.0_f64;
     let _position: f64 = 0.0_f64;
-    let mut score: f64 = 0.0_f64;
-    let mut threshold: f64 = 0.0_f64;
-    let mut band: f64 = 0.0_f64;
-    let mut left_scale: f64 = 0.0_f64;
-    let mut right_scale: f64 = 0.0_f64;
-    let mut gl: f64 = 0.0_f64;
-    let mut gr: f64 = 0.0_f64;
-    let mut valid: bool = false;
     { let __barry_value = 0_i64; self.envelope_count = __barry_value; };
     for row in 0_i64..self.cache_count {
-        base = row * 8_i64;
+        let base: i64 = row * 8_i64;
         if !Self::modules_enabled(numerics, self.cache[(base + 1) as usize] as i64) { continue; }
         for j in 0_i64..8_i64 {
             { let __barry_value = to_f64(&(to_f64(&(self.cache[crate::numeric::checked_scratch_index(base + j)])))); let __barry_index = crate::numeric::checked_scratch_index(j); self.raw[__barry_index] = __barry_value; };
         }
-        error = 0.0_f64;
-        valid = true;
+        let mut error: f64 = 0.0_f64;
+        let mut valid: bool = true;
         for kind in 0_i64..3_i64 {
             if perf_counter() >= deadline {
                 { let __barry_value = 0_i64; self.envelope_count = __barry_value; };
                 return;
             }
-            first = 2_i64;
-            last = 4_i64;
-            modules = 3_i64;
+            let mut first: i64 = 2_i64;
+            let mut last: i64 = 4_i64;
+            let mut modules: i64 = 3_i64;
             if kind == 1_i64 {
                 first = 5_i64;
                 last = 6_i64;
@@ -623,13 +569,13 @@ impl GrayProfileKernel {
             }
             let guard_first: f64 = to_f64(&(to_f64(&(self.raw[crate::numeric::checked_scratch_index(first)]))));
             let guard_last: f64 = to_f64(&(to_f64(&(self.raw[crate::numeric::checked_scratch_index(last)]))));
-            width = ((guard_last - guard_first) as f64) / (to_f64(&(modules)) as f64);
-            best = f64::INFINITY;
-            chosen_error = f64::INFINITY;
-            chosen_amplitude = 0.0_f64;
-            chosen_position = guard_first;
+            let width: f64 = ((guard_last - guard_first) as f64) / (to_f64(&(modules)) as f64);
+            let mut best: f64 = f64::INFINITY;
+            let mut chosen_error: f64 = f64::INFINITY;
+            let mut chosen_amplitude: f64 = 0.0_f64;
+            let mut chosen_position: f64 = guard_first;
             for shift_index in 0_i64..5_i64 {
-                shift = (-0.5_f64) + (0.25_f64 * to_f64(&(shift_index)));
+                let shift: f64 = (-0.5_f64) + (0.25_f64 * to_f64(&(shift_index)));
                 { let __barry_value = guard_first + (width * shift); let __barry_index = crate::numeric::checked_scratch_index(shift_index); self.guard_positions[__barry_index] = __barry_value; };
                 { let __barry_value = width; let __barry_index = crate::numeric::checked_scratch_index(shift_index); self.guard_widths[__barry_index] = __barry_value; };
             }
@@ -638,8 +584,8 @@ impl GrayProfileKernel {
                 return;
             }
             for shift_index in 0_i64..5_i64 {
-                shift = (-0.5_f64) + (0.25_f64 * to_f64(&(shift_index)));
-                score = to_f64(&(to_f64(&(self.revalidation_errors[crate::numeric::checked_scratch_index(shift_index)])))) + (0.002_f64 * (shift).abs());
+                let shift: f64 = (-0.5_f64) + (0.25_f64 * to_f64(&(shift_index)));
+                let score: f64 = to_f64(&(to_f64(&(self.revalidation_errors[crate::numeric::checked_scratch_index(shift_index)])))) + (0.002_f64 * (shift).abs());
                 if (shift_index == 0_i64) || (score < best) {
                     best = score;
                     chosen_error = to_f64(&(to_f64(&(self.revalidation_errors[crate::numeric::checked_scratch_index(shift_index)]))));
@@ -647,7 +593,7 @@ impl GrayProfileKernel {
                     chosen_position = to_f64(&(to_f64(&(self.guard_positions[crate::numeric::checked_scratch_index(shift_index)]))));
                 }
             }
-            threshold = 0.28_f64;
+            let mut threshold: f64 = 0.28_f64;
             if kind == 1_i64 {
                 threshold = 0.36_f64;
             }
@@ -671,11 +617,11 @@ impl GrayProfileKernel {
         let amplitude_a: f64 = to_f64(&(to_f64(&(self.guard_amplitudes[crate::numeric::checked_scratch_index(0_i64)]))));
         let amplitude_c: f64 = to_f64(&(to_f64(&(self.guard_amplitudes[crate::numeric::checked_scratch_index(1_i64)]))));
         let amplitude_b: f64 = to_f64(&(to_f64(&(self.guard_amplitudes[crate::numeric::checked_scratch_index(2_i64)]))));
-        band = (envelope_modules - 11.0_f64) * 0.5_f64;
-        left_scale = ((left_last - left_first) as f64) / (band as f64);
-        right_scale = ((right_last - right_first) as f64) / (band as f64);
-        gl = ((left_scale as f64) / ((0.5_f64 * (width_a + width_c)) as f64)) - 1.0_f64;
-        gr = ((right_scale as f64) / ((0.5_f64 * (width_b + width_c)) as f64)) - 1.0_f64;
+        let band: f64 = (envelope_modules - 11.0_f64) * 0.5_f64;
+        let left_scale: f64 = ((left_last - left_first) as f64) / (band as f64);
+        let right_scale: f64 = ((right_last - right_first) as f64) / (band as f64);
+        let gl: f64 = ((left_scale as f64) / ((0.5_f64 * (width_a + width_c)) as f64)) - 1.0_f64;
+        let gr: f64 = ((right_scale as f64) / ((0.5_f64 * (width_b + width_c)) as f64)) - 1.0_f64;
         if ((gl).abs() > 0.16_f64) || ((gr).abs() > 0.16_f64) || (!(((0.55_f64 * right_scale) < left_scale) && (left_scale < (1.82_f64 * right_scale)))) || (maximum(maximum(amplitude_a, amplitude_c), amplitude_b) > (4.0_f64 * minimum(minimum(amplitude_a, amplitude_c), amplitude_b))) {
             valid = false;
         }
@@ -690,29 +636,18 @@ impl GrayProfileKernel {
 
     /// Reject envelopes whose sampled guard dark/light pattern lacks present contrast; compact survivors in place.
     pub fn _visible(&mut self, profile: &[f64], count: i64, contrast: f64) {
-        let mut kept: i64 = 0_i64;
         let _row: i64 = 0_i64;
-        let mut base: i64 = 0_i64;
         let _kind: i64 = 0_i64;
-        let mut first: i64 = 0_i64;
-        let mut last: i64 = 0_i64;
-        let mut modules: i64 = 0_i64;
         let _j: i64 = 0_i64;
         let _k: i64 = 0_i64;
-        let mut strength: f64 = 0.0_f64;
-        let mut width: f64 = 0.0_f64;
-        let mut low: f64 = 0.0_f64;
-        let mut high: f64 = 0.0_f64;
-        let mut coordinate: f64 = 0.0_f64;
-        let mut value: f64 = 0.0_f64;
-        kept = 0_i64;
+        let mut kept: i64 = 0_i64;
         for row in 0_i64..self.envelope_count {
-            base = row * 8_i64;
-            strength = f64::INFINITY;
+            let base: i64 = row * 8_i64;
+            let mut strength: f64 = f64::INFINITY;
             for kind in 0_i64..3_i64 {
-                first = 2_i64;
-                last = 4_i64;
-                modules = 3_i64;
+                let mut first: i64 = 2_i64;
+                let mut last: i64 = 4_i64;
+                let mut modules: i64 = 3_i64;
                 if kind == 1_i64 {
                     first = 5_i64;
                     last = 6_i64;
@@ -723,13 +658,13 @@ impl GrayProfileKernel {
                 }
                 let guard_first: f64 = to_f64(&(to_f64(&(self.envelopes[crate::numeric::checked_scratch_index(base + first)]))));
                 let guard_last: f64 = to_f64(&(to_f64(&(self.envelopes[crate::numeric::checked_scratch_index(base + last)]))));
-                width = ((guard_last - guard_first) as f64) / (to_f64(&(modules)) as f64);
+                let width: f64 = ((guard_last - guard_first) as f64) / (to_f64(&(modules)) as f64);
                 for j in 0_i64..modules {
-                    low = f64::INFINITY;
-                    high = -f64::INFINITY;
+                    let mut low: f64 = f64::INFINITY;
+                    let mut high: f64 = -f64::INFINITY;
                     for k in 0_i64..3_i64 {
-                        coordinate = guard_first + (width * (((to_f64(&(j)) + 0.5_f64) - 0.3_f64) + (0.3_f64 * to_f64(&(k)))));
-                        value = { let __barry_arg_1 = count; let __barry_arg_2 = coordinate; gray_sample(&*profile, __barry_arg_1, __barry_arg_2) };
+                        let coordinate: f64 = guard_first + (width * (((to_f64(&(j)) + 0.5_f64) - 0.3_f64) + (0.3_f64 * to_f64(&(k)))));
+                        let value: f64 = { let __barry_arg_1 = count; let __barry_arg_2 = coordinate; gray_sample(&*profile, __barry_arg_1, __barry_arg_2) };
                         low = minimum(low, value);
                         high = maximum(high, value);
                     }
@@ -761,28 +696,24 @@ impl GrayProfileKernel {
     }
 
     /// Rank envelopes by inexpensive digit minima across warp models before full reading; preserve stable score ordering and deadline checks.
-    pub fn _screen(&mut self, numerics: &mut DecodeNumerics, profile: &[f64], count: i64, deadline: f64) -> bool { let mut ranked: i64 = 0_i64;
+    pub fn _screen(&mut self, numerics: &mut DecodeNumerics, profile: &[f64], count: i64, deadline: f64) -> bool {
     let _format_index: i64 = 0_i64;
-    let mut modules: i64 = 0_i64;
-    let mut digits: i64 = 0_i64;
     let _row: i64 = 0_i64;
-    let mut base: i64 = 0_i64;
     let _side: i64 = 0_i64;
     let _warp: i64 = 0_i64;
     let _digit: i64 = 0_i64;
     let _j: i64 = 0_i64;
-    let mut value: f64 = 0.0_f64;
-    ranked = 0_i64;
+    let mut ranked: i64 = 0_i64;
     for format_index in 0_i64..2_i64 {
         if !Self::modules_enabled(numerics, if format_index == 0 { 95 } else { 67 }) { continue; }
-        modules = 95_i64;
-        digits = 6_i64;
+        let mut modules: i64 = 95_i64;
+        let mut digits: i64 = 6_i64;
         if format_index == 1_i64 {
             modules = 67_i64;
             digits = 4_i64;
         }
         for row in 0_i64..self.envelope_count {
-            base = row * 8_i64;
+            let base: i64 = row * 8_i64;
             if to_i64(&(to_f64(&(self.envelopes[crate::numeric::checked_scratch_index(base + 1_i64)])))) != modules {
                 continue;
             }
@@ -822,7 +753,7 @@ impl GrayProfileKernel {
     for row in 0_i64..self.last_envelope_count {
         let ranked_index: i64 = to_i64(&(to_i64(&(self.indices[crate::numeric::checked_scratch_index(row)]))));
         for j in 0_i64..8_i64 {
-            value = to_f64(&(to_f64(&(self.raw[crate::numeric::checked_scratch_index((ranked_index * 8_i64) + j)]))));
+            let value: f64 = to_f64(&(to_f64(&(self.raw[crate::numeric::checked_scratch_index((ranked_index * 8_i64) + j)]))));
             { let __barry_value = value; let __barry_index = crate::numeric::checked_scratch_index((row * 8_i64) + j); self.last_envelopes[__barry_index] = __barry_value; };
             { let __barry_value = value; let __barry_index = crate::numeric::checked_scratch_index((row * 8_i64) + j); self.envelopes[__barry_index] = __barry_value; };
         }
@@ -831,11 +762,10 @@ impl GrayProfileKernel {
     return true; }
 
     /// Sample and correlate both digit halves (one for UPC-E) into reusable f32 cost scratch, enforcing contrast-relative amplitude bounds.
-    pub fn _costs(&mut self, numerics: &mut DecodeNumerics, profile: &[f64], count: i64, row: i64, contrast: f64, deadline: f64) -> bool { let mut base: i64 = 0_i64;
-    let mut digits: i64 = 0_i64;
+    pub fn _costs(&mut self, numerics: &mut DecodeNumerics, profile: &[f64], count: i64, row: i64, contrast: f64, deadline: f64) -> bool {
     let _side: i64 = 0_i64;
-    base = row * 8_i64;
-    digits = 6_i64;
+    let base: i64 = row * 8_i64;
+    let mut digits: i64 = 6_i64;
     if to_i64(&(to_f64(&(self.envelopes[crate::numeric::checked_scratch_index(base + 1_i64)])))) == 67_i64 {
         digits = 4_i64;
     }
@@ -928,36 +858,15 @@ impl GrayProfileKernel {
 
     /// Evaluate parity prefixes and warp models for one envelope/direction. Admit bounded runner corrections only with checksum and physical evidence.
     /// Propagate absolute work/finish deadlines instead of granting a new budget per prefix.
-    pub fn _read(&mut self, numerics: &mut DecodeNumerics, row: i64, reverse: bool, deadline: f64, finish_deadline: f64) -> bool { let mut modules: i64 = 0_i64;
-    let mut prefixes: i64 = 0_i64;
+    pub fn _read(&mut self, numerics: &mut DecodeNumerics, row: i64, reverse: bool, deadline: f64, finish_deadline: f64) -> bool {
     let _model: i64 = 0_i64;
-    let mut chosen: i64 = 0_i64;
     let _digit: i64 = 0_i64;
     let _prefix: i64 = 0_i64;
-    let mut parity: i64 = 0_i64;
-    let mut families: i64 = 1_i64;
-    let mut strong: i64 = 0_i64;
-    let mut checksum: i64 = 0_i64;
-    let mut value: i64 = 0_i64;
-    let mut first_digit: i64 = 0_i64;
-    let mut weight: i64 = 0_i64;
-    let mut difference: i64 = 0_i64;
-    let mut power: i64 = 0_i64;
     let _exponent: i64 = 0_i64;
     let _i: i64 = 0_i64;
-    let mut raw_best: f64 = 0.0_f64;
-    let mut evidence_best: f64 = 0.0_f64;
-    let mut evidence: f64 = 0.0_f64;
-    let mut best: f32 = f32((0.0_f64) as f64);
-    let mut worst: f32 = f32((0.0_f64) as f64);
-    let mut first_cost: f32 = f32((0.0_f64) as f64);
-    let mut second_cost: f32 = f32((0.0_f64) as f64);
-    let mut right_possible: bool = false;
-    let mut reading: bool = false;
-    let mut text: String = "".to_string();
-    modules = to_i64(&(to_f64(&(self.envelopes[crate::numeric::checked_scratch_index((row * 8_i64) + 1_i64)]))));
+    let modules: i64 = to_i64(&(to_f64(&(self.envelopes[crate::numeric::checked_scratch_index((row * 8_i64) + 1_i64)]))));
     let mut digits: i64 = 6_i64;
-    prefixes = 10_i64;
+    let mut prefixes: i64 = 10_i64;
     let _j: i64 = 0_i64;
     if modules == 67_i64 {
         digits = 4_i64;
@@ -969,16 +878,16 @@ impl GrayProfileKernel {
     if modules == 95 && !numerics.retail_subtypes.contains(crate::options::EanUpcSubtype::Ean13) { prefixes = 1; }
     let restricted_parity = modules == 95 && (first_prefix != 0 || prefixes != 10);
     { let __barry_value = 0_i64; self.hyp_count = __barry_value; };
-    raw_best = f64::INFINITY;
-    evidence_best = f64::INFINITY;
-    right_possible = false;
+    let mut raw_best: f64 = f64::INFINITY;
+    let mut evidence_best: f64 = f64::INFINITY;
+    let mut right_possible: bool = false;
     for model in 0_i64..12_i64 {
         { let __barry_arg_1 = reverse; let __barry_arg_2 = 1_i64; let __barry_arg_3 = model; let __barry_arg_4 = digits; let __barry_arg_5 = 1_i64; let __barry_arg_7 = 0_i64; numerics.digit_minima(&self.costs, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, &mut self.right_minima, __barry_arg_7) };
-        chosen = { let __barry_arg_1 = 0_i64; let __barry_arg_2 = digits; let __barry_arg_3 = 1_i64; let __barry_arg_4 = 0_i64; numerics.reading_warp(&self.right_minima, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4) };
+        let chosen: i64 = { let __barry_arg_1 = 0_i64; let __barry_arg_2 = digits; let __barry_arg_3 = 1_i64; let __barry_arg_4 = 0_i64; numerics.reading_warp(&self.right_minima, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4) };
         { let __barry_value = chosen; let __barry_index = crate::numeric::checked_scratch_index(model); self.indices[__barry_index] = __barry_value; };
-        worst = f32((0.0_f64) as f64);
+        let mut worst: f32 = f32((0.0_f64) as f64);
         for digit in 0_i64..digits {
-            best = f32((to_f64(&(self.right_minima[crate::numeric::checked_scratch_index((chosen * digits) + digit)]))) as f64);
+            let best: f32 = f32((to_f64(&(self.right_minima[crate::numeric::checked_scratch_index((chosen * digits) + digit)]))) as f64);
             worst = gray_max32(worst, best);
         }
         if worst <= f32((0.32_f64) as f64) {
@@ -992,7 +901,7 @@ impl GrayProfileKernel {
         if perf_counter() >= deadline {
             return false;
         }
-        parity = 0_i64;
+        let mut parity: i64 = 0_i64;
         if modules == 95_i64 {
             for digit in 0_i64..digits {
                 parity |= to_i64(&(numerics.parity_bit(prefix, digit))) << digit;
@@ -1004,11 +913,11 @@ impl GrayProfileKernel {
             } else if modules == 67_i64 {
                 { let __barry_arg_1 = reverse; let __barry_arg_2 = 0_i64; let __barry_arg_3 = model; let __barry_arg_4 = digits; let __barry_arg_5 = 1_i64; let __barry_arg_7 = model * 156_i64; numerics.digit_minima(&self.costs, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, &mut self.left_minima, __barry_arg_7) };
             }
-            families = 1_i64;
+            let mut families: i64 = 1_i64;
             if modules == 95_i64 {
                 families = 2_i64;
             }
-            chosen = { let __barry_arg_1 = model * 156_i64; let __barry_arg_2 = digits; let __barry_arg_3 = families; let __barry_arg_4 = parity; numerics.reading_warp(&self.left_minima, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4) };
+            let chosen: i64 = { let __barry_arg_1 = model * 156_i64; let __barry_arg_2 = digits; let __barry_arg_3 = families; let __barry_arg_4 = parity; numerics.reading_warp(&self.left_minima, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4) };
             if restricted_parity {
                 let base = (model * 156 + chosen * 12) as usize;
                 if opposite_parity_is_stronger(EAN13_PARITIES[prefix as usize], 0.12,
@@ -1023,13 +932,13 @@ impl GrayProfileKernel {
             { let __barry_arg_1 = reverse; let __barry_arg_2 = 0_i64; let __barry_arg_3 = model; let __barry_arg_4 = chosen.clone(); let __barry_arg_5 = digits; let __barry_arg_6 = parity; let __barry_arg_11 = 0_i64; numerics.reading_digits(&self.costs, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, &mut self.best_digits, &mut self.second_digits, &mut self.best_costs, &mut self.second_costs, __barry_arg_11) };
             self.right_reading(numerics, reverse, model, digits, modules, prefix == first_prefix);
             { let __barry_arg_2 = 2_i64 * digits; numerics.reading_stats(&self.best_costs, &self.second_costs, __barry_arg_2, &mut self.energies) };
-            worst = f32((to_f64(&(self.energies[crate::numeric::checked_scratch_index(1_i64)]))) as f64);
-            strong = to_i64(&(to_f64(&(self.energies[crate::numeric::checked_scratch_index(2_i64)]))));
-            checksum = prefix;
-            value = prefix;
+            let worst: f32 = f32((to_f64(&(self.energies[crate::numeric::checked_scratch_index(1_i64)]))) as f64);
+            let strong: i64 = to_i64(&(to_f64(&(self.energies[crate::numeric::checked_scratch_index(2_i64)]))));
+            let mut checksum: i64 = prefix;
+            let mut value: i64 = prefix;
             for j in 0_i64..(2_i64 * digits) {
-                first_digit = to_i64(&(to_i64(&(self.best_digits[crate::numeric::checked_scratch_index(j)]))));
-                weight = 1_i64;
+                let first_digit: i64 = to_i64(&(to_i64(&(self.best_digits[crate::numeric::checked_scratch_index(j)]))));
+                let mut weight: i64 = 1_i64;
                 if ({ let __barry_left: i64 = j; let __barry_right: i64 = 2_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64 {
                     weight = 3_i64;
                 }
@@ -1048,20 +957,20 @@ impl GrayProfileKernel {
                 self.hyp_count += 1_i64;
             }
             for j in 0_i64..(2_i64 * digits) {
-                second_cost = f32((to_f64(&(self.second_costs[crate::numeric::checked_scratch_index(j)]))) as f64);
-                first_cost = f32((to_f64(&(self.best_costs[crate::numeric::checked_scratch_index(j)]))) as f64);
+                let second_cost: f32 = f32((to_f64(&(self.second_costs[crate::numeric::checked_scratch_index(j)]))) as f64);
+                let first_cost: f32 = f32((to_f64(&(self.best_costs[crate::numeric::checked_scratch_index(j)]))) as f64);
                 let extra: f64 = to_f64(&(f32_sub(second_cost, first_cost)));
-                weight = 1_i64;
+                let mut weight: i64 = 1_i64;
                 if ({ let __barry_left: i64 = j; let __barry_right: i64 = 2_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64 {
                     weight = 3_i64;
                 }
                 let runner_digit: i64 = to_i64(&(to_i64(&(self.second_digits[crate::numeric::checked_scratch_index(j)]))));
                 let winner_digit: i64 = to_i64(&(to_i64(&(self.best_digits[crate::numeric::checked_scratch_index(j)]))));
-                difference = runner_digit - winner_digit;
+                let difference: i64 = runner_digit - winner_digit;
                 if (extra > 0.025_f64) || (second_cost > f32((0.16_f64) as f64)) || (({ let __barry_left: i64 = checksum + (difference * weight); let __barry_right: i64 = 10_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) != 0_i64) {
                     continue;
                 }
-                power = 1_i64;
+                let mut power: i64 = 1_i64;
                 for _exponent in 0_i64..(((2_i64 * digits) - j) - 1_i64) {
                     power *= 10_i64;
                 }
@@ -1072,15 +981,15 @@ impl GrayProfileKernel {
         }
     }
     let envelope_error: f64 = to_f64(&(to_f64(&(self.envelopes[crate::numeric::checked_scratch_index(row * 8_i64)]))));
-    evidence = evidence_best + (0.12_f64 * envelope_error);
+    let evidence: f64 = evidence_best + (0.12_f64 * envelope_error);
     { let __barry_value = minimum(self.last_evidence_error, evidence); self.last_evidence_error = __barry_value; };
-    reading = false;
+    let mut reading: bool = false;
     for i in 0_i64..self.hyp_count {
         let hypothesis_error: f64 = to_f64(&(to_f64(&(self.hyp_errors[crate::numeric::checked_scratch_index(i)]))));
         if hypothesis_error <= (raw_best + 0.01_f64) {
             reading = true;
             let hypothesis_value: i64 = to_i64(&(to_i64(&(self.hyp_values[crate::numeric::checked_scratch_index(i)]))));
-            text = self._reading_text(hypothesis_value, modules);
+            let text: String = self._reading_text(hypothesis_value, modules);
             self._accept(hypothesis_error + (0.12_f64 * envelope_error), text, row, reverse);
         }
     }
@@ -1113,16 +1022,9 @@ impl GrayProfileKernel {
     { let __barry_value = -1_i64; let __barry_index = crate::numeric::checked_scratch_index(1_i64); self.outer_guard_counts[__barry_index] = __barry_value; };
     let _j: i64 = 0_i64;
     let _i: i64 = 0_i64;
-    let mut i8: i64 = 0_i64;
-    let mut i92: i64 = 0_i64;
     let _kind: i64 = 0_i64;
     let _row: i64 = 0_i64;
     let _direction: i64 = 0_i64;
-    let mut p8: f64 = 0.0_f64;
-    let mut p92: f64 = 0.0_f64;
-    let mut low: f64 = 0.0_f64;
-    let mut high: f64 = 0.0_f64;
-    let mut contrast: f64 = 0.0_f64;
     { let __barry_value = "".to_string(); self.text = __barry_value; };
     { let __barry_value = "".to_string(); self.symbology = __barry_value; };
     { let __barry_value = 0.0_f64; self.start = __barry_value; };
@@ -1152,10 +1054,10 @@ impl GrayProfileKernel {
     if !{ let __barry_arg_1 = count; let __barry_arg_4 = deadline; numerics.stable_order(&self.sorted_profile, __barry_arg_1, &mut self.indices, &mut self.order_work, __barry_arg_4) } {
         return false;
     }
-    p8 = 0.08_f64 * to_f64(&((count - 1_i64)));
-    p92 = 0.92_f64 * to_f64(&((count - 1_i64)));
-    i8 = to_i64(&(p8));
-    i92 = to_i64(&(p92));
+    let p8: f64 = 0.08_f64 * to_f64(&((count - 1_i64)));
+    let p92: f64 = 0.92_f64 * to_f64(&((count - 1_i64)));
+    let i8: i64 = to_i64(&(p8));
+    let i92: i64 = to_i64(&(p92));
     let index_low: i64 = to_i64(&(to_i64(&(self.indices[crate::numeric::checked_scratch_index(i8)]))));
     let index_low_next: i64 = to_i64(&(to_i64(&(self.indices[crate::numeric::checked_scratch_index(i8 + 1_i64)]))));
     let index_high: i64 = to_i64(&(to_i64(&(self.indices[crate::numeric::checked_scratch_index(i92)]))));
@@ -1164,9 +1066,9 @@ impl GrayProfileKernel {
     let low_after: f64 = to_f64(&(to_f64(&(self.sorted_profile[crate::numeric::checked_scratch_index(index_low_next)]))));
     let high_before: f64 = to_f64(&(to_f64(&(self.sorted_profile[crate::numeric::checked_scratch_index(index_high)]))));
     let high_after: f64 = to_f64(&(to_f64(&(self.sorted_profile[crate::numeric::checked_scratch_index(index_high_next)]))));
-    low = low_before + ((p8 - to_f64(&(i8))) * (low_after - low_before));
-    high = high_before + ((p92 - to_f64(&(i92))) * (high_after - high_before));
-    contrast = high - low;
+    let low: f64 = low_before + ((p8 - to_f64(&(i8))) * (low_after - low_before));
+    let high: f64 = high_before + ((p92 - to_f64(&(i92))) * (high_after - high_before));
+    let contrast: f64 = high - low;
     if contrast < 18.0_f64 {
         return false;
     }
@@ -1368,16 +1270,13 @@ impl GrayProfileKernel {
     let _model: i64 = 0_i64;
     let _exponent: i64 = 0_i64;
     let _i: i64 = 0_i64;
-    let mut parity: i64 = 0_i64;
-    let mut first_cost: f32 = f32((0.0_f64) as f64);
-    let mut second_cost: f32 = f32((0.0_f64) as f64);
     { let __barry_value = 0_i64; self.hyp_count = __barry_value; };
     for ns in 0_i64..2_i64 {
         for check in 0_i64..10_i64 {
             if perf_counter() >= deadline {
                 return false;
             }
-            parity = 0_i64;
+            let mut parity: i64 = 0_i64;
             for digit in 0_i64..6_i64 {
                 parity |= self._upce_family(numerics, ns, check, digit) << digit;
             }
@@ -1407,8 +1306,8 @@ impl GrayProfileKernel {
                     self.hyp_count += 1_i64;
                 }
                 for digit in 0_i64..6_i64 {
-                    second_cost = f32((to_f64(&(self.second_costs[crate::numeric::checked_scratch_index(digit)]))) as f64);
-                    first_cost = f32((to_f64(&(self.best_costs[crate::numeric::checked_scratch_index(digit)]))) as f64);
+                    let second_cost: f32 = f32((to_f64(&(self.second_costs[crate::numeric::checked_scratch_index(digit)]))) as f64);
+                    let first_cost: f32 = f32((to_f64(&(self.best_costs[crate::numeric::checked_scratch_index(digit)]))) as f64);
                     let extra: f64 = to_f64(&(f32_sub(second_cost, first_cost)));
                     if (extra > 0.025_f64) || (second_cost > f32((0.16_f64) as f64)) {
                         continue;

@@ -358,17 +358,21 @@ class FunctionalGradingTests(unittest.TestCase):
                 self.assertTrue(old["passed"])
                 self.assertEqual(old["scheduled"], 12)
 
-    def test_raw11_probe_preserves_exact_wire_order_and_rejects_stale_ready(self):
+    def test_raw11_probe_recovers_han_xin_eci_after_malformed_rows_and_rejects_stale_ready(self):
         from generated_smoke import _raw11_witness
         from raw_protocol import request_options
 
-        control = {"role": "qr-micro-m1-12345", "file": "qr-micro-m1-12345.gray",
-                   "width": 101, "height": 102, "stride": 103}
-        options = {"symbology_mask": 0x200, "ean_upc_subtypes": 0, "itf_subtypes": 2,
+        corners = [18, 18, 192, 18, 192, 192, 18, 192]
+        info = {"version": 4, "level": 4, "mask": 3, "gs1": False, "corrected_codewords": 0}
+        control = {"role": "hanxin-utf8-eci", "file": "hanxin-utf8-eci.gray",
+                   "width": 210, "height": 210, "stride": 215, "corners": corners,
+                   "symbology": 20, "text": "汉é", "payloadHex": "e6b189c3a9",
+                   "han_xin_info": {**info, "eci_controls": [{"offset": 0, "assignment": 26}]}}
+        options = {"symbology_mask": 0x80000, "ean_upc_subtypes": 0, "itf_subtypes": 2,
                    "itf_min_length": 1, "itf_max_length": 5,
                    "qr_subtypes": 4, "pdf417_subtypes": 1, "databar_subtypes": 2,
                    "databar_read_linked_component": 0}
-        expected = request_options(0, 0x200, 0, 0, 32, itf_subtypes=2, itf_min_length=1, itf_max_length=5,
+        expected = request_options(0, 0x80000, 0, 0, 32, itf_subtypes=2, itf_min_length=1, itf_max_length=5,
                                    qr_subtypes=4, pdf417_subtypes=1, databar_subtypes=2,
                                    databar_read_linked_component=0)
         allocation = {"available_cpus": 1, "participant_limit": 1, "pool_helpers": 0,
@@ -380,12 +384,16 @@ class FunctionalGradingTests(unittest.TestCase):
             "invalid selection", "invalid selection", "invalid unsigned field", "invalid selection",
             "invalid selection", "invalid selection", "invalid selection", "invalid selection", "invalid unsigned field",
         )]
-        result = {"barcodes": [], "complete": True, "stop_reason": "complete", "elapsed_ms": 1,
-                  "localization_ms": 0, "execution": allocation, "request_options": expected}
+        barcode = dict.fromkeys(("qr_info", "data_matrix_info", "pdf417_info", "aztec_info",
+                                 "maxicode_info", "data_bar_info", "dotcode_info", "ean_upc_info", "itf_info"))
+        barcode.update(symbology="HAN_XIN", text="汉é", votes=1, scanlines=0, corners=corners,
+                       han_xin_info={**info, "has_text": True, "payload_bytes": [230, 177, 137, 195, 169],
+                                     "eci_controls": [[0, 26]]})
+        result = {"barcodes": [barcode], "complete": True, "stop_reason": "complete", "elapsed_ms": 1,
+                  "outer_elapsed_ms": 2, "localization_ms": 1, "execution": allocation, "request_options": expected}
 
         with tempfile.TemporaryDirectory() as directory, \
-                mock.patch("generated_smoke.subprocess.run") as run, \
-                mock.patch("generated_special_cases.check_body_result") as grade:
+                mock.patch("generated_smoke.subprocess.run") as run:
             directory = Path(directory)
             cases = [(control, options)]
 
@@ -403,10 +411,13 @@ class FunctionalGradingTests(unittest.TestCase):
             bad_words = ((10, "8"), (11, "4"), (12, "128"), (13, "2"), (13, "-1"))
             for row, (index, invalid) in zip(frame[9:14], bad_words, strict=True):
                 self.assertEqual((row[4], row[index]), ("0", invalid))
-            self.assertEqual(frame[-1], ["101", "102", "103", "0", "512", "0", "0", "2", "1", "5",
+            self.assertEqual(frame[-1], ["210", "210", "215", "0", "524288", "0", "0", "2", "1", "5",
                                          "4", "1", "2", "0", "32", str(directory / control["file"])])
             self.assertEqual(outcome["request_options"], [expected])
-            grade.assert_called_once_with(result, control, "scan", **options)
+            wrong_mask = {**barcode, "han_xin_info": {**barcode["han_xin_info"], "mask": 2}}
+            reply(ready, {**result, "barcodes": [wrong_mask]})
+            with self.assertRaisesRegex(AssertionError, "Han Xin bodies did not jointly match"):
+                _raw11_witness("rust", ["owner", "--ready"], cases, directory, {})
 
             reply({**ready, "protocol_version": 10, "supported_symbologies": 0x7ee70}, result)
             with self.assertRaisesRegex(ValueError, "readiness"):
@@ -437,6 +448,21 @@ class FunctionalGradingTests(unittest.TestCase):
                 proof.reset_mock()
             with self.assertRaisesRegex(AssertionError, "selected runtime"):
                 _browser_selftest("wasm", command, {})
+
+    def test_browser_selftest_timeout_preserves_unfinished_request_diagnostic(self):
+        from subprocess import TimeoutExpired
+        from generated_smoke import _browser_selftest
+
+        command = ["node", "bridge", "--execution", "serial", "--engine", "chromium"]
+        started = {"browser_selftest_timing": {"execution": "serial", "case_id": "gs1-bwipp-04",
+                                               "operation": "scan", "selection": "previous-all",
+                                               "event": "start", "selftest_elapsed_ms": 54_000}}
+        timeout = TimeoutExpired([*command, "--self-test"], 480,
+                                 stderr=(json.dumps(started) + "\n").encode())
+        outcome = {}
+        with mock.patch("generated_smoke._browser_proof", side_effect=timeout), self.assertRaises(TimeoutExpired):
+            _browser_selftest("wasm", command, outcome)
+        self.assertEqual(json.loads(outcome["stderr"]), started)
 
     def test_checked_java_retail_resources_match_extension_receipt(self):
         import gzip

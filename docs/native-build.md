@@ -701,11 +701,28 @@ it does not permit browser or unrelated dependency acquisition during builds.
 Exact official Python source/notice acquisition and offline replay also remain
 unchanged; browser receipt migration does not replace or repair Python packs.
 
-## SDK-free Apple library compilation
+## Native linker boundaries
 
-All supported build hosts compile both macOS architectures through pinned Zig/cargo-zigbuild, without Apple SDK sysroots or xcrun. Rust's deployment environment is macOS11; the linker also receives Zig's explicit `ARCH-macos.11.0-none` target. An unversioned Zig0.14.1 target otherwise defaults to macOS13; `-mmacosx-version-min` alone does not fix its final link. Shared outputs must declare `@rpath/libbarry.dylib`, two-level imports, no embedded RPATH and the required floor.
+Linux x86_64 and ARM64 use the pinned Zig glibc 2.17 link target. Their build
+receipts record the incoming and effective link commands and diagnostics. The
+launcher drops only Zig's ignored `-Wl,-O1`; compiler optimization flags are
+unchanged. The ARM64 receipt also identifies the final Cortex-A53 erratum-fixing
+link, not the unpublished intermediate.
 
-On macOS, `SDKROOT=""` is cargo-zigbuild0.20.1's explicit no-SDK sentinel. An absent key would trigger its xcrun auto-discovery. This is not an SDK path. iOS compile-only commands remove the key and build `staticlib` with precompiled stds, `--no-default-features --features c-abi` and the original deployment minima. No Apple SDK/compiler or patched std is used to compile/assemble those archives. LLVM lipo and Python plist packaging produce the XCFramework.
+The macOS library contract excludes Apple SDK declarations. Both architectures
+use pinned Zig/cargo-zigbuild and target macOS 11 explicitly. Shared outputs must
+declare `@rpath/libbarry.dylib`, use two-level imports, have no embedded RPATH,
+and retain that deployment floor.
+
+An empty outer `SDKROOT` is cargo-zigbuild's no-SDK sentinel, not proof about its
+linker process. On the observed macOS producer, pinned rustc instead provided
+an Xcode SDK to the linker for both architectures. Do not treat those links as
+SDK-free evidence. Qualifying a replacement requires child process and file
+traces that prove which declarations were used.
+
+iOS compile-only commands remove `SDKROOT` and build `staticlib` with
+precompiled stds, `--no-default-features --features c-abi` and the original
+deployment minima. LLVM lipo and Python plist packaging produce the XCFramework.
 
 Final macOS/iOS application links may separately use authorized Apple SDKs. They must not replace the SDK-free Barry libraries under test. System allocator/thread/clock/math/TLS/unwinder implementations remain operating-system responsibilities, not Barry-provided replacements or unresolved-import bypasses. Toolchain declaration licensing is distinct from source export; see [licensing](licensing.md).
 

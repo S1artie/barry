@@ -10,9 +10,8 @@
 //! All image dimensions/stride are pixels/bytes for an already validated gray
 //! view; `perf_counter` deadlines are absolute seconds, including infinity.
 //!
-//! The inherited `unsafe` wrappers around integer action constants do not grant
-//! memory access. Borrowed image readers are instead bounded by source drain
-//! and retirement before the public operation returns.
+//! Borrowed image readers are bounded by source drain and retirement before
+//! the public operation returns.
 // One-time import of authenticated adapted Rust; recognition arithmetic preserved.
 use crate::algorithm::*;
 use crate::options::FrameMode;
@@ -123,7 +122,7 @@ impl ScanCoordinator {
         let mut __field_datamatrix_seen_count = 0;
         '__ctor_36: {
             __field_seeds = StripeSeedKernel::new(records);
-            __field_candidates = barry_core__cnn_region_slots(records, 128_i64);
+            __field_candidates = barry_core_cnn_region_slots(records, 128_i64);
             __field_fresh_primary = crate::buffers::filled_i64(0_i64, usize::try_from(128_i64).expect("negative capacity"));
             __field_context = crate::buffers::filled_f64(0.0_f64, usize::try_from(4_i64).expect("negative capacity"));
             __field_view_index = 0_i64;
@@ -136,7 +135,7 @@ impl ScanCoordinator {
             __field_max_regions = 0_i64;
             __field_recovery_view_count = 0_i64;
             __field_stage = 4_i64;
-            __field_awaiting = unsafe { DONE };
+            __field_awaiting = DONE;
             __field_reply_ready = false;
             __field_candidate_count = 0_i64;
             __field_reply_stop = 0_i64;
@@ -198,7 +197,7 @@ impl ScanCoordinator {
     { let __barry_value = false; self.complete = __barry_value; };
     { let __barry_value = 0.0_f64; self.localization_ms = __barry_value; };
     { let __barry_value = 0_i64; self.stage = __barry_value; };
-    { let __barry_value = unsafe { DONE }; self.awaiting = __barry_value; };
+    { let __barry_value = DONE; self.awaiting = __barry_value; };
     { let __barry_value = false; self.reply_ready = __barry_value; };
     { let __barry_value = 0_i64; self.candidate_count = __barry_value; };
     { let __barry_value = 0_i64; self.reply_stop = __barry_value; };
@@ -223,7 +222,7 @@ impl ScanCoordinator {
     /// `0..=3`. Invalid replies panic. Exact-corner duplicates from primary
     /// learned views remain in search geometry but are not decoded again here.
     /// `elapsed_ms` measures localization only, never successful decoding.
-    pub(crate) fn accept_localization(&mut self, records: &RecordPool, search: &mut LocalizationCoordinator, regions: RegionSlots, count: i64, stop_code: i64, elapsed_ms: f64, done: bool, image: MatrixImage<'_>) { if (self.awaiting == unsafe { DONE }) || self.reply_ready {
+    pub(crate) fn accept_localization(&mut self, records: &RecordPool, search: &mut LocalizationCoordinator, regions: RegionSlots, count: i64, stop_code: i64, elapsed_ms: f64, done: bool, image: MatrixImage<'_>) { if (self.awaiting == DONE) || self.reply_ready {
         panic!("{}", "localization reply without a pending scan action".to_string());
     }
     if (count < 0_i64) || (count > 128_i64) || (count > (regions.len() as i64)) {
@@ -237,14 +236,14 @@ impl ScanCoordinator {
     for i in 0_i64..count {
         let destination: &RefCell<CNNRegion> = self.candidates.get(records, i);
         source = regions.get(records, i);
-        barry_core__cnn_copy(destination, source);
+        barry_core_cnn_copy(destination, source);
     }
     let proof_started = perf_counter();
     let count = search.retain_linear_ink(records, image, self.candidates, count);
     let elapsed_ms = elapsed_ms + (perf_counter() - proof_started) * 1000.;
     { let __barry_value = count; self.candidate_count = __barry_value; };
     { let __barry_value = stop_code; self.reply_stop = __barry_value; };
-    if self.awaiting == unsafe { PRIMARY } {
+    if self.awaiting == PRIMARY {
         for i in 0_i64..count {
             source = self.candidates.get(records, i);
             { let __barry_value = 1_i64; let __barry_index = crate::numeric::checked_scratch_index(i); self.fresh_primary[__barry_index] = __barry_value; };
@@ -270,7 +269,7 @@ impl ScanCoordinator {
                 if fresh != i {
                     let fresh_destination: &RefCell<CNNRegion> = self.candidates.get(records, fresh);
                     let fresh_source: &RefCell<CNNRegion> = self.candidates.get(records, i);
-                    barry_core__cnn_copy(fresh_destination, fresh_source);
+                    barry_core_cnn_copy(fresh_destination, fresh_source);
                 }
                 fresh += 1_i64;
             }
@@ -288,9 +287,9 @@ impl ScanCoordinator {
     self.localization_ms += search.localization_ms.clone();
     self.finish_status(search);
     { let __barry_value = 4_i64; self.stage = __barry_value; };
-    { let __barry_value = unsafe { DONE }; self.awaiting = __barry_value; };
+    { let __barry_value = DONE; self.awaiting = __barry_value; };
     { let __barry_value = false; self.reply_ready = __barry_value; };
-    return unsafe { DONE }; }
+    return DONE; }
 
     fn finish_status(&mut self, search: &LocalizationCoordinator) {
         self.stop_code = merge_recognition_stops(self.stop_code, search.stop_code);
@@ -433,7 +432,7 @@ impl ScanCoordinator {
                     continue;
                 }
                 self.decode_pdf417_ready(records, decoder, search, image);
-                { let __barry_value = unsafe { DONE }; self.awaiting = __barry_value; };
+                { let __barry_value = DONE; self.awaiting = __barry_value; };
                 { let __barry_value = false; self.reply_ready = __barry_value; };
                 // One later enabled linear wave, plus genuinely pending
                 // configured source services; disabled formats reserve no share.
@@ -461,9 +460,9 @@ impl ScanCoordinator {
                 }
             }
             let action: i64 = search.advance(records, pixels.clone(), width, height, stride, Some(decoder));
-            if action == unsafe { LINEAR_VIEW } {
-                { let __barry_value = unsafe { PRIMARY }; self.awaiting = __barry_value; };
-                return unsafe { PRIMARY };
+            if action == LINEAR_VIEW {
+                { let __barry_value = PRIMARY; self.awaiting = __barry_value; };
+                return PRIMARY;
             }
             let _i: i64;
             if action == SOURCE_READY {
@@ -496,7 +495,7 @@ impl ScanCoordinator {
                 self.decode_han_xin_ready(records, decoder, search, MatrixImage { pixels, width, height, stride });
                 continue;
             }
-            if action == unsafe { DATA_MATRIX_READY } {
+            if action == DATA_MATRIX_READY {
                 if search.datamatrix_count.clone() < self.datamatrix_seen_count {
                     panic!("{}", "Data Matrix source progress regressed".to_string());
                 }
@@ -505,7 +504,7 @@ impl ScanCoordinator {
                 for i in self.datamatrix_seen_count..search.datamatrix_count.clone() {
                     let dm_destination: &RefCell<CNNRegion> = self.candidates.get(records, fresh_dm);
                     let dm_source: &RefCell<CNNRegion> = datamatrix.regions.get(records, i);
-                    barry_core__cnn_copy(dm_destination, dm_source);
+                    barry_core_cnn_copy(dm_destination, dm_source);
                     { let __barry_value = 1_i64; dm_destination.borrow_mut().matrix_family = __barry_value; };
                     fresh_dm += 1_i64;
                 }
@@ -532,7 +531,7 @@ impl ScanCoordinator {
                 self._observe_decoder(decoder);
                 continue;
             }
-            if action == unsafe { MATRIX_READY } {
+            if action == MATRIX_READY {
                 let matrix = &search.matrix;
                 if search.matrix_count.clone() < self.matrix_seen_count {
                     panic!("{}", "matrix source progress regressed".to_string());
@@ -541,7 +540,7 @@ impl ScanCoordinator {
                 for i in self.matrix_seen_count..search.matrix_count.clone() {
                     let destination: &RefCell<CNNRegion> = self.candidates.get(records, fresh_matrix);
                     let source: &RefCell<CNNRegion> = matrix.regions.get(records, i);
-                    barry_core__cnn_copy(destination, source);
+                    barry_core_cnn_copy(destination, source);
                     fresh_matrix += 1_i64;
                 }
                 { let __barry_value = search.matrix_count.clone(); self.matrix_seen_count = __barry_value; };
@@ -563,7 +562,7 @@ impl ScanCoordinator {
                 self._observe_decoder(decoder);
                 continue;
             }
-            if action != unsafe { LOCALIZATION_DONE } {
+            if action != LOCALIZATION_DONE {
                 panic!("{}", "unknown composite localization action".to_string());
             }
             if search.stop_code.clone() == 1_i64 {
@@ -633,13 +632,13 @@ impl ScanCoordinator {
                 return self._finish(records, decoder, search);
             }
             if !self.reply_ready {
-                { let __barry_value = unsafe { RECOVERY }; self.awaiting = __barry_value; };
+                { let __barry_value = RECOVERY; self.awaiting = __barry_value; };
                 if self.stage == 3_i64 {
-                    { let __barry_value = unsafe { SQUARE }; self.awaiting = __barry_value; };
+                    { let __barry_value = SQUARE; self.awaiting = __barry_value; };
                 }
                 return self.awaiting;
             }
-            { let __barry_value = unsafe { DONE }; self.awaiting = __barry_value; };
+            { let __barry_value = DONE; self.awaiting = __barry_value; };
             { let __barry_value = false; self.reply_ready = __barry_value; };
             if self.reply_stop == 1_i64 {
                 { let __barry_value = 1_i64; self.stop_code = __barry_value; };
@@ -656,7 +655,7 @@ impl ScanCoordinator {
             }
         }
     }
-    return unsafe { DONE }; }
+    return DONE; }
 }
 
 /// Single owner of recognition state, search state, and their sequencing scratch.
@@ -757,6 +756,7 @@ impl PortableWorkspace {
 
     /// Decode a counted, pool-retained supplied-geometry range without localization.
     /// Uses the original absolute deadline and propagates decoder partial status.
+    #[cfg(test)]
     pub(crate) fn decode_regions(&mut self, records: &RecordPool, pixels: BarryGray, width: i64, height: i64, stride: i64, regions: RegionSlots, region_count: i64, deadline: f64) -> i64 {
         { let __barry_value = 0.0_f64; self.localization_ms = __barry_value; };
         let count: i64 = self.decoder.decode(records, pixels.clone(), width, height, stride, regions, region_count, deadline, false);
@@ -778,23 +778,22 @@ impl PortableWorkspace {
         search.begin_sources(FrameMode::Scan);
         loop {
             let action: i64 = self.coordinator.advance(records, &mut self.decoder, search, pixels.clone(), width, height, stride);
-            if action == unsafe { DONE } {
+            if action == DONE {
                 break;
             }
             let view_started: f64 = perf_counter();
             let _interval = search.sources.localization_scope();
-            let mut region_count: i64 = 0_i64;
             let elapsed_ms: f64;
             let image = MatrixImage { pixels, width, height, stride };
-            if action == unsafe { PRIMARY } {
-                region_count = linear.primary_step(records, pixels.clone(), width, height, stride, deadline, max_regions);
+            if action == PRIMARY {
+                let region_count: i64 = linear.primary_step(records, pixels.clone(), width, height, stride, deadline, max_regions);
                 elapsed_ms = (perf_counter() - view_started) * 1000.0_f64;
                 self.coordinator.accept_localization(records, search, linear.slots, region_count, linear.stop_code, elapsed_ms, linear.primary_done, image);
-            } else if action == unsafe { RECOVERY } {
-                region_count = linear.recovery_view(records, pixels.clone(), width, height, stride, self.coordinator.view_index, deadline, max_regions);
+            } else if action == RECOVERY {
+                let region_count: i64 = linear.recovery_view(records, pixels.clone(), width, height, stride, self.coordinator.view_index, deadline, max_regions);
                 elapsed_ms = (perf_counter() - view_started) * 1000.0_f64;
                 self.coordinator.accept_localization(records, search, linear.proposals, region_count, linear.stop_code, elapsed_ms, true, image);
-            } else if action == unsafe { SQUARE } {
+            } else if action == SQUARE {
                 let left: f64 = to_f64(&(self.coordinator.context[crate::numeric::checked_scratch_index(0_i64)]));
                 let top: f64 = to_f64(&(self.coordinator.context[crate::numeric::checked_scratch_index(1_i64)]));
                 let right: f64 = to_f64(&(self.coordinator.context[crate::numeric::checked_scratch_index(2_i64)]));
@@ -807,7 +806,7 @@ impl PortableWorkspace {
                 { let __barry_value = bottom; let __barry_index = crate::numeric::checked_scratch_index(5_i64); self.square_context.get(records).borrow_mut().corners[__barry_index] = __barry_value; };
                 { let __barry_value = left; let __barry_index = crate::numeric::checked_scratch_index(6_i64); self.square_context.get(records).borrow_mut().corners[__barry_index] = __barry_value; };
                 { let __barry_value = bottom; let __barry_index = crate::numeric::checked_scratch_index(7_i64); self.square_context.get(records).borrow_mut().corners[__barry_index] = __barry_value; };
-                region_count = linear.square_recovery_view(records, pixels.clone(), width, height, stride, self.square_context.get(records), self.coordinator.quarter_turns, deadline, max_regions);
+                let region_count: i64 = linear.square_recovery_view(records, pixels.clone(), width, height, stride, self.square_context.get(records), self.coordinator.quarter_turns, deadline, max_regions);
                 elapsed_ms = (perf_counter() - view_started) * 1000.0_f64;
                 self.coordinator.accept_localization(records, search, linear.proposals, region_count, linear.stop_code, elapsed_ms, true, image);
             } else {

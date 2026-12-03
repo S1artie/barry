@@ -142,7 +142,7 @@ impl QRAlgebra {
         let degree = positions.len();
         for i in 0..degree {
             evaluator[i] = (0..=i).fold(0, |sum, j| {
-                sum ^ barry_core__qr_mul(locator[j], syndrome[i - j])
+                sum ^ barry_core_qr_mul(locator[j], syndrome[i - j])
             });
         }
         let mut changed = 0;
@@ -153,18 +153,18 @@ impl QRAlgebra {
             let power = length - 1 - position;
             let inverse = qr_gf_exp((255 - power) % 255);
             let numerator = evaluator[..degree].iter().rev().fold(0, |value, &term| {
-                barry_core__qr_mul(value, inverse) ^ term
+                barry_core_qr_mul(value, inverse) ^ term
             });
             let mut value = locator[degree];
             let mut derivative = 0;
             for &term in locator[..degree].iter().rev() {
-                derivative = barry_core__qr_mul(derivative, inverse) ^ value;
-                value = barry_core__qr_mul(value, inverse) ^ term;
+                derivative = barry_core_qr_mul(derivative, inverse) ^ value;
+                value = barry_core_qr_mul(value, inverse) ^ term;
             }
             if derivative == 0 {
                 return None;
             }
-            let error = barry_core__qr_mul(qr_gf_exp(power), barry_core__qr_div(numerator, derivative));
+            let error = barry_core_qr_mul(qr_gf_exp(power), barry_core_qr_div(numerator, derivative));
             block[position as usize] ^= error;
             changed += i64::from(error != 0);
         }
@@ -172,13 +172,14 @@ impl QRAlgebra {
     }
 
     /// Close the backend and invalidate reusable output; this does not transfer any buffer to a caller.
+    #[cfg(test)]
     pub fn close(&mut self) {
         { let __barry_value = true; self.closed = __barry_value; };
     }
 }
 
 /// Multiply byte-valued GF(256) elements through logarithm/exponent tables; zero is handled before logarithm lookup.
-pub fn barry_core__qr_mul(a: i64, b: i64) -> i64 {
+pub fn barry_core_qr_mul(a: i64, b: i64) -> i64 {
     if (a == 0_i64) || (b == 0_i64) {
         return 0_i64;
     }
@@ -186,7 +187,7 @@ pub fn barry_core__qr_mul(a: i64, b: i64) -> i64 {
 }
 
 /// Divide GF(256) elements using logarithms; callers must supply a nonzero divisor, while zero numerator returns zero.
-pub fn barry_core__qr_div(a: i64, b: i64) -> i64 {
+pub fn barry_core_qr_div(a: i64, b: i64) -> i64 {
     if a == 0_i64 {
         return 0_i64;
     }
@@ -194,7 +195,7 @@ pub fn barry_core__qr_div(a: i64, b: i64) -> i64 {
 }
 
 /// Append degree BCH parity bits to value using polynomial long division; this constructs candidates, not a nearest-word decoder.
-pub fn barry_core__qr_bch(value: i64, degree: i64, polynomial: i64) -> i64 {
+pub fn barry_core_qr_bch(value: i64, degree: i64, polynomial: i64) -> i64 {
     let mut remainder: i64 = value << degree;
     let mut i: i64 = degree + 5_i64;
     while i >= degree {
@@ -207,7 +208,7 @@ pub fn barry_core__qr_bch(value: i64, degree: i64, polynomial: i64) -> i64 {
 }
 
 /// Evaluate QR mask 0–7 at module column x and row y; function modules are excluded by the caller.
-pub fn barry_core__qr_mask(mask: i64, x: i64, y: i64) -> bool {
+pub fn barry_core_qr_mask(mask: i64, x: i64, y: i64) -> bool {
     if mask == 0_i64 {
         return ({ let __barry_left: i64 = x + y; let __barry_right: i64 = 2_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64;
     }
@@ -233,7 +234,7 @@ pub fn barry_core__qr_mask(mask: i64, x: i64, y: i64) -> bool {
 }
 
 /// Map a QR alphanumeric value to its ASCII code, including the punctuation tail of the 45-symbol alphabet.
-pub fn barry_core__qr_alpha(value: i64) -> i64 {
+pub fn barry_core_qr_alpha(value: i64) -> i64 {
     if value < 10_i64 {
         return 48_i64 + value;
     }

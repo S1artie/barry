@@ -113,23 +113,23 @@ pub struct QrMatrixDecoder {
 impl QrMatrixDecoder {
     /// Construct the owner and allocate its reusable scratch once; subsequent operations overwrite active prefixes.
     pub fn new() -> Self {
-        let mut __field__algebra: QRAlgebra;
+        let mut __field_algebra: QRAlgebra;
         let mut __field_utf8: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__cells: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__function: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__words: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__unknown: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__data: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__block: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__erasures: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__syndrome: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__modified: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__locator: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__erase_locator: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__previous: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__saved: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__roots: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__bytes: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_cells: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_function: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_words: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_unknown: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_data: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_block: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_erasures: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_syndrome: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_modified: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_locator: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_erase_locator: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_previous: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_saved: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_roots: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_bytes: crate::buffers::I64Buffer = crate::buffers::empty_i64();
         let mut __field_utf8_length = 0;
         let mut __field_version = 0;
         let mut __field_level = 0;
@@ -145,33 +145,33 @@ impl QrMatrixDecoder {
         let mut __field_complete = false;
         let mut __field_stop_code = 0;
         let mut __field_error_code = 0;
-        let mut __field__size = 0;
-        let mut __field__layout_version = 0;
-        let mut __field__reserved_count = 0;
-        let mut __field__deadline = 0.0;
-        let mut __field__data_count = 0;
-        let mut __field__bit = 0;
-        let mut __field__byte_count = 0;
-        let mut __field__eci = 0;
-        let mut __field__block_corrections = 0;
+        let mut __field_size = 0;
+        let mut __field_layout_version = 0;
+        let mut __field_reserved_count = 0;
+        let mut __field_deadline = 0.0;
+        let mut __field_data_count = 0;
+        let mut __field_bit = 0;
+        let mut __field_byte_count = 0;
+        let mut __field_eci = 0;
+        let mut __field_block_corrections = 0;
         '__ctor_12: {
-            __field__algebra = QRAlgebra::new();
+            __field_algebra = QRAlgebra::new();
             __field_utf8 = crate::buffers::filled_i64(0_i64, usize::try_from(8192_i64).expect("negative capacity"));
-            __field__cells = crate::buffers::filled_i64(0_i64, usize::try_from(31329_i64).expect("negative capacity"));
-            __field__function = crate::buffers::filled_i64(0_i64, usize::try_from(31329_i64).expect("negative capacity"));
-            __field__words = crate::buffers::filled_i64(0_i64, usize::try_from(3706_i64).expect("negative capacity"));
-            __field__unknown = crate::buffers::filled_i64(0_i64, usize::try_from(3706_i64).expect("negative capacity"));
-            __field__data = crate::buffers::filled_i64(0_i64, usize::try_from(2956_i64).expect("negative capacity"));
-            __field__block = crate::buffers::filled_i64(0_i64, usize::try_from(255_i64).expect("negative capacity"));
-            __field__erasures = crate::buffers::filled_i64(0_i64, usize::try_from(255_i64).expect("negative capacity"));
-            __field__syndrome = crate::buffers::filled_i64(0, MAX_PARITY as usize);
-            __field__modified = crate::buffers::filled_i64(0, MAX_PARITY as usize);
-            __field__locator = crate::buffers::filled_i64(0, MAX_PARITY as usize + 1);
-            __field__erase_locator = crate::buffers::filled_i64(0, MAX_PARITY as usize + 1);
-            __field__previous = crate::buffers::filled_i64(0, MAX_PARITY as usize + 1);
-            __field__saved = crate::buffers::filled_i64(0, MAX_PARITY as usize + 1);
-            __field__roots = crate::buffers::filled_i64(0, MAX_PARITY as usize);
-            __field__bytes = crate::buffers::filled_i64(0_i64, usize::try_from(2956_i64).expect("negative capacity"));
+            __field_cells = crate::buffers::filled_i64(0_i64, usize::try_from(31329_i64).expect("negative capacity"));
+            __field_function = crate::buffers::filled_i64(0_i64, usize::try_from(31329_i64).expect("negative capacity"));
+            __field_words = crate::buffers::filled_i64(0_i64, usize::try_from(3706_i64).expect("negative capacity"));
+            __field_unknown = crate::buffers::filled_i64(0_i64, usize::try_from(3706_i64).expect("negative capacity"));
+            __field_data = crate::buffers::filled_i64(0_i64, usize::try_from(2956_i64).expect("negative capacity"));
+            __field_block = crate::buffers::filled_i64(0_i64, usize::try_from(255_i64).expect("negative capacity"));
+            __field_erasures = crate::buffers::filled_i64(0_i64, usize::try_from(255_i64).expect("negative capacity"));
+            __field_syndrome = crate::buffers::filled_i64(0, MAX_PARITY as usize);
+            __field_modified = crate::buffers::filled_i64(0, MAX_PARITY as usize);
+            __field_locator = crate::buffers::filled_i64(0, MAX_PARITY as usize + 1);
+            __field_erase_locator = crate::buffers::filled_i64(0, MAX_PARITY as usize + 1);
+            __field_previous = crate::buffers::filled_i64(0, MAX_PARITY as usize + 1);
+            __field_saved = crate::buffers::filled_i64(0, MAX_PARITY as usize + 1);
+            __field_roots = crate::buffers::filled_i64(0, MAX_PARITY as usize);
+            __field_bytes = crate::buffers::filled_i64(0_i64, usize::try_from(2956_i64).expect("negative capacity"));
             __field_utf8_length = 0_i64;
             __field_version = 0_i64;
             __field_level = -1_i64;
@@ -187,34 +187,34 @@ impl QrMatrixDecoder {
             __field_complete = true;
             __field_stop_code = 0_i64;
             __field_error_code = 0_i64;
-            __field__size = 0_i64;
-            __field__layout_version = 0_i64;
-            __field__reserved_count = -1_i64;
-            __field__deadline = 0.0_f64;
-            __field__data_count = 0_i64;
-            __field__bit = 0_i64;
-            __field__byte_count = 0_i64;
-            __field__eci = -1_i64;
-            __field__block_corrections = 0_i64;
+            __field_size = 0_i64;
+            __field_layout_version = 0_i64;
+            __field_reserved_count = -1_i64;
+            __field_deadline = 0.0_f64;
+            __field_data_count = 0_i64;
+            __field_bit = 0_i64;
+            __field_byte_count = 0_i64;
+            __field_eci = -1_i64;
+            __field_block_corrections = 0_i64;
         }
         QrMatrixDecoder {
-            _algebra: __field__algebra,
+            _algebra: __field_algebra,
             utf8: __field_utf8,
-            _cells: __field__cells,
-            _function: __field__function,
-            _words: __field__words,
-            _unknown: __field__unknown,
-            _data: __field__data,
-            _block: __field__block,
-            _erasures: __field__erasures,
-            _syndrome: __field__syndrome,
-            _modified: __field__modified,
-            _locator: __field__locator,
-            _erase_locator: __field__erase_locator,
-            _previous: __field__previous,
-            _saved: __field__saved,
-            _roots: __field__roots,
-            _bytes: __field__bytes,
+            _cells: __field_cells,
+            _function: __field_function,
+            _words: __field_words,
+            _unknown: __field_unknown,
+            _data: __field_data,
+            _block: __field_block,
+            _erasures: __field_erasures,
+            _syndrome: __field_syndrome,
+            _modified: __field_modified,
+            _locator: __field_locator,
+            _erase_locator: __field_erase_locator,
+            _previous: __field_previous,
+            _saved: __field_saved,
+            _roots: __field_roots,
+            _bytes: __field_bytes,
             utf8_length: __field_utf8_length,
             subtype: 0,
             subtypes: QrSubtypeSet::ALL,
@@ -232,15 +232,15 @@ impl QrMatrixDecoder {
             complete: __field_complete,
             stop_code: __field_stop_code,
             error_code: __field_error_code,
-            _size: __field__size,
-            _layout_version: __field__layout_version,
-            _reserved_count: __field__reserved_count,
-            _deadline: __field__deadline,
-            _data_count: __field__data_count,
-            _bit: __field__bit,
-            _byte_count: __field__byte_count,
-            _eci: __field__eci,
-            _block_corrections: __field__block_corrections,
+            _size: __field_size,
+            _layout_version: __field_layout_version,
+            _reserved_count: __field_reserved_count,
+            _deadline: __field_deadline,
+            _data_count: __field_data_count,
+            _bit: __field_bit,
+            _byte_count: __field_byte_count,
+            _eci: __field_eci,
+            _block_corrections: __field_block_corrections,
         }
     }
 
@@ -272,6 +272,7 @@ impl QrMatrixDecoder {
     }
 
     /// Close the backend and invalidate reusable output; this does not transfer any buffer to a caller.
+    #[cfg(test)]
     pub fn close(&mut self) {
         self._algebra.close();
         self._reset_output();
@@ -649,11 +650,11 @@ impl QrMatrixDecoder {
         let mut found: i64 = -1_i64;
         let mut candidate: i64 = first;
         while candidate < end {
-            let mut word: i64 = 0_i64;
+            let word: i64;
             if version_bits {
-                word = barry_core__qr_bch(candidate, 12_i64, 7973_i64);
+                word = barry_core_qr_bch(candidate, 12_i64, 7973_i64);
             } else {
-                word = barry_core__qr_bch(candidate, 10_i64, 1335_i64) ^ 21522_i64;
+                word = barry_core_qr_bch(candidate, 10_i64, 1335_i64) ^ 21522_i64;
             }
             let mut errors: i64 = invalid;
             if self._expired() {
@@ -728,7 +729,7 @@ impl QrMatrixDecoder {
                     if to_i64(&(self._function[crate::numeric::checked_scratch_index(index)])) == 0_i64 {
                         if bit < (total * 8_i64) {
                             let mut value: i64 = to_i64(&(to_i64(&(self._cells[crate::numeric::checked_scratch_index(index)]))));
-                            if (value >= 0_i64) && barry_core__qr_mask(self.mask, xx, y) {
+                            if (value >= 0_i64) && barry_core_qr_mask(self.mask, xx, y) {
                                 value ^= 1_i64;
                             }
                             if value < 0_i64 {
@@ -788,12 +789,12 @@ impl QrMatrixDecoder {
         for i in 0..erasures {
             let x = qr_gf_exp(length - 1 - self._erasures[i]);
             for j in (1..=i + 1).rev() {
-                self._erase_locator[j] ^= barry_core__qr_mul(x, self._erase_locator[j - 1]);
+                self._erase_locator[j] ^= barry_core_qr_mul(x, self._erase_locator[j - 1]);
             }
         }
         for k in erasures..ec_words {
             self._modified[k - erasures] = (0..=erasures).fold(0, |sum, j| {
-                sum ^ barry_core__qr_mul(self._erase_locator[j], self._syndrome[k - j])
+                sum ^ barry_core_qr_mul(self._erase_locator[j], self._syndrome[k - j])
             });
         }
 
@@ -809,7 +810,7 @@ impl QrMatrixDecoder {
             }
             let mut discrepancy = self._modified[k];
             for j in 1..=degree {
-                discrepancy ^= barry_core__qr_mul(self._locator[j], self._modified[k - j]);
+                discrepancy ^= barry_core_qr_mul(self._locator[j], self._modified[k - j]);
             }
             if discrepancy == 0 {
                 shift += 1;
@@ -819,9 +820,9 @@ impl QrMatrixDecoder {
             if grow {
                 self._saved[..=ec_words].copy_from_slice(&self._locator[..=ec_words]);
             }
-            let factor = barry_core__qr_div(discrepancy, last);
+            let factor = barry_core_qr_div(discrepancy, last);
             for j in shift..=ec_words {
-                self._locator[j] ^= barry_core__qr_mul(factor, self._previous[j - shift]);
+                self._locator[j] ^= barry_core_qr_mul(factor, self._previous[j - shift]);
             }
             if grow {
                 degree = k + 1 - degree;
@@ -839,7 +840,7 @@ impl QrMatrixDecoder {
         self._locator[..=degree + erasures].fill(0);
         for i in 0..=degree {
             for j in 0..=erasures {
-                self._locator[i + j] ^= barry_core__qr_mul(self._saved[i], self._erase_locator[j]);
+                self._locator[i + j] ^= barry_core_qr_mul(self._saved[i], self._erase_locator[j]);
             }
         }
         degree += erasures;
@@ -880,7 +881,7 @@ impl QrMatrixDecoder {
             let mut erasures: i64 = 0_i64;
             let mut j: i64 = 0_i64;
             while j < (data + ec) {
-                let mut source: i64 = 0_i64;
+                let source: i64;
                 if j < short_data {
                     source = (j * blocks) + block;
                 } else if j < data {
@@ -1203,7 +1204,7 @@ impl QrMatrixDecoder {
             }
             data_seen = true;
             header_seen = true;
-            let mut width: i64 = 0_i64;
+            let mut width: i64;
             if mode == 1_i64 {
                 width = 10_i64 + (group * 2_i64);
             } else if mode == 2_i64 {
@@ -1299,7 +1300,7 @@ impl QrMatrixDecoder {
                         } else if pair == 2_i64 {
                             symbol = { let __barry_left: i64 = value; let __barry_right: i64 = 45_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } };
                         }
-                        cp = barry_core__qr_alpha(symbol);
+                        cp = barry_core_qr_alpha(symbol);
                         if (self.fnc1 != 0_i64) && (cp == 37_i64) {
                             if pending_percent {
                                 if !self._emit(37_i64) {

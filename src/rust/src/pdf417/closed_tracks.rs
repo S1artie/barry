@@ -101,8 +101,8 @@ impl Contact {
     }
 
     /// Attach lineage and a facing normal derived only from first/last real contacts; span is cardinal-profile separation in pixels.
-    fn tracked(self, axis: u8, lineage: u32, first: Self, last: Self) -> TrackedSeed {
-        let observation = self.observation(axis);
+    fn tracked(self, track: &Track, first: Self, last: Self) -> TrackedSeed {
+        let observation = self.observation(track.axis);
         let along = f64::from(last.along) - f64::from(first.along);
         let across = f64::from(last.profile) - f64::from(first.profile);
         let length = along.hypot(across);
@@ -110,12 +110,18 @@ impl Contact {
         if length != 0. {
             // Construct the physical facing normal from two actual source
             // observations, never from fitted endpoints.
-            let axis = usize::from(axis);
+            let axis = usize::from(track.axis);
             let facing = if across * observation.direction[axis] < 0. { -1. } else { 1. };
             direction[axis] = facing * across / length;
             direction[1 - axis] = -facing * along / length;
         }
-        TrackedSeed { observation, lineage, direction, span: across.abs() }
+        TrackedSeed {
+            observation,
+            #[cfg(test)]
+            lineage: track.lineage,
+            direction,
+            span: across.abs(),
+        }
     }
 }
 
@@ -403,7 +409,7 @@ impl ClosedSearch {
             if (0..i).any(|j| track.representative(j, &self.contacts) == contact) {
                 continue;
             }
-            representatives[count] = Some(contact.tracked(track.axis, track.lineage, first, last));
+            representatives[count] = Some(contact.tracked(&track, first, last));
             count += 1;
         }
         // At most one closed group waits here. Acquisition/retirement cannot

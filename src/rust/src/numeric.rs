@@ -51,9 +51,6 @@ pub fn f32_log(x: f32) -> f32 { x.ln() }
 /// Return the binary32 square root; negative inputs produce NaN.
 pub fn f32_sqrt(x: f32) -> f32 { x.sqrt() }
 
-/// Interpret a u32-range signed integer as binary32 bits; panic outside that range.
-pub fn f32_from_bits(bits: i64) -> f32 { f32::from_bits(u32::try_from(bits).expect("invalid binary32 bits")) }
-
 /// Return the quadrant-aware angle in radians for Cartesian (x,y).
 pub fn f64_atan2(y: f64, x: f64) -> f64 { y.atan2(x) }
 

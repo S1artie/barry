@@ -308,7 +308,7 @@ impl StripeHeightKernel {
             retained += 1_i64;
         }
     }
-    { let __barry_arg_1 = retained; barry_core__pd_sort(&mut self.ordered, __barry_arg_1) };
+    { let __barry_arg_1 = retained; barry_core_pd_sort(&mut self.ordered, __barry_arg_1) };
     return retained; }
 
     /// Fit a common tip line from bounded track ends, rejecting continuing stripes rather than following neighboring printing.
@@ -332,7 +332,7 @@ impl StripeHeightKernel {
             let mut guarded_slope: f64 = 0.0_f64;
             let mut middle: i64;
             if pairs > 0_i64 {
-                { let __barry_arg_1 = pairs; barry_core__pd_sort(&mut self.ordered, __barry_arg_1) };
+                { let __barry_arg_1 = pairs; barry_core_pd_sort(&mut self.ordered, __barry_arg_1) };
                 middle = { let __barry_left: i64 = pairs; let __barry_right: i64 = 2_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } };
                 guarded_slope = to_f64(&(to_f64(&(self.ordered[crate::numeric::checked_scratch_index(middle)]))));
                 if ({ let __barry_left: i64 = pairs; let __barry_right: i64 = 2_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64 {
@@ -342,7 +342,7 @@ impl StripeHeightKernel {
             for i in 0_i64..tracks {
                 { let __barry_value = to_f64(&(to_f64(&(self.scores[crate::numeric::checked_scratch_index(128_i64 + i)])))) - (guarded_slope * to_f64(&(to_f64(&(self.scores[crate::numeric::checked_scratch_index(i)]))))); let __barry_index = crate::numeric::checked_scratch_index(i); self.ordered[__barry_index] = __barry_value; };
             }
-            { let __barry_arg_1 = tracks; barry_core__pd_sort(&mut self.ordered, __barry_arg_1) };
+            { let __barry_arg_1 = tracks; barry_core_pd_sort(&mut self.ordered, __barry_arg_1) };
             middle = { let __barry_left: i64 = tracks; let __barry_right: i64 = 2_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } };
             let mut guarded_intercept: f64 = to_f64(&(to_f64(&(self.ordered[crate::numeric::checked_scratch_index(middle)]))));
             if ({ let __barry_left: i64 = tracks; let __barry_right: i64 = 2_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64 {
@@ -373,9 +373,9 @@ impl StripeHeightKernel {
                 }
             }
             if pairs > 0 {
-                barry_core__pd_sort(&mut self.ordered, pairs);
+                barry_core_pd_sort(&mut self.ordered, pairs);
                 self.scores[384 + slopes as usize] =
-                    barry_core__stripe_percentile(&self.ordered, pairs, 0.5);
+                    barry_core_stripe_percentile(&self.ordered, pairs, 0.5);
                 slopes += 1;
             }
         }
@@ -384,15 +384,15 @@ impl StripeHeightKernel {
             for i in 0_i64..slopes {
                 self.ordered[i as usize] = self.scores[384 + i as usize];
             }
-            barry_core__pd_sort(&mut self.ordered, slopes);
-            slope = barry_core__stripe_percentile(&self.ordered, slopes, 0.5);
+            barry_core_pd_sort(&mut self.ordered, slopes);
+            slope = barry_core_stripe_percentile(&self.ordered, slopes, 0.5);
         }
         for i in 0_i64..tracks {
             self.ordered[i as usize] =
                 self.scores[128 + i as usize] - slope * self.scores[i as usize];
         }
-        barry_core__pd_sort(&mut self.ordered, tracks);
-        let intercept = barry_core__stripe_percentile(&self.ordered, tracks, 0.5);
+        barry_core_pd_sort(&mut self.ordered, tracks);
+        let intercept = barry_core_stripe_percentile(&self.ordered, tracks, 0.5);
         self.fitted[0] = intercept;
         self.fitted[1] = intercept + slope;
     }
@@ -416,7 +416,7 @@ impl StripeHeightKernel {
         if count == 0_i64 {
             return 0.0_f64;
         }
-        { let __barry_arg_1 = count; barry_core__pd_sort(&mut self.ordered, __barry_arg_1) };
+        { let __barry_arg_1 = count; barry_core_pd_sort(&mut self.ordered, __barry_arg_1) };
         let middle: i64 = { let __barry_left: i64 = count; let __barry_right: i64 = 2_i64; let __barry_quotient = __barry_left / __barry_right; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_quotient - 1 } else { __barry_quotient } };
         let mut result: f64 = to_f64(&(to_f64(&(self.ordered[crate::numeric::checked_scratch_index(middle)]))));
         if ({ let __barry_left: i64 = count; let __barry_right: i64 = 2_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64 {
@@ -612,9 +612,9 @@ impl StripeHeightKernel {
     if perf_counter() >= deadline {
         return false;
     }
-    { let __barry_arg_1 = 256_i64; barry_core__pd_sort(&mut self.ordered, __barry_arg_1) };
-    let black: f64 = { let __barry_arg_1 = 256_i64; let __barry_arg_2 = 0.1_f64; barry_core__stripe_percentile(&self.ordered, __barry_arg_1, __barry_arg_2) };
-    let white: f64 = { let __barry_arg_1 = 256_i64; let __barry_arg_2 = 0.8_f64; barry_core__stripe_percentile(&self.ordered, __barry_arg_1, __barry_arg_2) };
+    { let __barry_arg_1 = 256_i64; barry_core_pd_sort(&mut self.ordered, __barry_arg_1) };
+    let black: f64 = { let __barry_arg_1 = 256_i64; let __barry_arg_2 = 0.1_f64; barry_core_stripe_percentile(&self.ordered, __barry_arg_1, __barry_arg_2) };
+    let white: f64 = { let __barry_arg_1 = 256_i64; let __barry_arg_2 = 0.8_f64; barry_core_stripe_percentile(&self.ordered, __barry_arg_1, __barry_arg_2) };
     if (white - black) < 12.0_f64 {
         return false;
     }
@@ -689,7 +689,7 @@ impl StripeHeightKernel {
             return false;
         }
     } else {
-        first = { let __barry_arg_1 = first_tracks; let __barry_arg_2 = 0.05_f64; barry_core__stripe_percentile(&self.ordered, __barry_arg_1, __barry_arg_2) };
+        first = { let __barry_arg_1 = first_tracks; let __barry_arg_2 = 0.05_f64; barry_core_stripe_percentile(&self.ordered, __barry_arg_1, __barry_arg_2) };
         if self.height_censored {
             a0 = 0.5_f64 + ((to_f64(&(to_f64(&(self.ordered[crate::numeric::checked_scratch_index(0_i64)])))) - 2.0_f64) * step_size);
             a1 = a0;
@@ -713,7 +713,7 @@ impl StripeHeightKernel {
             return false;
         }
     } else {
-        let last: f64 = { let __barry_arg_1 = last_tracks; let __barry_arg_2 = 0.95_f64; barry_core__stripe_percentile(&self.ordered, __barry_arg_1, __barry_arg_2) };
+        let last: f64 = { let __barry_arg_1 = last_tracks; let __barry_arg_2 = 0.95_f64; barry_core_stripe_percentile(&self.ordered, __barry_arg_1, __barry_arg_2) };
         if (first_tracks > 0_i64) && ((last - first) < 3.0_f64) {
             return false;
         }

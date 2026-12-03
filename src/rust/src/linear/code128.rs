@@ -381,15 +381,15 @@ impl Code128Decoder {
         let mut __field_end_run = 0;
         let mut __field_error = 0.0;
         let mut __field_total_modules = 0;
-        let mut __field__heads: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__next: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__codes: crate::buffers::I64Buffer = crate::buffers::empty_i64();
-        let mut __field__observed: crate::buffers::F64Buffer = crate::buffers::empty_f64();
-        let mut __field__word = 0;
-        let mut __field__cost = 0.0;
-        let mut __field__module = 0.0;
-        let mut __field__bias = 0.0;
-        let mut __field__rendered = String::new();
+        let mut __field_heads: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_next: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_codes: crate::buffers::I64Buffer = crate::buffers::empty_i64();
+        let mut __field_observed: crate::buffers::F64Buffer = crate::buffers::empty_f64();
+        let mut __field_word = 0;
+        let mut __field_cost = 0.0;
+        let mut __field_module = 0.0;
+        let mut __field_bias = 0.0;
+        let mut __field_rendered = String::new();
         '__ctor_3: {
             __field_text = "".to_string();
             __field_symbology = "CODE_128".to_string();
@@ -397,23 +397,23 @@ impl Code128Decoder {
             __field_end_run = -1_i64;
             __field_error = 1e+30_f64;
             __field_total_modules = 0_i64;
-            __field__heads = crate::buffers::filled_i64(-1_i64, usize::try_from(81_i64).expect("negative capacity"));
-            __field__next = crate::buffers::filled_i64(-1_i64, usize::try_from(107_i64).expect("negative capacity"));
-            __field__codes = crate::buffers::filled_i64(0_i64, usize::try_from(129_i64).expect("negative capacity"));
-            __field__observed = crate::buffers::filled_f64(0.0_f64, usize::try_from(6_i64).expect("negative capacity"));
-            __field__word = -1_i64;
-            __field__cost = 1e+30_f64;
-            __field__module = 0.0_f64;
-            __field__bias = 0.0_f64;
-            __field__rendered = "".to_string();
+            __field_heads = crate::buffers::filled_i64(-1_i64, usize::try_from(81_i64).expect("negative capacity"));
+            __field_next = crate::buffers::filled_i64(-1_i64, usize::try_from(107_i64).expect("negative capacity"));
+            __field_codes = crate::buffers::filled_i64(0_i64, usize::try_from(129_i64).expect("negative capacity"));
+            __field_observed = crate::buffers::filled_f64(0.0_f64, usize::try_from(6_i64).expect("negative capacity"));
+            __field_word = -1_i64;
+            __field_cost = 1e+30_f64;
+            __field_module = 0.0_f64;
+            __field_bias = 0.0_f64;
+            __field_rendered = "".to_string();
             let mut word: i64 = 0_i64;
             while word < 107_i64 {
                 let pattern: i64 = code128_pattern(word);
                 let pair0: i64 = (pattern & 7_i64) + ((pattern >> 3_i64) & 7_i64);
                 let pair1: i64 = ((pattern >> 6_i64) & 7_i64) + ((pattern >> 9_i64) & 7_i64);
                 let bucket: i64 = (pair0 * 9_i64) + pair1;
-                { let __barry_value = to_i64(&(__field__heads[crate::numeric::checked_scratch_index(bucket)])); let __barry_index = crate::numeric::checked_scratch_index(word); __field__next[__barry_index] = __barry_value; };
-                { let __barry_value = word; let __barry_index = crate::numeric::checked_scratch_index(bucket); __field__heads[__barry_index] = __barry_value; };
+                { let __barry_value = to_i64(&(__field_heads[crate::numeric::checked_scratch_index(bucket)])); let __barry_index = crate::numeric::checked_scratch_index(word); __field_next[__barry_index] = __barry_value; };
+                { let __barry_value = word; let __barry_index = crate::numeric::checked_scratch_index(bucket); __field_heads[__barry_index] = __barry_value; };
                 word += 1_i64;
             }
         }
@@ -424,15 +424,15 @@ impl Code128Decoder {
             end_run: __field_end_run,
             error: __field_error,
             total_modules: __field_total_modules,
-            _heads: __field__heads,
-            _next: __field__next,
-            _codes: __field__codes,
-            _observed: __field__observed,
-            _word: __field__word,
-            _cost: __field__cost,
-            _module: __field__module,
-            _bias: __field__bias,
-            _rendered: __field__rendered,
+            _heads: __field_heads,
+            _next: __field_next,
+            _codes: __field_codes,
+            _observed: __field_observed,
+            _word: __field_word,
+            _cost: __field_cost,
+            _module: __field_module,
+            _bias: __field_bias,
+            _rendered: __field_rendered,
         }
     }
 
@@ -440,7 +440,6 @@ impl Code128Decoder {
     /// Reject excessive residuals or an insufficient winner/runner margin; publish match scratch only on success.
     pub fn _match(&mut self, runs: &[f64], start: i64, reference: f64, initial: bool) -> bool {
         let mut total: f64 = 0.0_f64;
-        let mut i: i64 = 0_i64;
         for i in 0_i64..6_i64 {
             total += to_f64(&(runs[crate::numeric::checked_scratch_index(start + i)]));
         }
@@ -449,7 +448,6 @@ impl Code128Decoder {
         if module <= 0.0_f64 {
             return false;
         }
-        i = 0_i64;
         for i in 0_i64..6_i64 {
             { let __barry_value = (to_f64(&(runs[crate::numeric::checked_scratch_index(start + i)])) as f64) / (module as f64); let __barry_index = crate::numeric::checked_scratch_index(i); self._observed[__barry_index] = __barry_value; };
         }

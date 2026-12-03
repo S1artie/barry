@@ -88,7 +88,7 @@ pub(crate) fn iata_quiet_contradicted(
             let sample = |module: f64| {
                 let offset = sign * module;
                 let (mut value, mut valid) = ([0.0], [0]);
-                barry_core__qr_sample_point(image.pixels, image.width, image.height, image.stride,
+                barry_core_qr_sample_point(image.pixels, image.width, image.height, image.stride,
                     p[0] + offset * dx, p[1] + offset * dy, &mut value, &mut valid, 0);
                 (valid[0] != 0).then_some(value[0])
             };
@@ -255,7 +255,6 @@ impl ITFDecoder {
             let pattern: i64 = itf_pattern(digit);
             let mut narrow: f64 = 0.0_f64;
             let mut wide: f64 = 0.0_f64;
-            let mut i: i64 = 0_i64;
             for i in 0_i64..5_i64 {
                 let value: f64 = to_f64(&(to_f64(&(self._observed[crate::numeric::checked_scratch_index(i)]))));
                 if ((pattern >> i) & 1_i64) != 0_i64 {
@@ -269,7 +268,6 @@ impl ITFDecoder {
             if (narrow > 0.0_f64) && (wide >= (1.8_f64 * narrow)) && (wide <= (3.4_f64 * narrow)) {
                 let mut cost: f64 = 0.0_f64;
                 let mut valid: bool = true;
-                i = 0_i64;
                 for i in 0_i64..5_i64 {
                     let mut expected: f64 = narrow;
                     if ((pattern >> i) & 1_i64) != 0_i64 {
@@ -310,13 +308,11 @@ impl ITFDecoder {
     pub fn _match_pair(&mut self, runs: &[f64], position: i64, initial: f64, previous: f64, reference_bias: f64) -> bool {
         let mut black_sum: f64 = 0.0_f64;
         let mut white_sum: f64 = 0.0_f64;
-        let mut i: i64 = 0_i64;
         for i in 0_i64..5_i64 {
             black_sum += to_f64(&(runs[crate::numeric::checked_scratch_index(position + (2_i64 * i))]));
             white_sum += to_f64(&(runs[crate::numeric::checked_scratch_index((position + (2_i64 * i)) + 1_i64)]));
         }
         let ink: f64 = ((black_sum - white_sum) as f64) / (10.0_f64 as f64);
-        i = 0_i64;
         for i in 0_i64..5_i64 {
             { let __barry_value = to_f64(&(runs[crate::numeric::checked_scratch_index(position + (2_i64 * i))])) - ink; let __barry_index = crate::numeric::checked_scratch_index(i); self._observed[__barry_index] = __barry_value; };
         }
@@ -327,7 +323,6 @@ impl ITFDecoder {
         let black_narrow: f64 = self._digit_narrow;
         let black_wide: f64 = self._digit_wide;
         let cost: f64 = self._digit_cost;
-        i = 0_i64;
         for i in 0_i64..5_i64 {
             { let __barry_value = to_f64(&(runs[crate::numeric::checked_scratch_index((position + (2_i64 * i)) + 1_i64)])) + ink; let __barry_index = crate::numeric::checked_scratch_index(i); self._observed[__barry_index] = __barry_value; };
         }

@@ -806,7 +806,7 @@ impl ExecutionClient {
         let total = size(count);
         assert!(scores.len() >= total && amplitudes.len() >= total && positions.len() >= total
             && widths.len() >= total, "short guard candidate buffers");
-        algorithm::barry_core__dn_guard_candidates(scores, amplitudes, positions, widths, count, maximum_error, deadline)
+        algorithm::barry_core_dn_guard_candidates(scores, amplitudes, positions, widths, count, maximum_error, deadline)
     }
     /// Stably order score indices with caller-provided merge scratch.
     /// NaN scores are rejected; false indicates the original deadline was reached.
@@ -817,7 +817,7 @@ impl ExecutionClient {
             if i % 256 == 0 && perf_counter() >= deadline { return false; }
             assert!(!score.is_nan(), "NaN is not supported by stable_order");
         }
-        algorithm::barry_core__dn_order(scores, indices, work, count, deadline)
+        algorithm::barry_core_dn_order(scores, indices, work, count, deadline)
     }
     /// Prepare five threshold/run evidence records from one profile span.
     /// The retained preparation scratch and record borrows cannot be mutated by another wave.

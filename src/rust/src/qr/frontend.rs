@@ -14,12 +14,12 @@ mod geometry;
 use geometry::{GridImage, valid_identity, valid_size};
 
 /// Return whether a row offset was already covered by any positive earlier scan spacing; nonpositive spacings are disabled.
-pub fn barry_core__source_row_skipped(offset: i64, previous_a: i64, previous_b: i64, previous_c: i64) -> bool {
+pub fn barry_core_source_row_skipped(offset: i64, previous_a: i64, previous_b: i64, previous_c: i64) -> bool {
     return ((previous_a > 0_i64) && (({ let __barry_left: i64 = offset; let __barry_right: i64 = previous_a; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64)) || ((previous_b > 0_i64) && (({ let __barry_left: i64 = offset; let __barry_right: i64 = previous_b; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64)) || ((previous_c > 0_i64) && (({ let __barry_left: i64 = offset; let __barry_right: i64 = previous_c; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64));
 }
 
 /// Compare candidate/body quadrilaterals with projected lattice evidence, then optionally test a surrounding frame under the same deadline.
-pub(crate) fn barry_core__qr_source_matches_lattice(numerics: &mut QRNumerics, pixels: BarryGray, width: i64, height: i64, stride: i64, corners: &[f64], body: &[f64], rows: i64, columns: i64, warp: &[f64], warp_offset: i64, allow_frame: bool, require_axes: bool, homography: &mut [f64], points: &mut [f64], values: &mut [f64], valid: &mut [i64], meta: &mut [f64], deadline: f64) -> i64 {
+pub(crate) fn barry_core_qr_source_matches_lattice(numerics: &mut QRNumerics, pixels: BarryGray, width: i64, height: i64, stride: i64, corners: &[f64], body: &[f64], rows: i64, columns: i64, warp: &[f64], warp_offset: i64, allow_frame: bool, require_axes: bool, homography: &mut [f64], points: &mut [f64], values: &mut [f64], valid: &mut [i64], meta: &mut [f64], deadline: f64) -> i64 {
     if (rows < 1_i64) || (rows > 177_i64) || (columns < 1_i64) || (columns > 177_i64) || ((corners.len() as i64) != 8_i64) || ((body.len() as i64) != 8_i64) {
         return 0_i64;
     }
@@ -66,25 +66,25 @@ pub(crate) fn barry_core__qr_source_matches_lattice(numerics: &mut QRNumerics, p
         return 0_i64;
     }
     let midpoint: f64 = (low + high) * 0.5_f64;
-    let mut status: i64 = { let __barry_arg_0 = &mut *numerics; let __barry_arg_5 = rows; let __barry_arg_6 = columns; let __barry_arg_7 = midpoint; let __barry_arg_8 = false; let __barry_arg_9 = require_axes; let __barry_arg_10 = 0.0_f64; let __barry_arg_11 = 0.0_f64; let __barry_arg_12 = 0.0_f64; let __barry_arg_13 = 0.0_f64; let __barry_arg_14 = 1.0_f64; let __barry_arg_15 = 1.0_f64; let __barry_arg_16 = deadline; barry_core__qr_association_status(__barry_arg_0, &*points, &*values, &*valid, &mut *meta, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8, __barry_arg_9, __barry_arg_10, __barry_arg_11, __barry_arg_12, __barry_arg_13, __barry_arg_14, __barry_arg_15, __barry_arg_16) };
+    let mut status: i64 = { let __barry_arg_0 = &mut *numerics; let __barry_arg_5 = rows; let __barry_arg_6 = columns; let __barry_arg_7 = midpoint; let __barry_arg_8 = false; let __barry_arg_9 = require_axes; let __barry_arg_10 = 0.0_f64; let __barry_arg_11 = 0.0_f64; let __barry_arg_12 = 0.0_f64; let __barry_arg_13 = 0.0_f64; let __barry_arg_14 = 1.0_f64; let __barry_arg_15 = 1.0_f64; let __barry_arg_16 = deadline; barry_core_qr_association_status(__barry_arg_0, &*points, &*values, &*valid, &mut *meta, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8, __barry_arg_9, __barry_arg_10, __barry_arg_11, __barry_arg_12, __barry_arg_13, __barry_arg_14, __barry_arg_15, __barry_arg_16) };
     if status != 2_i64 {
         return if status == 0_i64 { 1_i64 } else { 0_i64 };
     }
     if !allow_frame {
         return 0_i64;
     }
-    status = { let __barry_arg_0 = &mut *numerics; let __barry_arg_1 = pixels.clone(); let __barry_arg_2 = width; let __barry_arg_3 = height; let __barry_arg_4 = stride; let __barry_arg_5 = rows; let __barry_arg_6 = columns; let __barry_arg_7 = to_f64(&(homography[crate::numeric::checked_scratch_index(0_i64)])); let __barry_arg_8 = to_f64(&(homography[crate::numeric::checked_scratch_index(1_i64)])); let __barry_arg_9 = to_f64(&(homography[crate::numeric::checked_scratch_index(2_i64)])); let __barry_arg_10 = to_f64(&(homography[crate::numeric::checked_scratch_index(3_i64)])); let __barry_arg_11 = to_f64(&(homography[crate::numeric::checked_scratch_index(4_i64)])); let __barry_arg_12 = to_f64(&(homography[crate::numeric::checked_scratch_index(5_i64)])); let __barry_arg_13 = to_f64(&(homography[crate::numeric::checked_scratch_index(6_i64)])); let __barry_arg_14 = to_f64(&(homography[crate::numeric::checked_scratch_index(7_i64)])); let __barry_arg_15 = midpoint; let __barry_arg_17 = warp_offset; let __barry_arg_18 = require_axes; let __barry_arg_19 = 0_i64; let __barry_arg_25 = deadline; barry_core__qr_frame_matches(__barry_arg_0, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8, __barry_arg_9, __barry_arg_10, __barry_arg_11, __barry_arg_12, __barry_arg_13, __barry_arg_14, __barry_arg_15, &*warp, __barry_arg_17, __barry_arg_18, __barry_arg_19, &*homography, &mut *points, &mut *values, &mut *valid, &mut *meta, __barry_arg_25) };
+    status = { let __barry_arg_0 = &mut *numerics; let __barry_arg_1 = pixels.clone(); let __barry_arg_2 = width; let __barry_arg_3 = height; let __barry_arg_4 = stride; let __barry_arg_5 = rows; let __barry_arg_6 = columns; let __barry_arg_7 = to_f64(&(homography[crate::numeric::checked_scratch_index(0_i64)])); let __barry_arg_8 = to_f64(&(homography[crate::numeric::checked_scratch_index(1_i64)])); let __barry_arg_9 = to_f64(&(homography[crate::numeric::checked_scratch_index(2_i64)])); let __barry_arg_10 = to_f64(&(homography[crate::numeric::checked_scratch_index(3_i64)])); let __barry_arg_11 = to_f64(&(homography[crate::numeric::checked_scratch_index(4_i64)])); let __barry_arg_12 = to_f64(&(homography[crate::numeric::checked_scratch_index(5_i64)])); let __barry_arg_13 = to_f64(&(homography[crate::numeric::checked_scratch_index(6_i64)])); let __barry_arg_14 = to_f64(&(homography[crate::numeric::checked_scratch_index(7_i64)])); let __barry_arg_15 = midpoint; let __barry_arg_17 = warp_offset; let __barry_arg_18 = require_axes; let __barry_arg_19 = 0_i64; let __barry_arg_25 = deadline; barry_core_qr_frame_matches(__barry_arg_0, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8, __barry_arg_9, __barry_arg_10, __barry_arg_11, __barry_arg_12, __barry_arg_13, __barry_arg_14, __barry_arg_15, &*warp, __barry_arg_17, __barry_arg_18, __barry_arg_19, &*homography, &mut *points, &mut *values, &mut *valid, &mut *meta, __barry_arg_25) };
     if (status != 0_i64) || (!require_axes) {
         return status;
     }
     if perf_counter() >= deadline {
         return -1_i64;
     }
-    return { let __barry_arg_0 = &mut *numerics; let __barry_arg_1 = pixels.clone(); let __barry_arg_2 = width; let __barry_arg_3 = height; let __barry_arg_4 = stride; let __barry_arg_5 = rows; let __barry_arg_6 = columns; let __barry_arg_7 = to_f64(&(homography[crate::numeric::checked_scratch_index(0_i64)])); let __barry_arg_8 = to_f64(&(homography[crate::numeric::checked_scratch_index(1_i64)])); let __barry_arg_9 = to_f64(&(homography[crate::numeric::checked_scratch_index(2_i64)])); let __barry_arg_10 = to_f64(&(homography[crate::numeric::checked_scratch_index(3_i64)])); let __barry_arg_11 = to_f64(&(homography[crate::numeric::checked_scratch_index(4_i64)])); let __barry_arg_12 = to_f64(&(homography[crate::numeric::checked_scratch_index(5_i64)])); let __barry_arg_13 = to_f64(&(homography[crate::numeric::checked_scratch_index(6_i64)])); let __barry_arg_14 = to_f64(&(homography[crate::numeric::checked_scratch_index(7_i64)])); let __barry_arg_15 = midpoint; let __barry_arg_17 = warp_offset; let __barry_arg_18 = true; let __barry_arg_19 = 1_i64; let __barry_arg_25 = deadline; barry_core__qr_frame_matches(__barry_arg_0, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8, __barry_arg_9, __barry_arg_10, __barry_arg_11, __barry_arg_12, __barry_arg_13, __barry_arg_14, __barry_arg_15, &*warp, __barry_arg_17, __barry_arg_18, __barry_arg_19, &*homography, &mut *points, &mut *values, &mut *valid, &mut *meta, __barry_arg_25) };
+    return { let __barry_arg_0 = &mut *numerics; let __barry_arg_1 = pixels.clone(); let __barry_arg_2 = width; let __barry_arg_3 = height; let __barry_arg_4 = stride; let __barry_arg_5 = rows; let __barry_arg_6 = columns; let __barry_arg_7 = to_f64(&(homography[crate::numeric::checked_scratch_index(0_i64)])); let __barry_arg_8 = to_f64(&(homography[crate::numeric::checked_scratch_index(1_i64)])); let __barry_arg_9 = to_f64(&(homography[crate::numeric::checked_scratch_index(2_i64)])); let __barry_arg_10 = to_f64(&(homography[crate::numeric::checked_scratch_index(3_i64)])); let __barry_arg_11 = to_f64(&(homography[crate::numeric::checked_scratch_index(4_i64)])); let __barry_arg_12 = to_f64(&(homography[crate::numeric::checked_scratch_index(5_i64)])); let __barry_arg_13 = to_f64(&(homography[crate::numeric::checked_scratch_index(6_i64)])); let __barry_arg_14 = to_f64(&(homography[crate::numeric::checked_scratch_index(7_i64)])); let __barry_arg_15 = midpoint; let __barry_arg_17 = warp_offset; let __barry_arg_18 = true; let __barry_arg_19 = 1_i64; let __barry_arg_25 = deadline; barry_core_qr_frame_matches(__barry_arg_0, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8, __barry_arg_9, __barry_arg_10, __barry_arg_11, __barry_arg_12, __barry_arg_13, __barry_arg_14, __barry_arg_15, &*warp, __barry_arg_17, __barry_arg_18, __barry_arg_19, &*homography, &mut *points, &mut *values, &mut *valid, &mut *meta, __barry_arg_25) };
 }
 
 /// Classify source-association metrics and optional frame/axis proof using module dimensions and source-pixel observations.
-pub fn barry_core__qr_association_status(numerics: &QRNumerics, points: &[f64], values: &[f64], valid: &[i64], meta: &mut [f64], rows: i64, columns: i64, midpoint: f64, framed: bool, require_axes: bool, left: f64, right: f64, top: f64, bottom: f64, frame_band_x: f64, frame_band_y: f64, deadline: f64) -> i64 {
+pub fn barry_core_qr_association_status(numerics: &QRNumerics, points: &[f64], values: &[f64], valid: &[i64], meta: &mut [f64], rows: i64, columns: i64, midpoint: f64, framed: bool, require_axes: bool, left: f64, right: f64, top: f64, bottom: f64, frame_band_x: f64, frame_band_y: f64, deadline: f64) -> i64 {
     let finished: i64 = { let __barry_arg_4 = rows; let __barry_arg_5 = columns; let __barry_arg_6 = midpoint; let __barry_arg_7 = framed; let __barry_arg_8 = require_axes; let __barry_arg_9 = left; let __barry_arg_10 = right; let __barry_arg_11 = top; let __barry_arg_12 = bottom; let __barry_arg_13 = 24.0_f64; let __barry_arg_14 = 0.25_f64; let __barry_arg_15 = frame_band_x; let __barry_arg_16 = frame_band_y; let __barry_arg_17 = deadline; numerics.association_metrics(&*points, &*values, &*valid, &mut *meta, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8, __barry_arg_9, __barry_arg_10, __barry_arg_11, __barry_arg_12, __barry_arg_13, __barry_arg_14, __barry_arg_15, __barry_arg_16, __barry_arg_17) };
     if finished != 0_i64 {
         return 1_i64;
@@ -116,7 +116,7 @@ pub fn barry_core__qr_association_status(numerics: &QRNumerics, points: &[f64], 
 }
 
 /// Track an inner/outer paper boundary across candidate observations with polarity and footprint checks; meta holds intermediate measurements.
-pub fn barry_core__qr_paper_step_track(points: &[f64], values: &[f64], valid: &[i64], side: i64, position: i64, candidate: i64, polarity: i64, normal_size: f64, footprint: f64, meta: &mut [f64], deadline: f64) -> i64 {
+pub fn barry_core_qr_paper_step_track(points: &[f64], values: &[f64], valid: &[i64], side: i64, position: i64, candidate: i64, polarity: i64, normal_size: f64, footprint: f64, meta: &mut [f64], deadline: f64) -> i64 {
     let selected: i64 = (candidate * 18_i64) + (position * 3_i64);
     let inner: i64 = selected + (if (side == 0_i64) || (side == 2_i64) { 2_i64 } else { 1_i64 });
     let outer: i64 = selected + (if (side == 0_i64) || (side == 2_i64) { 1_i64 } else { 2_i64 });
@@ -132,26 +132,20 @@ pub fn barry_core__qr_paper_step_track(points: &[f64], values: &[f64], valid: &[
     let distance: f64 = 1.0_f64 + ((((to_f64(&(candidate)) + 0.5_f64) * 7.0_f64) as f64) / (64.0_f64 as f64));
     let mut threshold: f64 = (inside + outside) * 0.5_f64;
     let mut crossing: f64 = 0.0_f64;
-    let mut uncertainty: f64 = 0.0_f64;
     let mut contrast: f64 = 0.0_f64;
-    let mut lower: f64 = 0.0_f64;
-    let mut upper: f64 = 0.0_f64;
     let mut lower_value: f64 = 0.0_f64;
     let mut upper_value: f64 = 0.0_f64;
-    let mut lower_index: i64 = -1_i64;
-    let mut upper_index: i64 = -1_i64;
     let _lane: i64 = 0_i64;
-    let mut probe: i64 = 0_i64;
     let _sample: i64 = 0_i64;
     let _pass_index: i64 = 0_i64;
     let mut transition_lower: f64 = 0.0_f64;
     let mut transition_upper: f64 = 0.0_f64;
     let mut normal_footprint: f64 = 0.0_f64;
     for pass_index in 0_i64..2_i64 {
-        lower = distance - 1.0_f64;
-        upper = distance + 1.0_f64;
-        lower_index = -1_i64;
-        upper_index = -1_i64;
+        let mut lower: f64 = distance - 1.0_f64;
+        let mut upper: f64 = distance + 1.0_f64;
+        let mut lower_index: i64 = -1_i64;
+        let mut upper_index: i64 = -1_i64;
         let mut base: f64;
         let mut phase: f64;
         let mut shift: f64;
@@ -162,7 +156,7 @@ pub fn barry_core__qr_paper_step_track(points: &[f64], values: &[f64], valid: &[
             }
             base = 1.0_f64 + ((((to_f64(&(lane)) + 0.5_f64) * 7.0_f64) as f64) / (64.0_f64 as f64));
             for sample in 0_i64..3_i64 {
-                probe = ((lane * 18_i64) + (position * 3_i64)) + sample;
+                let probe: i64 = ((lane * 18_i64) + (position * 3_i64)) + sample;
                 if valid[crate::numeric::checked_scratch_index(probe)] == 0_i64 {
                     continue;
                 }
@@ -195,7 +189,7 @@ pub fn barry_core__qr_paper_step_track(points: &[f64], values: &[f64], valid: &[
             return 0_i64;
         }
         normal_footprint = maximum(footprint, ((upper - lower) as f64) / (physical as f64));
-        uncertainty = ((upper - lower) * 0.5_f64) + normal_footprint;
+        let uncertainty: f64 = ((upper - lower) * 0.5_f64) + normal_footprint;
         if (!f64_isfinite(uncertainty)) || (uncertainty > 1.0_f64) {
             return 0_i64;
         }
@@ -228,7 +222,7 @@ pub fn barry_core__qr_paper_step_track(points: &[f64], values: &[f64], valid: &[
                     }
                     base = 1.0_f64 + ((((to_f64(&(lane)) + 0.5_f64) * 7.0_f64) as f64) / (64.0_f64 as f64));
                     for sample in 0_i64..3_i64 {
-                        probe = ((lane * 18_i64) + (position * 3_i64)) + sample;
+                        let probe: i64 = ((lane * 18_i64) + (position * 3_i64)) + sample;
                         if valid[crate::numeric::checked_scratch_index(probe)] == 0_i64 {
                             continue;
                         }
@@ -288,7 +282,7 @@ pub fn barry_core__qr_paper_step_track(points: &[f64], values: &[f64], valid: &[
         return 0_i64;
     }
     let envelope_center: f64 = (transition_lower + transition_upper) * 0.5_f64;
-    uncertainty = ((transition_upper - transition_lower) * 0.5_f64) + normal_footprint;
+    let uncertainty: f64 = ((transition_upper - transition_lower) * 0.5_f64) + normal_footprint;
     if (!f64_isfinite(uncertainty)) || (uncertainty > 1.0_f64) {
         return 0_i64;
     }
@@ -300,7 +294,7 @@ pub fn barry_core__qr_paper_step_track(points: &[f64], values: &[f64], valid: &[
 }
 
 /// Test permitted paper-frame models around projected body edges; unsupported frame models and insufficient evidence reject association.
-pub(crate) fn barry_core__qr_frame_matches(numerics: &mut QRNumerics, pixels: BarryGray, width: i64, height: i64, stride: i64, rows: i64, columns: i64, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h: f64, midpoint: f64, warp: &[f64], warp_offset: i64, require_axes: bool, frame_model: i64, homography: &[f64], points: &mut [f64], values: &mut [f64], valid: &mut [i64], meta: &mut [f64], deadline: f64) -> i64 {
+pub(crate) fn barry_core_qr_frame_matches(numerics: &mut QRNumerics, pixels: BarryGray, width: i64, height: i64, stride: i64, rows: i64, columns: i64, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h: f64, midpoint: f64, warp: &[f64], warp_offset: i64, require_axes: bool, frame_model: i64, homography: &[f64], points: &mut [f64], values: &mut [f64], valid: &mut [i64], meta: &mut [f64], deadline: f64) -> i64 {
     if (frame_model != 0_i64) && ((frame_model != 1_i64) || (!require_axes)) {
         return 0_i64;
     }
@@ -322,7 +316,6 @@ pub(crate) fn barry_core__qr_frame_matches(numerics: &mut QRNumerics, pixels: Ba
     let _position: i64 = 0_i64;
     let _sample: i64 = 0_i64;
     let _corner: i64 = 0_i64;
-    let mut probe: i64 = 0_i64;
     if require_axes {
         for probe in 0_i64..256_i64 {
             if (({ let __barry_left: i64 = probe; let __barry_right: i64 = 16_i64; let __barry_remainder = __barry_left % __barry_right; if __barry_remainder != 0 && ((__barry_remainder < 0) != (__barry_right < 0)) { __barry_remainder + __barry_right } else { __barry_remainder } }) == 0_i64) && (perf_counter() >= deadline) {
@@ -392,8 +385,8 @@ pub(crate) fn barry_core__qr_frame_matches(numerics: &mut QRNumerics, pixels: Ba
                     continue;
                 }
                 let center: f64 = to_f64(&(values[crate::numeric::checked_scratch_index(p)]));
-                let mut dark: f64 = 0.0_f64;
-                let mut light: f64 = 0.0_f64;
+                let dark: f64;
+                let light: f64;
                 if frame_model == 0_i64 {
                     dark = minimum(to_f64(&(values[crate::numeric::checked_scratch_index(p + 1_i64)])) - center, to_f64(&(values[crate::numeric::checked_scratch_index(p + 2_i64)])) - center);
                     light = minimum(center - to_f64(&(values[crate::numeric::checked_scratch_index(p + 1_i64)])), center - to_f64(&(values[crate::numeric::checked_scratch_index(p + 2_i64)])));
@@ -426,7 +419,7 @@ pub(crate) fn barry_core__qr_frame_matches(numerics: &mut QRNumerics, pixels: Ba
                 let mut track_count: i64 = 0_i64;
                 let footprint: f64 = if side < 2_i64 { window_x } else { window_y };
                 for position in 0_i64..6_i64 {
-                    let step_status: i64 = { let __barry_arg_3 = side; let __barry_arg_4 = position; let __barry_arg_5 = candidate; let __barry_arg_6 = chosen; let __barry_arg_7 = normal_size; let __barry_arg_8 = footprint; let __barry_arg_10 = deadline; barry_core__qr_paper_step_track(&*points, &*values, &*valid, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8, &mut *meta, __barry_arg_10) };
+                    let step_status: i64 = { let __barry_arg_3 = side; let __barry_arg_4 = position; let __barry_arg_5 = candidate; let __barry_arg_6 = chosen; let __barry_arg_7 = normal_size; let __barry_arg_8 = footprint; let __barry_arg_10 = deadline; barry_core_qr_paper_step_track(&*points, &*values, &*valid, __barry_arg_3, __barry_arg_4, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8, &mut *meta, __barry_arg_10) };
                     if step_status < 0_i64 {
                         return -1_i64;
                     }
@@ -503,16 +496,15 @@ pub(crate) fn barry_core__qr_frame_matches(numerics: &mut QRNumerics, pixels: Ba
                     continue;
                 }
                 let selected_center: f64 = to_f64(&(values[crate::numeric::checked_scratch_index(selected)]));
-                let mut reference: f64 = 0.0_f64;
-                let mut quiet_limit: f64 = 0.0_f64;
+                let quiet_limit: f64;
                 if polarity == 1_i64 {
-                    reference = minimum(to_f64(&(values[crate::numeric::checked_scratch_index(selected + 1_i64)])), to_f64(&(values[crate::numeric::checked_scratch_index(selected + 2_i64)])));
+                    let reference: f64 = minimum(to_f64(&(values[crate::numeric::checked_scratch_index(selected + 1_i64)])), to_f64(&(values[crate::numeric::checked_scratch_index(selected + 2_i64)])));
                     if (reference - selected_center) < 24.0_f64 {
                         continue;
                     }
                     quiet_limit = reference - 24.0_f64;
                 } else {
-                    reference = maximum(to_f64(&(values[crate::numeric::checked_scratch_index(selected + 1_i64)])), to_f64(&(values[crate::numeric::checked_scratch_index(selected + 2_i64)])));
+                    let reference: f64 = maximum(to_f64(&(values[crate::numeric::checked_scratch_index(selected + 1_i64)])), to_f64(&(values[crate::numeric::checked_scratch_index(selected + 2_i64)])));
                     if (selected_center - reference) < 24.0_f64 {
                         continue;
                     }
@@ -527,7 +519,7 @@ pub(crate) fn barry_core__qr_frame_matches(numerics: &mut QRNumerics, pixels: Ba
                     distance = 1.0_f64 + ((((to_f64(&(candidate)) + 0.5_f64) * 7.0_f64) as f64) / (64.0_f64 as f64));
                     phase = if (side == 0_i64) || (side == 2_i64) { -distance } else { normal_size + distance };
                     for sample in 0_i64..3_i64 {
-                        probe = ((candidate * 18_i64) + (position * 3_i64)) + sample;
+                        let probe: i64 = ((candidate * 18_i64) + (position * 3_i64)) + sample;
                         if valid[crate::numeric::checked_scratch_index(probe)] == 0_i64 {
                             continue;
                         }
@@ -625,7 +617,7 @@ pub(crate) fn barry_core__qr_frame_matches(numerics: &mut QRNumerics, pixels: Ba
     if !{ let __barry_arg_0 = pixels.clone(); let __barry_arg_1 = width; let __barry_arg_2 = height; let __barry_arg_3 = stride; let __barry_arg_5 = 1280_i64; let __barry_arg_8 = deadline; numerics.sample_points(__barry_arg_0, __barry_arg_1, __barry_arg_2, __barry_arg_3, &*points, __barry_arg_5, &mut *values, &mut *valid, __barry_arg_8) } {
         return -1_i64;
     }
-    let status: i64 = { let __barry_arg_0 = &mut *numerics; let __barry_arg_5 = rows; let __barry_arg_6 = columns; let __barry_arg_7 = midpoint; let __barry_arg_8 = true; let __barry_arg_9 = require_axes; let __barry_arg_10 = left; let __barry_arg_11 = right; let __barry_arg_12 = top; let __barry_arg_13 = bottom; let __barry_arg_14 = frame_band_x; let __barry_arg_15 = frame_band_y; let __barry_arg_16 = deadline; barry_core__qr_association_status(__barry_arg_0, &*points, &*values, &*valid, &mut *meta, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8, __barry_arg_9, __barry_arg_10, __barry_arg_11, __barry_arg_12, __barry_arg_13, __barry_arg_14, __barry_arg_15, __barry_arg_16) };
+    let status: i64 = { let __barry_arg_0 = &mut *numerics; let __barry_arg_5 = rows; let __barry_arg_6 = columns; let __barry_arg_7 = midpoint; let __barry_arg_8 = true; let __barry_arg_9 = require_axes; let __barry_arg_10 = left; let __barry_arg_11 = right; let __barry_arg_12 = top; let __barry_arg_13 = bottom; let __barry_arg_14 = frame_band_x; let __barry_arg_15 = frame_band_y; let __barry_arg_16 = deadline; barry_core_qr_association_status(__barry_arg_0, &*points, &*values, &*valid, &mut *meta, __barry_arg_5, __barry_arg_6, __barry_arg_7, __barry_arg_8, __barry_arg_9, __barry_arg_10, __barry_arg_11, __barry_arg_12, __barry_arg_13, __barry_arg_14, __barry_arg_15, __barry_arg_16) };
     return if status == 0_i64 { 1_i64 } else { 0_i64 };
 }
 
@@ -860,7 +852,7 @@ impl QRFrontend {
             numerics: QRNumerics::new(),
             decoder: QrMatrixDecoder::new(),
             source_finder: QRSourceFinder::new(),
-            regions: barry_core__cnn_region_slots(records, 128_i64),
+            regions: barry_core_cnn_region_slots(records, 128_i64),
             points: crate::buffers::filled_f64(0.0_f64, usize::try_from(5632_i64).expect("negative capacity")),
             values: crate::buffers::filled_f64(0.0_f64, usize::try_from(2304_i64).expect("negative capacity")),
             thresholds: crate::buffers::filled_f64(0.0_f64, usize::try_from(2048_i64).expect("negative capacity")),
@@ -1339,7 +1331,7 @@ impl QRFrontend {
         let mut max_count: i64 = 0_i64;
         while (outer < outer_end) && (lines < 8_i64) {
             let offset: i64 = outer - outer_start;
-            if barry_core__source_row_skipped(offset, previous_a, previous_b, previous_c) {
+            if barry_core_source_row_skipped(offset, previous_a, previous_b, previous_c) {
                 outer += spacing;
                 first = inner_start;
                 continue;
@@ -1407,7 +1399,7 @@ impl QRFrontend {
             }
             let outer: i64 = self.cut_outer;
             let offset: i64 = outer - outer_start;
-            if barry_core__source_row_skipped(offset, self.cut_previous_a, self.cut_previous_b, self.cut_previous_c) {
+            if barry_core_source_row_skipped(offset, self.cut_previous_a, self.cut_previous_b, self.cut_previous_c) {
                 self.cut_outer += self.cut_spacing;
                 continue;
             }
@@ -1486,7 +1478,6 @@ impl QRFrontend {
                 return status == 1_i64;
             }
         }
-        panic!("unreachable after loop");
     }
 
     /// Map module coordinate (u,v) to mapped_x/y; a near-zero projective denominator writes the large negative invalid-coordinate sentinel.
@@ -1794,11 +1785,11 @@ impl QRFrontend {
     /// Populate bounded neighbor candidates around anchor a and return the selected count.
     pub fn _nearest(&mut self, a: i64) -> i64 {
         { let __barry_value = to_i64(&(self.truncated)); let __barry_index = crate::numeric::checked_scratch_index(0_i64); self.valid[__barry_index] = __barry_value; };
-        let mut count: i64 = 0_i64;
+        let count: i64;
         if self.finder_count >= 64_i64 {
             count = { let __barry_arg_1 = self.finder_count; let __barry_arg_2 = a; self.numerics._source_neighbors(&self.finders, __barry_arg_1, __barry_arg_2, &self.used, &self.finder_revisions, &self.finder_source_revisions, &self.finder_source_states, &mut self.neighbors, &mut self.neighbor_keys, &mut self.valid) };
         } else {
-            count = { let __barry_arg_1 = self.finder_count; let __barry_arg_2 = a; barry_core__qr_source_neighbors(&self.finders, __barry_arg_1, __barry_arg_2, &self.used, &self.finder_revisions, &self.finder_source_revisions, &self.finder_source_states, &mut self.neighbors, &mut self.neighbor_keys, &mut self.valid) };
+            count = { let __barry_arg_1 = self.finder_count; let __barry_arg_2 = a; barry_core_qr_source_neighbors(&self.finders, __barry_arg_1, __barry_arg_2, &self.used, &self.finder_revisions, &self.finder_source_revisions, &self.finder_source_states, &mut self.neighbors, &mut self.neighbor_keys, &mut self.valid) };
         }
         { let __barry_value = to_i64(&(self.valid[crate::numeric::checked_scratch_index(0_i64)])) != 0_i64; self.truncated = __barry_value; };
         return count;
@@ -1867,7 +1858,7 @@ impl QRFrontend {
                 self._validate(pixels, width, height, stride);
                 let status = {
                     let probe = probe.borrow();
-                    barry_core__qr_source_matches_lattice(
+                    barry_core_qr_source_matches_lattice(
                         &mut self.numerics, pixels, width, height, stride,
                         &probe.corners, &region.corners, size, size,
                         &self.known_models.warps, warp_offset, true, false,
@@ -2114,11 +2105,13 @@ impl QRFrontend {
     }
 
     /// Locate QR body proposals under the supplied absolute deadline and maximum region count.
+    #[cfg(test)]
     pub(crate) fn locate(&mut self, records: &RecordPool, pixels: BarryGray, width: i64, height: i64, stride: i64, deadline: f64, max_regions: i64) -> i64 {
         return self.locate_until(records, pixels.clone(), width, height, stride, deadline, max_regions, f64::INFINITY);
     }
 
     /// Locate with a separate source-admission cutoff; already admitted work still uses the original final deadline.
+    #[cfg(test)]
     pub(crate) fn locate_until(&mut self, records: &RecordPool, pixels: BarryGray, width: i64, height: i64, stride: i64, deadline: f64, max_regions: i64, admit_until: f64) -> i64 {
         self.start_locate(pixels.clone(), width, height, stride, deadline, max_regions, admit_until);
         while !self.advance_locate(records, pixels.clone(), width, height, stride, deadline, admit_until) {
@@ -2200,7 +2193,6 @@ impl QRFrontend {
             self._start_scan(0_i64, 0_i64, width, height, spacing, previous_a, previous_b, previous_c);
             return false;
         }
-        panic!("unreachable after loop");
     }
 
     /// Finalize localization count and deadline status without restarting the time budget.
@@ -2247,11 +2239,11 @@ impl QRFrontend {
                 return false;
             }
         }
-        let mut ordered: bool = false;
+        let ordered: bool;
         if self.finder_count >= 32_i64 {
             ordered = { let __barry_arg_1 = self.finder_count; let __barry_arg_4 = deadline; self.numerics.source_order(&self.finders, __barry_arg_1, &mut self.run_ends, &mut self.values, __barry_arg_4) };
         } else {
-            ordered = { let __barry_arg_1 = self.finder_count; let __barry_arg_4 = deadline; barry_core__qr_source_order(&self.finders, __barry_arg_1, &mut self.run_ends, &mut self.values, __barry_arg_4) };
+            ordered = { let __barry_arg_1 = self.finder_count; let __barry_arg_4 = deadline; barry_core_qr_source_order(&self.finders, __barry_arg_1, &mut self.run_ends, &mut self.values, __barry_arg_4) };
         }
         if !ordered {
             self._expired(deadline);
@@ -2494,10 +2486,9 @@ impl QRFrontend {
                 return false;
             }
         }
-        let mut base: i64 = 0_i64;
         if source_hint.is_empty() && self.empty_region_scope && self.known_count == 0 {
             for i in 0_i64..self.empty_region_count {
-                base = 7_i64 * i;
+                let base: i64 = 7_i64 * i;
                 if (to_i64(&(to_i64(&(self.empty_regions[crate::numeric::checked_scratch_index(base)])))) == left) && (to_i64(&(to_i64(&(self.empty_regions[crate::numeric::checked_scratch_index(base + 1_i64)])))) == top) && (to_i64(&(to_i64(&(self.empty_regions[crate::numeric::checked_scratch_index(base + 2_i64)])))) == right) && (to_i64(&(to_i64(&(self.empty_regions[crate::numeric::checked_scratch_index(base + 3_i64)])))) == bottom) && (to_i64(&(to_i64(&(self.empty_regions[crate::numeric::checked_scratch_index(base + 4_i64)])))) == width) && (to_i64(&(to_i64(&(self.empty_regions[crate::numeric::checked_scratch_index(base + 5_i64)])))) == height) && (to_i64(&(to_i64(&(self.empty_regions[crate::numeric::checked_scratch_index(base + 6_i64)])))) == stride) {
                     return false;
                 }
@@ -2518,7 +2509,7 @@ impl QRFrontend {
             { let __barry_value = 3_i64; self.stop_code = __barry_value; };
         }
         if !result && self.complete && self.stop_code == 0 && source_hint.is_empty() && self.empty_region_scope && self.known_count == 0 && self.empty_region_count < 128 && perf_counter() < deadline {
-            base = 7_i64 * self.empty_region_count;
+            let base: i64 = 7_i64 * self.empty_region_count;
             { let __barry_value = left; let __barry_index = crate::numeric::checked_scratch_index(base); self.empty_regions[__barry_index] = __barry_value; };
             { let __barry_value = top; let __barry_index = crate::numeric::checked_scratch_index(base + 1_i64); self.empty_regions[__barry_index] = __barry_value; };
             { let __barry_value = right; let __barry_index = crate::numeric::checked_scratch_index(base + 2_i64); self.empty_regions[__barry_index] = __barry_value; };
@@ -2661,7 +2652,6 @@ impl QRFrontend {
                 }
             }
         }
-        p = 0_i64;
         for p in 0_i64..49_i64 {
             if to_f64(&(self.warp_weight[crate::numeric::checked_scratch_index(p)])) > 0.0_f64 {
                 { let __barry_value = (to_f64(&(to_f64(&(self.warp[crate::numeric::checked_scratch_index(2_i64 * p)])))) as f64) / (to_f64(&(to_f64(&(self.warp_weight[crate::numeric::checked_scratch_index(p)])))) as f64); let __barry_index = crate::numeric::checked_scratch_index(2_i64 * p); self.warp[__barry_index] = __barry_value; };
@@ -3094,7 +3084,7 @@ impl QRFrontend {
             panic!("{}", "QR frontend is closed".to_string());
         }
         self._validate(pixels.clone(), width, height, stride);
-        let status: i64 = { let __barry_arg_0 = &mut self.numerics; let __barry_arg_1 = pixels.clone(); let __barry_arg_2 = width; let __barry_arg_3 = height; let __barry_arg_4 = stride; let __barry_arg_7 = size; let __barry_arg_8 = size; let __barry_arg_10 = warp_offset; let __barry_arg_11 = true; let __barry_arg_12 = false; let __barry_arg_18 = deadline; barry_core__qr_source_matches_lattice(__barry_arg_0, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, &*corners, &*body, __barry_arg_7, __barry_arg_8, &*warp, __barry_arg_10, __barry_arg_11, __barry_arg_12, &mut self.association_homography, &mut self.points, &mut self.values, &mut self.valid, &mut self.line_metadata, __barry_arg_18) };
+        let status: i64 = { let __barry_arg_0 = &mut self.numerics; let __barry_arg_1 = pixels.clone(); let __barry_arg_2 = width; let __barry_arg_3 = height; let __barry_arg_4 = stride; let __barry_arg_7 = size; let __barry_arg_8 = size; let __barry_arg_10 = warp_offset; let __barry_arg_11 = true; let __barry_arg_12 = false; let __barry_arg_18 = deadline; barry_core_qr_source_matches_lattice(__barry_arg_0, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, &*corners, &*body, __barry_arg_7, __barry_arg_8, &*warp, __barry_arg_10, __barry_arg_11, __barry_arg_12, &mut self.association_homography, &mut self.points, &mut self.values, &mut self.valid, &mut self.line_metadata, __barry_arg_18) };
         if status < 0_i64 {
             { let __barry_value = false; self.complete = __barry_value; };
             { let __barry_value = 1_i64; self.stop_code = __barry_value; };
@@ -3123,7 +3113,7 @@ impl QRFrontend {
                 grid_columns = rows;
             }
             self._validate(pixels.clone(), width, height, stride);
-            let status: i64 = { let __barry_arg_0 = &mut self.numerics; let __barry_arg_1 = pixels.clone(); let __barry_arg_2 = width; let __barry_arg_3 = height; let __barry_arg_4 = stride; let __barry_arg_7 = grid_rows; let __barry_arg_8 = grid_columns; let __barry_arg_10 = -1_i64; let __barry_arg_11 = true; let __barry_arg_12 = require_axes; let __barry_arg_18 = deadline; barry_core__qr_source_matches_lattice(__barry_arg_0, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, &*corners, &*body, __barry_arg_7, __barry_arg_8, &self.warp, __barry_arg_10, __barry_arg_11, __barry_arg_12, &mut self.association_homography, &mut self.points, &mut self.values, &mut self.valid, &mut self.line_metadata, __barry_arg_18) };
+            let status: i64 = { let __barry_arg_0 = &mut self.numerics; let __barry_arg_1 = pixels.clone(); let __barry_arg_2 = width; let __barry_arg_3 = height; let __barry_arg_4 = stride; let __barry_arg_7 = grid_rows; let __barry_arg_8 = grid_columns; let __barry_arg_10 = -1_i64; let __barry_arg_11 = true; let __barry_arg_12 = require_axes; let __barry_arg_18 = deadline; barry_core_qr_source_matches_lattice(__barry_arg_0, __barry_arg_1, __barry_arg_2, __barry_arg_3, __barry_arg_4, &*corners, &*body, __barry_arg_7, __barry_arg_8, &self.warp, __barry_arg_10, __barry_arg_11, __barry_arg_12, &mut self.association_homography, &mut self.points, &mut self.values, &mut self.valid, &mut self.line_metadata, __barry_arg_18) };
             if status < 0_i64 {
                 { let __barry_value = false; self.complete = __barry_value; };
                 { let __barry_value = 1_i64; self.stop_code = __barry_value; };
@@ -3192,6 +3182,7 @@ impl QRFrontend {
     }
 
     /// Close the backend and invalidate reusable output; this does not transfer any buffer to a caller.
+    #[cfg(test)]
     pub fn close(&mut self) {
         self.clear_known_sources();
         { let __barry_value = 0_i64; self.empty_region_count = __barry_value; };

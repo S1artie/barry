@@ -376,7 +376,7 @@ def _read_policy():
     policy = _load(_regular(DATA / POLICY).read_bytes())
     if (not isinstance(policy, dict) or set(policy) != {"schema_version", "identity", "proof", "targets", "rules",
                                                         "tool_origins", "supplements"}
-            or type(policy["schema_version"]) is not int or policy["schema_version"] != 1
+            or type(policy["schema_version"]) is not int or policy["schema_version"] not in (1, 2)
             or policy["identity"] != _digest({k: v for k, v in policy.items() if k != "identity"})
             or not isinstance(policy["targets"], dict) or set(policy["targets"]) != NATIVE_BINARIES.keys()
             or not isinstance(policy["tool_origins"], dict)
@@ -390,7 +390,10 @@ def _read_policy():
             or not all(_is_fact(provenance[key]) for key in ("publication", "proof", "index"))
             or not all(_is_sha(provenance[key]) for key in ("build_identity", "execution_identity", "toolchain_identity"))):
         raise ValueError("malformed Flutter native policy proof identity")
-    indexed._parts(provenance["path"])
+    proof_parts = indexed._parts(provenance["path"])
+    if policy["schema_version"] == 2 and (len(proof_parts) != 5 or proof_parts[:2] != ["build", "releases"]
+                                          or proof_parts[-2:] != ["flutter", "build.json"]):
+        raise ValueError("malformed Flutter native policy producer path")
     seen_binaries = set()
     for target, row in policy["targets"].items():
         if (not isinstance(row, dict) or set(row) != {"binary", "index_sha256", "member_count", "tool_count", "compile"}
@@ -401,13 +404,25 @@ def _read_policy():
             raise ValueError(f"malformed or ambiguous Flutter native policy target: {target}")
         seen_binaries.add(row["binary"]["sha256"])
         compile = row["compile"]
+        linux_link = target.startswith("linux-") and policy["schema_version"] == 2
         if (not isinstance(compile, dict)
-                or set(compile) != {"driver", "target", "features", "flags", "linker", "link_settings", "compiled_crates"}
+                or set(compile) != ({"driver", "target", "features", "flags", "linker", "link_settings", "compiled_crates"}
+                                    | ({"zig_link"} if linux_link else set()))
                 or not all(isinstance(compile[key], str) for key in ("driver", "target", "flags", "linker"))
                 or compile["features"] != (["c-abi"] if target.startswith("ios-") else ["c-abi", "jni"])
                 or compile["compiled_crates"] != ([] if target.startswith("ios-") else sorted(JNI_CRATES))
                 or not (_is_fact(compile["link_settings"]) if target.startswith("ios-") else compile["link_settings"] is None)):
             raise ValueError(f"malformed Flutter native compile policy: {target}")
+        if linux_link:
+            link = compile["zig_link"]
+            if (not isinstance(link, dict) or set(link) != {"zig", "binary", "launcher", "target"}
+                    or not _is_fact(link["binary"]) or not isinstance(link["zig"], str)
+                    or not link["zig"].startswith("/") or not link["zig"].endswith("/.tools/native/zig/zig")
+                    or link["launcher"] != _linux_launcher(link["zig"].removesuffix("/.tools/native/zig/zig"),
+                                                           proof_parts[2], target)
+                    or link["target"] != compile["target"].replace("-unknown-", "-", 1)):
+                raise ValueError(f"malformed Flutter native Zig policy: {target}")
+            indexed._parts(link["zig"][1:])
     for destination, row in policy["tool_origins"].items():
         if (not re.fullmatch(r"[0-9a-f]{12}/[^/]+", destination) or not isinstance(row, list) or len(row) != 2
                 or not all(isinstance(part, str) for part in row) or row[1] not in policy["rules"]
@@ -657,6 +672,26 @@ def _tool_destinations(tools, root):
     return by_path, destinations
 
 
+def _linux_launcher(root, generation, target):
+    return f"{root}/build/work/{generation}/{target}/zig-driver"
+
+
+def _linux_zig_link(env, by_path, root, generation, target, recipe):
+    zig = env.get("BARRY_REAL_ZIG")
+    launcher = _linux_launcher(root, generation, target)
+    triple = recipe["triple"].replace("-unknown-", "-", 1) + "." + recipe["minimum"]
+    linker = "CARGO_TARGET_" + recipe["triple"].upper().replace("-", "_") + "_LINKER"
+    linkers = {key: value for key, value in env.items() if key.startswith("CARGO_TARGET_") and key.endswith("_LINKER")}
+    work = launcher.removesuffix("/zig-driver")
+    if (zig != f"{root}/.tools/native/zig/zig" or not _is_fact(by_path.get(zig))
+            or env.get("CARGO_ZIGBUILD_ZIG_PATH") != launcher
+            or env.get("BARRY_ZIG_LINK_TARGET") != triple
+            or linkers != {linker: f"{work}/zig-clang"}
+            or env.get("BARRY_ZIG_LINK_LOGS") != f"{work}/linker-logs"):
+        raise ValueError(f"unreviewed Zig linker for {target}")
+    return {"zig": zig, "binary": by_path[zig], "launcher": launcher, "target": triple}
+
+
 def _compile_inputs(build, commands, tools, package, rust):
     from native_tools import targets
 
@@ -690,15 +725,13 @@ def _compile_inputs(build, commands, tools, package, rust):
         flags = env["RUSTFLAGS"]
         if not isinstance(flags, str) or re.search(r"(?:^|[=, ])/|\\", flags):
             raise ValueError(f"unreviewed machine-dependent native linker flags: {target}")
-        if system in ("macos", "linux"):
+        zig_link = None
+        if system == "linux":
+            zig_link = _linux_zig_link(env, by_path, root, PurePosixPath(row["log"]).parts[2], target, recipe)
+            linker = _portable_origin(zig_link["zig"], root)
+        elif system == "macos":
             zig = f"{root}/.tools/native/zig/zig"
-            selected = env.get("CARGO_ZIGBUILD_ZIG_PATH")
-            if target == "linux-arm64":
-                # This producer's generated driver delegates to Zig's embedded lld.
-                expected_zig = f"{root}/build/work/{PurePosixPath(row['log']).parts[2]}/{target}/zig-driver"
-            else:
-                expected_zig = zig
-            if selected != expected_zig or linkers or not _is_fact(by_path.get(zig)):
+            if env.get("CARGO_ZIGBUILD_ZIG_PATH") != zig or linkers or not _is_fact(by_path.get(zig)):
                 raise ValueError(f"unreviewed Zig linker for {target}")
             linker = _portable_origin(zig, root)
         elif system in ("android", "windows"):
@@ -733,6 +766,8 @@ def _compile_inputs(build, commands, tools, package, rust):
         result[target] = {"driver": PurePosixPath(argv[0]).name, "target": argv[argv.index("--target") + 1],
                           "features": argv[argv.index("--features") + 1].split(","), "flags": flags,
                           "linker": linker, "link_settings": settings_fact}
+        if zig_link is not None:
+            result[target]["zig_link"] = zig_link
     return root, by_path, tool_destinations, result
 
 
@@ -809,7 +844,7 @@ def generate_policy(publication, package, build_path):
             re.fullmatch(r"/opt/homebrew/Cellar/llvm/[^/]+/bin/llvm-lipo", path)
             and _is_fact(fact) for path, fact in by_path.items())):
         raise ValueError("iOS host packager inventory differs from the selected producer")
-    result = {"schema_version": 1, "proof": provenance, "targets": target_policy, "rules": rules,
+    result = {"schema_version": 2, "proof": provenance, "targets": target_policy, "rules": rules,
               "tool_origins": mapping, "supplements": supplement_facts}
     return {**result, "identity": _digest(result)}
 

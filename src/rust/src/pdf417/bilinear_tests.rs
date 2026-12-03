@@ -36,7 +36,7 @@ fn reference(
         let dy = direction[1] * t;
         let x = origin[0] + dx;
         let y = origin[1] + dy;
-        crate::algorithm::barry_core__qr_sample_point(
+        crate::algorithm::barry_core_qr_sample_point(
             image.pixels,
             image.width,
             image.height,
@@ -284,7 +284,7 @@ fn pixel_row_and_column_reductions_preserve_original_value_bits() {
     fn original(source: MatrixImage<'_>, x: f64, y: f64) -> Option<u64> {
         let mut value = [0.];
         let mut valid = [0];
-        crate::algorithm::barry_core__qr_sample_point(
+        crate::algorithm::barry_core_qr_sample_point(
             source.pixels,
             source.width,
             source.height,
