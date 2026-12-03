@@ -504,6 +504,7 @@ class NativeReleaseTests(unittest.TestCase):
         path.write_text(json.dumps(link))
         for name, value in (("BARRY_REAL_ZIG", "/rogue/zig"), ("CARGO_ZIGBUILD_ZIG_PATH", "/rogue/wrapper"),
                             ("BARRY_ZIG_LINK_TARGET", "aarch64-linux-gnu.2.17"),
+                            ("CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER", "/rogue/clang"),
                             ("BARRY_ZIG_LINK_LOGS", "/stale/linker-logs")):
             receipt = deepcopy(original)
             receipt["commands"][0]["environment"][name] = value

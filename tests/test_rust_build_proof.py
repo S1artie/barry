@@ -302,8 +302,6 @@ class BuildReceipt:
             flags = "-C panic=unwind " + (f"-C target-feature=+crt-static -C link-arg={subsystem}" if mingw else
                                          f"-C link-arg=-target -C link-arg={zig_target}" if apple else
                                          "-C link-arg=-static-libgcc")
-            if key == "linux-x86_64":
-                flags += " -C linker-features=-lld"
             env = {"RUSTFLAGS": flags, "RUSTC": str(tools / "rustc"), "RUSTUP_TOOLCHAIN": proof.STABLE,
                    "CARGO_NET_OFFLINE": "true", "CARGO_INCREMENTAL": "0", "CARGO_PROFILE_RELEASE_OPT_LEVEL": "3",
                    "CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS": "false", "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "1",
@@ -330,6 +328,7 @@ class BuildReceipt:
                 if family == "zig":
                     env.update(BARRY_REAL_ZIG=str(tools / "zig"), BARRY_ZIG_LINK_TARGET=zig_target,
                                BARRY_ZIG_LINK_LOGS=str(work / "linker-logs"))
+                    env["CARGO_TARGET_" + triple.upper().replace("-", "_") + "_LINKER"] = str(work / "zig-clang")
                 env["CARGO_ZIGBUILD_ZIG_PATH"] = str(zig)
             libstd = f"lib/rustlib/{triple}/lib/libstd-fixture.rlib"
             self.put(self.tool_directory / libstd, triple.encode())
@@ -942,15 +941,14 @@ class RustBuildProofTests(unittest.TestCase):
             fixture.publish(value)
             with self.assertRaises(ValueError):
                 fixture.authenticate()
-        value = deepcopy(fixture.value)
-        variant = value["rust_build_info"]["variants"]["linux-x86_64"]
-        variant["rustflags"] = variant["rustflags"].removesuffix(" -C linker-features=-lld")
-        for row in value["commands"]:
-            if row["lane"] == "rust/linux-x86_64":
-                row["environment"]["RUSTFLAGS"] = variant["rustflags"]
-        fixture.publish(value)
-        with self.assertRaisesRegex(ValueError, "Rust linux-x86_64 compile flags"):
-            fixture.authenticate()
+        for key, arch in (("linux-x86_64", "X86_64"), ("linux-arm64", "AARCH64")):
+            value = deepcopy(fixture.value)
+            for row in value["commands"]:
+                if row["lane"] == f"rust/{key}":
+                    row["environment"][f"CARGO_TARGET_{arch}_UNKNOWN_LINUX_GNU_LINKER"] = "/foreign/clang"
+            fixture.publish(value)
+            with self.subTest(target=key), self.assertRaisesRegex(ValueError, "pinned lane"):
+                fixture.authenticate()
         value = deepcopy(fixture.value)
         value["commands"][1]["command"].insert(-2, "-lbarry")
         fixture.publish(value)

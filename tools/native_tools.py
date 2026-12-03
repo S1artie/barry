@@ -283,22 +283,26 @@ class HostTools:
             env["CARGO_ZIGBUILD_CACHE_DIR"] = str(work / "zigbuild-cache")
             env["CARGO_ZIGBUILD_PYTHON_PATH"] = str(Path(sys.executable).resolve())
             if target["family"] == "zig":
-                launcher = work / "zig-driver"
-                launcher.write_text("#!" + sys.executable + "\nimport sys\n" + "sys.path.insert(0, " + repr(str(ROOT / "tools")) + ")\nfrom zig_link import main\nraise SystemExit(main())\n")
-                launcher.chmod(0o755)
+                triple = target["triple"].replace("-", "_")
+                # cargo-zigbuild owns CC_<target>. rustc recognizes the -clang
+                # suffix and leaves linker selection to that compiler driver.
+                env.pop(f"CC_{triple}", None)
+                env.pop("CARGO_BIN_EXE_cargo-zigbuild", None)
+                entry = "#!" + sys.executable + "\nimport sys\nsys.path.insert(0, " + repr(str(ROOT / "tools")) + ")\n"
+                for name, function in (("zig-driver", "main"), ("zig-clang", "rust_cc")):
+                    launcher = work / name
+                    launcher.write_text(entry + f"from zig_link import {function}\nraise SystemExit({function}())\n")
+                    launcher.chmod(0o755)
+                env[f"CARGO_TARGET_{triple.upper()}_LINKER"] = str(work / "zig-clang")
                 env["BARRY_REAL_ZIG"] = str(self.zig)
                 env["BARRY_ZIG_LINK_LOGS"] = str(work / "linker-logs")
                 env["BARRY_ZIG_LINK_TARGET"] = target["triple"].replace("-unknown-", "-", 1) + "." + target["minimum"]
-                env["CARGO_ZIGBUILD_ZIG_PATH"] = str(launcher)
-            else:
-                env["CARGO_ZIGBUILD_ZIG_PATH"] = str(self.zig)
-            if target["family"] == "zig":
+                env["CARGO_ZIGBUILD_ZIG_PATH"] = str(work / "zig-driver")
                 flags += ["-C", "link-arg=-static-libgcc"]
-                if key == "linux-x86_64":
-                    # rustc's bundled LLD selection is for system CC; Zig owns this link.
-                    flags += ["-C", "linker-features=-lld"]
                 if not executable:
                     flags += ["-C", "link-arg=-Wl,-soname,libbarry.so"]
+            else:
+                env["CARGO_ZIGBUILD_ZIG_PATH"] = str(self.zig)
         elif target["family"] == "mingw":
             flags += ["-C", "target-feature=+crt-static"]
             if executable:

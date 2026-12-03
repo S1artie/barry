@@ -186,6 +186,20 @@ def _run(record, stage, *, forward):
     return result.returncode
 
 
+def rust_cc():
+    """Delegate the Rust-only compiler-driver alias to cargo-zigbuild."""
+    target = os.environ["BARRY_ZIG_LINK_TARGET"]
+    if target not in LINUX_TARGETS:
+        raise ValueError("unexpected Rust Zig linker target")
+    triple, _, floor = target.replace("-linux-", "-unknown-linux-", 1).partition(".")
+    wrapper = Path(os.environ["CC_" + triple.replace("-", "_")])
+    cache = Path(sys.argv[0]).parent / "zigbuild-cache/cargo-zigbuild/0.20.1"
+    if (wrapper.parent != cache or not re.fullmatch(rf"zigcc-{re.escape(triple + '.' + floor)}-[0-9a-f]{{1,4}}\.sh", wrapper.name)
+            or wrapper.is_symlink() or not wrapper.is_file()):
+        raise ValueError("unexpected cargo-zigbuild CC wrapper for the Rust link")
+    os.execv(wrapper, [str(wrapper), *sys.argv[1:]])
+
+
 def main():
     zig = _zig_path(os.environ["BARRY_REAL_ZIG"])
     args = sys.argv[1:]

@@ -680,10 +680,14 @@ def _linux_zig_link(env, by_path, root, generation, target, recipe):
     zig = env.get("BARRY_REAL_ZIG")
     launcher = _linux_launcher(root, generation, target)
     triple = recipe["triple"].replace("-unknown-", "-", 1) + "." + recipe["minimum"]
+    linker = "CARGO_TARGET_" + recipe["triple"].upper().replace("-", "_") + "_LINKER"
+    linkers = {key: value for key, value in env.items() if key.startswith("CARGO_TARGET_") and key.endswith("_LINKER")}
+    work = launcher.removesuffix("/zig-driver")
     if (zig != f"{root}/.tools/native/zig/zig" or not _is_fact(by_path.get(zig))
             or env.get("CARGO_ZIGBUILD_ZIG_PATH") != launcher
             or env.get("BARRY_ZIG_LINK_TARGET") != triple
-            or env.get("BARRY_ZIG_LINK_LOGS") != f"{launcher.removesuffix('/zig-driver')}/linker-logs"):
+            or linkers != {linker: f"{work}/zig-clang"}
+            or env.get("BARRY_ZIG_LINK_LOGS") != f"{work}/linker-logs"):
         raise ValueError(f"unreviewed Zig linker for {target}")
     return {"zig": zig, "binary": by_path[zig], "launcher": launcher, "target": triple}
 
@@ -723,8 +727,6 @@ def _compile_inputs(build, commands, tools, package, rust):
             raise ValueError(f"unreviewed machine-dependent native linker flags: {target}")
         zig_link = None
         if system == "linux":
-            if linkers:
-                raise ValueError(f"unreviewed Zig linker for {target}")
             zig_link = _linux_zig_link(env, by_path, root, PurePosixPath(row["log"]).parts[2], target, recipe)
             linker = _portable_origin(zig_link["zig"], root)
         elif system == "macos":

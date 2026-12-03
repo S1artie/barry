@@ -954,8 +954,6 @@ def _validate_rust_commands(info, tools, commands, generation):
         flags = "-C panic=unwind " + (f"-C target-feature=+crt-static -C link-arg={subsystem}" if mingw else
                                      f"-C link-arg=-target -C link-arg={zig_target}" if apple else
                                      "-C link-arg=-static-libgcc")
-        if key == "linux-x86_64":
-            flags += " -C linker-features=-lld"
         build, c_static, c_shared, cpp = (rows[(f"rust/{key}", log)] for log in compile_logs)
         rustc_args, environment = build["command"], build["environment"]
         expected_env = {"RUSTFLAGS": flags, "RUSTUP_TOOLCHAIN": STABLE, "CARGO_NET_OFFLINE": "true",
@@ -979,7 +977,7 @@ def _validate_rust_commands(info, tools, commands, generation):
         static_name = "barry-static.lib" if mingw else "libbarry.a"
         linker_key = "CARGO_TARGET_" + triple.upper().replace("-", "_") + "_LINKER"
         if {name for name in environment if name.startswith("CARGO_TARGET_") and name.endswith("_LINKER")} != (
-                {linker_key} if mingw else set()):
+                {linker_key} if mingw or family == "zig" else set()):
             raise ValueError(f"Rust {key} compiler linker environment differs from its target")
         for row, role, cpp_mode in ((c_static, "c_static_consumer", False), (c_shared, "c_shared_consumer", False),
                                     (cpp, "cpp_smoke", True)):

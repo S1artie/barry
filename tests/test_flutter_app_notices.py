@@ -244,13 +244,16 @@ class NativeNoticeTests(unittest.TestCase):
             work = f'{root}/build/work/current/{key}'
             launcher = f'{work}/zig-driver'
             recipe = {'triple': f'{arch}-unknown-linux-gnu', 'minimum': '2.17'}
+            linker = f'CARGO_TARGET_{arch.upper()}_UNKNOWN_LINUX_GNU_LINKER'
             env = {'BARRY_REAL_ZIG': zig, 'CARGO_ZIGBUILD_ZIG_PATH': launcher,
-                   'BARRY_ZIG_LINK_TARGET': triple, 'BARRY_ZIG_LINK_LOGS': f'{work}/linker-logs'}
+                   'BARRY_ZIG_LINK_TARGET': triple, 'BARRY_ZIG_LINK_LOGS': f'{work}/linker-logs',
+                   linker: f'{work}/zig-clang'}
             with self.subTest(target=key):
                 self.assertEqual(native._linux_zig_link(env, {zig: binary}, root, 'current', key, recipe),
                                  {'zig': zig, 'binary': binary, 'launcher': launcher, 'target': triple})
                 for name, value in (('BARRY_REAL_ZIG', '/other/zig'), ('CARGO_ZIGBUILD_ZIG_PATH', zig),
                                     ('BARRY_ZIG_LINK_TARGET', f'{arch}-linux-gnu'),
+                                    (linker, f'{work}/different-clang'),
                                     ('BARRY_ZIG_LINK_LOGS', f'{work}/old/linker-logs')):
                     with self.subTest(field=name), self.assertRaisesRegex(ValueError, 'unreviewed Zig linker'):
                         native._linux_zig_link({**env, name: value}, {zig: binary}, root, 'current', key, recipe)

@@ -329,6 +329,8 @@ def create_native_release(directory, inputs, source_identity, exports=None, keys
             command["environment"].update(CARGO_TARGET_DIR=str(cargo), BARRY_REAL_ZIG=tool_origin,
                                           BARRY_ZIG_LINK_TARGET=target, BARRY_ZIG_LINK_LOGS=str(work / "linker-logs"),
                                           CARGO_ZIGBUILD_ZIG_PATH=str(work / "zig-driver"))
+            linker = "CARGO_TARGET_" + definition["triple"].upper().replace("-", "_") + "_LINKER"
+            command["environment"][linker] = str(work / "zig-clang")
             output = cargo / definition["triple"] / "release/deps/libbarry.so"
             incoming = [tool_origin, "cc", "-target", target, "-shared", "-Wl,-O1", str(output.with_suffix(".o"))]
             if key == "linux-arm64":

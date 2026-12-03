@@ -394,11 +394,15 @@ def linux_link_environment(env, target, root, work, tools):
     if not isinstance(zig, str):
         raise ValueError("Linux Zig driver identity missing")
     path = PurePosixPath(zig)
+    triple = target.split(".", 1)[0].replace("-linux-", "-unknown-linux-", 1)
+    linker = "CARGO_TARGET_" + triple.upper().replace("-", "_") + "_LINKER"
+    linkers = {name: value for name, value in env.items() if name.startswith("CARGO_TARGET_") and name.endswith("_LINKER")}
     if (not path.is_absolute() or path.as_posix() != zig or ".." in path.parts
             or not (zig in tools or path.is_relative_to(root) and path.relative_to(root).as_posix() in tools)
             or env.get("BARRY_ZIG_LINK_TARGET") != target
             or env.get("BARRY_ZIG_LINK_LOGS") != (work / "linker-logs").as_posix()
             or env.get("CARGO_ZIGBUILD_ZIG_PATH") != (work / "zig-driver").as_posix()
+            or linkers != {linker: (work / "zig-clang").as_posix()}
             or env.get("CARGO_TARGET_DIR") != (work / "cargo").as_posix()):
         raise ValueError("Linux Zig driver differs from its pinned lane")
     return zig
