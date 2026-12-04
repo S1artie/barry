@@ -362,8 +362,15 @@ def _browser_proof(command, *, wire=None, timeout):
 
 def _browser_selftest(target, command, outcome, *, small=False):
     command = [*command, "--self-test-small" if small else "--self-test"]
-    proof = _browser_proof(command, timeout=480)
-    outcome.update(command=command, exit_code=proof.returncode, stdout=proof.stdout, stderr=proof.stderr)
+    outcome["command"] = command
+    try:
+        proof = _browser_proof(command, timeout=480)
+    except subprocess.TimeoutExpired as error:
+        # communicate() supplies partial bytes on timeout even in text mode.
+        outcome.update(stdout=(error.stdout or b"").decode("utf-8", errors="replace"),
+                       stderr=(error.stderr or b"").decode("utf-8", errors="replace"))
+        raise
+    outcome.update(exit_code=proof.returncode, stdout=proof.stdout, stderr=proof.stderr)
     if proof.returncode != 0:
         raise AssertionError(f"browser subtype selftest exited {proof.returncode}: {proof.stderr}")
     expected = {"self_test": True, "operation": "scan", "engine": command[command.index("--engine") + 1],
@@ -514,7 +521,7 @@ def _raw11_witness(target, command, cases, directory, outcome):
             raise AssertionError(f"raw11 {label} did not reject before pixel I/O: {response!r}")
     for (control, options, request), response in zip(prepared, replies[first_valid:], strict=True):
         result = validate_result(response, "scan", request, ready["execution"])
-        check_body_result(result, control, "scan", **options)
+        check_body_result(result, _smoke_control(control), "scan", **options)
 
 
 def _cpp_witness(cpp, flag, control, directory, outcome):
