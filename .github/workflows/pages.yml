@@ -25,13 +25,15 @@ jobs:
         uses: cicirello/generate-sitemap@6a56a20238e631d653600cf792c3596722b78259 # v1.10.4
         with:
           base-url-path: https://s1artie.github.io/barry/
-          sitemap-format: txt
           # Keep the verification file and bundled notices published but out of the sitemap.
           exclude-paths: >-
             /.git/
             /.github/
             /google571db79907705941.html
             /workbench/assets/
+
+      - name: Rename sitemap                                                                                                                                                                                                                 
+        run: mv -- sitemap.xml sitemap-barry.xml
 
       - name: Upload the site with its sitemap
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
