@@ -25,7 +25,7 @@ jobs:
         uses: cicirello/generate-sitemap@6a56a20238e631d653600cf792c3596722b78259 # v1.10.4
         with:
           base-url-path: https://s1artie.github.io/barry/
-          sitemap-path: map.xml
+          sitemap-format: txt
           # Keep the verification file and bundled notices published but out of the sitemap.
           exclude-paths: >-
             /.git/
