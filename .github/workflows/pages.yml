@@ -1,0 +1,52 @@
+name: Deploy Barry Pages with sitemap
+
+# In Settings → Pages, select GitHub Actions as the publishing source.
+on:
+  push:
+    branches: [gh-pages]
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the site and its history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # Use each page's last commit date in the sitemap.
+          persist-credentials: false
+
+      - name: Generate sitemap.xml
+        uses: cicirello/generate-sitemap@6a56a20238e631d653600cf792c3596722b78259 # v1.10.4
+        with:
+          base-url-path: https://s1artie.github.io/barry/
+          # Keep the verification file and bundled notices published but out of the sitemap.
+          exclude-paths: >-
+            /.git/
+            /.github/
+            /google571db79907705941.html
+            /workbench/assets/
+
+      - name: Upload the site with its sitemap
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: .
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
