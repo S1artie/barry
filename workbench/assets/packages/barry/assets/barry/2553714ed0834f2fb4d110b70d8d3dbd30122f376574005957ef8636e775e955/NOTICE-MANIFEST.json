@@ -18,6 +18,10 @@
       "sha256": "6f4b662f7f1be7b0f14fe03be7bcfa29e23a2b433d1a324586cb6eee0c1c30b7"
     },
     {
+      "destination": "notices/barry/NOTICE-HanXin",
+      "sha256": "0f9f015c19f340b98b9732e82d9a07ccbf65cd915a5ad11d505c56462b4aab07"
+    },
+    {
       "destination": "notices/barry/NOTICE-LinearFormats",
       "sha256": "72521745d226bc53426bc4c13b6277a729a409093e9c64caa42cfd95aef1dbf7"
     },
@@ -463,11 +467,11 @@
     },
     {
       "destination": "THIRD-PARTY-NOTICES.md",
-      "sha256": "96b7bd9c0f90e2fe8a31177b6a9263304f507ee08ba1ebf4b0799c10de8561a1"
+      "sha256": "7d726bbe89a22b53e9250ae84008ca9a1a67b69d709b4529046308e921858e54"
     },
     {
       "destination": "LICENSE-ASSETS.json",
-      "sha256": "926af2c0c64eccbfa18844b5f22fa06cc0e0ce81336480e8f5ff4c3d045d4833"
+      "sha256": "78c6c59b892d08c4d27557dc7d54137326b6286bc56f4743677a17240b51cfac"
     },
     {
       "destination": "notices/wasm-bindgen-rayon/workerHelpers.no-bundler.js",

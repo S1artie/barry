@@ -37,7 +37,7 @@ const realmTimeOrigin = performance.timeOrigin;
 /** Exact direct-API options handshake; do not mix generated artifact versions. */
 export const optionsContractVersion = 6;
 /** Exact worker/helper protocol handshake. */
-export const workerProtocolVersion = 12;
+export const workerProtocolVersion = 13;
 
 function option(options, name, fallback) {
   try {
@@ -132,7 +132,7 @@ export default async function init(options = {}) {
         // Keep the same URL-based singleton as the separately shipped Wasm glue.
         poolTransport = await import(new URL('./thread-pool.mjs', import.meta.url).href);
         if (poolTransport.workerProtocolVersion !== workerProtocolVersion) {
-          throw new Error('incompatible Barry thread-pool protocol; rebuild the complete browser package (worker12)');
+          throw new Error('incompatible Barry thread-pool protocol; rebuild the complete browser package (worker13)');
         }
         poolTransport.configureThreadPool({commonTimeOrigin, fatalPort, participants});
       }
@@ -142,9 +142,9 @@ export default async function init(options = {}) {
       const loaded = await import(url.href);
       await loaded.default();
       if (loaded.optionsContractVersion?.() !== optionsContractVersion ||
-          loaded.ownerProfileProtocolVersion12?.() !== workerProtocolVersion ||
+          loaded.ownerProfileProtocolVersion13?.() !== workerProtocolVersion ||
           loaded.supportedSymbologies?.() !== supportedSymbologyMask) {
-        throw new Error('incompatible Barry Wasm capability/options/protocol; rebuild the complete browser package (options6/worker12)');
+        throw new Error('incompatible Barry Wasm capability/options/protocol; rebuild the complete browser package (options6/worker13)');
       }
       loaded.initializeClock(commonTimeOrigin);
       if (execution === 'threads') await loaded.initializeThreadPool(commonTimeOrigin, participants);

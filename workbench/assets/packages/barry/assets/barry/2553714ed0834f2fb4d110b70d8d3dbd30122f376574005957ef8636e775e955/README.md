@@ -1,4 +1,4 @@
-# @slartie/barry 1.0.0 — Barry for browsers
+# @slartie/barry 1.1.0 — Barry for browsers
 
 Serve this entire ESM package over HTTPS or loopback HTTP. The browser needs
 ES modules, module workers and standard WebAssembly SIMD (`simd128`). Node 20+
@@ -35,10 +35,10 @@ per proposal, not dummy bounds. Separate Find and Decode calls have separate
 budgets; returned reads are not positional matches to the proposals.
 
 This product uses options 6, worker/helper
-protocol 12 and capability mask 519792.
-Upgrade the whole tree together. Omit `symbologies` for all twelve families:
+protocol 13 and capability mask 1044080.
+Upgrade the whole tree together. Omit `symbologies` for all thirteen families:
 CODE_128, CODE_39, CODE_93, QR_CODE, DATA_MATRIX, PDF417, AZTEC, MAXICODE,
-GS1_DATABAR, DOTCODE, EAN_UPC, ITF. Explicit `enabled: []` searches none.
+GS1_DATABAR, DOTCODE, EAN_UPC, ITF, HAN_XIN. Explicit `enabled: []` searches none.
 For only the Micro subtype of PDF417 use:
 
 ```json
@@ -105,8 +105,8 @@ with `worker-src 'self'` and Wasm compilation with
 
 ## GS1 DataBar results
 
-Select `'GS1_DATABAR'` for DataBar-only scans; omitting selection enables all
-twelve families. Set `symbologies.dataBar.readLinkedComponent` to `false` to
+Select `'GS1_DATABAR'` for DataBar-only scans. Set
+`symbologies.dataBar.readLinkedComponent` to `false` to
 decode only the primary of a linked symbol. The default is `true`; subtype
 selection and Find Regions geometry are unchanged.
 
@@ -125,6 +125,16 @@ exact bytes, lattice dimensions, arithmetic mask, corrected word count, flags,
 and optional macro, ECI and append metadata. Display the exact bytes when no
 strict text is available. Reader programming and append parts are not executed
 or assembled.
+
+## Han Xin Code results
+
+`'HAN_XIN'` selects Han Xin Code. The checked `hanXinInfo` arm owns exact
+bytes, text availability, version, level, mask, changed codeword count, GS1
+flag and ECI assignments in encounter order with byte offsets. Show the
+bytes when strict text is unavailable. This is an interoperability profile,
+not full ISO/IEC 20830:2021 support: adaptive Unicode and compacted URI
+are not decoded, and GS1 framing does not imply AI validation. Find Regions
+can return geometry even for symbols with unsupported modes.
 
 All PDF417 variants, including Micro, report PDF417. When serializing full public
 metadata explicitly copy `pdf417Info.subtype`: it is a derived non-enumerable getter.
@@ -162,7 +172,7 @@ For synchronous serial work in your own realm, call
 
 ## Process protocol reference (not JavaScript call syntax)
 
-The source project's process bridge uses raw10, 16 tab-separated fields: width,
+The source project's process bridge uses raw11, 16 tab-separated fields: width,
 height, stride, budget, enabled mask, retail subtypes, supplement policy, ITF
 subtypes, ITF minimum, ITF maximum, QR subtypes, PDF417 subtypes, DataBar
 subtypes, DataBar linked reading (1 to read, 0 to skip), region cap, absolute
@@ -175,6 +185,8 @@ file (the final row needs no trailing padding):
 
 Supplied mode uses the exact number of proposals in field 15 instead of a cap
 and appends the absolute JSON quadrilaterals path as field 17.
+The all-enabled mask is `0xfee70`; `0x80000` selects Han Xin Code alone.
+Decoded records have `han_xin_info`, null outside Han Xin Code.
 
 [MIT license](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md) ·
 [Packaged notice inventory](NOTICE-MANIFEST.json).

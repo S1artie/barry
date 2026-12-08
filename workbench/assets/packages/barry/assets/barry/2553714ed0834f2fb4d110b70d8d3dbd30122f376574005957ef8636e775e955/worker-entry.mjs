@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Barry contributors
 /**
- * Dedicated worker protocol12 owner, loaded only by worker-client.mjs. The init
+ * Dedicated worker protocol13 owner, loaded only by worker-client.mjs. The init
  * packet transfers a parent-serviced fatal port, immutable mode/capacity and the
  * common clock origin. Readiness reports the actual allocated owner profile.
  * A strictly increasing session request stream is serialized through `tail`;
@@ -28,7 +28,7 @@ let lastRequestId = 0;
 // Preserve the realm's one origin across independently quantized getter reads.
 const realmTimeOrigin = performance.timeOrigin;
 const epoch = () => realmTimeOrigin + performance.now();
-const protocolVersion = 12;
+const protocolVersion = 13;
 const optionsContractVersion = 6;
 
 /** Report one fatal transition, never reenter a possibly interrupted Rust barrier. */
@@ -59,7 +59,7 @@ async function initialize(message) {
     if (message.protocolVersion !== protocolVersion || message.optionsContractVersion !== optionsContractVersion ||
         message.supportedSymbologies !== supportedSymbologyMask ||
         !['combined', 'regions'].includes(message.ownerProfile)) {
-      throw new Error('incompatible Barry worker protocol/options/profile/capability; rebuild the complete browser package (worker12/options6)');
+      throw new Error('incompatible Barry worker protocol/options/profile/capability; rebuild the complete browser package (worker13/options6)');
     }
     ownerProfile = message.ownerProfile;
     if (poolProtocolVersion !== protocolVersion) throw new Error('incompatible Barry thread-pool protocol');

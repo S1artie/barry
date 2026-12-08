@@ -14,9 +14,9 @@
  */
 import {errorRecord, remoteError} from './barry-error.mjs';
 
-export const workerProtocolVersion = 12;
+export const workerProtocolVersion = 13;
 const optionsContractVersion = 6;
-const supportedSymbologies = 0x7ee70;
+const supportedSymbologies = 0xfee70;
 
 let configuration = null;
 const helpers = new Set();

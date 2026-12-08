@@ -56,9 +56,9 @@ export interface ScanOptions extends DecodeOptions {
   /** Integer localization-region cap 1..128, default 32; not a barcode-count guarantee. */
   maxRegions?: number
 }
-/** Canonical twelve-family capability, identical across maintained deployments. */
+/** Canonical thirteen-family capability, identical across maintained deployments. */
 export type Symbology = 'CODE_128' | 'CODE_39' | 'CODE_93' | 'QR_CODE' | 'DATA_MATRIX' |
-  'PDF417' | 'AZTEC' | 'MAXICODE' | 'GS1_DATABAR' | 'DOTCODE' | 'EAN_UPC' | 'ITF';
+  'PDF417' | 'AZTEC' | 'MAXICODE' | 'GS1_DATABAR' | 'DOTCODE' | 'EAN_UPC' | 'ITF' | 'HAN_XIN';
 /** Physical retail subtype, not a top-level symbology name. */
 export type EanUpcSubtype = 'EAN_13' | 'EAN_8' | 'UPC_A' | 'UPC_E';
 /** Requirements apply to decoded retail results, not geometry-only localization. */
@@ -104,7 +104,7 @@ export interface SymbologySelection {
 /** Runtime options handshake version; mixed product generations are rejected. */
 export const optionsContractVersion: 6;
 /** Worker wire-protocol handshake version, independent of package semver. */
-export const workerProtocolVersion: 12;
+export const workerProtocolVersion: 13;
 /** Frozen canonical names; omitted selection requests all families. */
 export const supportedSymbologies: readonly Symbology[];
 /** Decoder controls, snapshotted at accepted async invocation. */
@@ -388,6 +388,28 @@ export interface DotCodeInfo {
   sequenceIndex: number | null;
   sequenceCount: number | null;
 }
+/** ECI assignment at a counted payload-byte offset. */
+export interface HanXinECI {
+  readonly offset: number;
+  readonly assignment: number;
+}
+/** Exact scanner data and observed Han Xin Code metadata. */
+export interface HanXinInfo {
+  /** Owned bytes, never a view into Wasm memory. */
+  readonly payloadBytes: Uint8Array;
+  /** False requires empty Barcode.text. An available empty string is distinct. */
+  readonly hasText: boolean;
+  /** Physical version 1–84. */
+  readonly version: number;
+  /** Observed error-correction level. */
+  readonly level: 1 | 2 | 3 | 4;
+  readonly mask: 0 | 1 | 2 | 3;
+  readonly correctedCodewords: number;
+  /** GS1 framing was observed; this does not assert AI validity. */
+  readonly gs1: boolean;
+  /** Encounter order, including equal offsets and controls at the end of the bytes. */
+  readonly eciControls: readonly HanXinECI[];
+}
 /** Physical EAN/UPC subtype and the exact verified trailing supplement, if any. */
 export interface EanUpcInfo {
   readonly subtype: EanUpcSubtype;
@@ -429,6 +451,8 @@ export interface Barcode extends Region {
   readonly eanUpcInfo: EanUpcInfo | null;
   /** Verified ITF subtype, or null for other families. */
   readonly itfInfo: ItfInfo | null;
+  /** Exact Han Xin Code metadata or null for other families. */
+  readonly hanXinInfo: HanXinInfo | null;
 }
 type FamilyDetailKey = {
   QR_CODE: 'qrInfo';
@@ -440,6 +464,7 @@ type FamilyDetailKey = {
   DOTCODE: 'dotcodeInfo';
   EAN_UPC: 'eanUpcInfo';
   ITF: 'itfInfo';
+  HAN_XIN: 'hanXinInfo';
 };
 /** Original record narrowed by its actual family and the corresponding present details.
  * A Code 128, Code 39 or Code 93 record has no required family-specific detail arm. */

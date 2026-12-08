@@ -4,12 +4,12 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
-// build/work/20261201T014240Z-944b169cf53d/wasm/threads/bindgen/barry_wasm.js
+// build/work/20261208T211821Z-67967eb4ba21/wasm/threads/bindgen/barry_wasm.js
 import { startWorkers } from "../thread-pool.mjs";
 
-// build/work/20261201T014240Z-944b169cf53d/wasm/threads/bindgen/snippets/barry-b984d52f33634288/inline1.js
-var inline1_exports = {};
-__export(inline1_exports, {
+// build/work/20261208T211821Z-67967eb4ba21/wasm/threads/bindgen/snippets/barry-4f9521964f8ca8d9/inline0.js
+var inline0_exports = {};
+__export(inline0_exports, {
   barryEpochMilliseconds: () => barryEpochMilliseconds
 });
 var barryPerformance = globalThis.performance;
@@ -19,9 +19,19 @@ function barryEpochMilliseconds() {
   return barryRealmOrigin + barryPerformanceNow();
 }
 
-// build/work/20261201T014240Z-944b169cf53d/wasm/threads/bindgen/snippets/barry-b984d52f33634288/inline0.js
-var inline0_exports = {};
-__export(inline0_exports, {
+// build/work/20261208T211821Z-67967eb4ba21/wasm/threads/bindgen/snippets/barry-4f9521964f8ca8d9/inline1.js
+var inline1_exports = {};
+__export(inline1_exports, {
+  barry_observed_hardware_cpus: () => barry_observed_hardware_cpus
+});
+function barry_observed_hardware_cpus() {
+  const value = globalThis.navigator?.hardwareConcurrency;
+  return Number.isSafeInteger(value) && value > 0 && value <= 4294967295 ? value : 0;
+}
+
+// build/work/20261208T211821Z-67967eb4ba21/wasm/threads/bindgen/snippets/barry-4f9521964f8ca8d9/inline2.js
+var inline2_exports = {};
+__export(inline2_exports, {
   barry_dedicated_worker: () => barry_dedicated_worker,
   barry_thread_isolation: () => barry_thread_isolation
 });
@@ -32,17 +42,7 @@ function barry_dedicated_worker() {
   return typeof DedicatedWorkerGlobalScope !== "undefined" && globalThis instanceof DedicatedWorkerGlobalScope;
 }
 
-// build/work/20261201T014240Z-944b169cf53d/wasm/threads/bindgen/snippets/barry-b984d52f33634288/inline2.js
-var inline2_exports = {};
-__export(inline2_exports, {
-  barry_observed_hardware_cpus: () => barry_observed_hardware_cpus
-});
-function barry_observed_hardware_cpus() {
-  const value = globalThis.navigator?.hardwareConcurrency;
-  return Number.isSafeInteger(value) && value > 0 && value <= 4294967295 ? value : 0;
-}
-
-// build/work/20261201T014240Z-944b169cf53d/wasm/threads/bindgen/barry_wasm.js
+// build/work/20261208T211821Z-67967eb4ba21/wasm/threads/bindgen/barry_wasm.js
 var WasmRegionDecoder = class {
   __destroy_into_raw() {
     const ptr = this.__wbg_ptr;
@@ -251,8 +251,8 @@ function optionsContractVersion() {
   const ret = wasm.optionsContractVersion();
   return ret >>> 0;
 }
-function ownerProfileProtocolVersion12() {
-  const ret = wasm.ownerProfileProtocolVersion12();
+function ownerProfileProtocolVersion13() {
+  const ret = wasm.ownerProfileProtocolVersion13();
   return ret >>> 0;
 }
 function supportedSymbologies() {
@@ -588,15 +588,15 @@ function __wbg_get_imports(memory) {
       getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
       getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
     },
-    memory: memory || new WebAssembly.Memory({ initial: 38, maximum: 65536, shared: true })
+    memory: memory || new WebAssembly.Memory({ initial: 29, maximum: 65536, shared: true })
   };
   return {
     __proto__: null,
     "./barry_wasm_bg.js": import0,
-    "./snippets/barry-b984d52f33634288/inline1.js": inline1_exports,
-    "./snippets/barry-b984d52f33634288/inline0.js": inline0_exports,
-    "./snippets/barry-b984d52f33634288/inline0.js": inline0_exports,
-    "./snippets/barry-b984d52f33634288/inline2.js": inline2_exports
+    "./snippets/barry-4f9521964f8ca8d9/inline0.js": inline0_exports,
+    "./snippets/barry-4f9521964f8ca8d9/inline1.js": inline1_exports,
+    "./snippets/barry-4f9521964f8ca8d9/inline2.js": inline2_exports,
+    "./snippets/barry-4f9521964f8ca8d9/inline2.js": inline2_exports
   };
 }
 function wasm_bindgen_9850a6d9e2ac92fd___convert__closures_____invoke___js_sys_cf2ddb75e8a8d0df___futures__task__wait_async_polyfill__MessageEvent______true_(arg0, arg1, arg2) {
@@ -856,7 +856,7 @@ export {
   initializeClock,
   initializeThreadPool,
   optionsContractVersion,
-  ownerProfileProtocolVersion12,
+  ownerProfileProtocolVersion13,
   supportedSymbologies,
   wasmMemory,
   wbg_rayon_PoolBuilder,

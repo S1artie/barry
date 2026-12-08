@@ -2,6 +2,7 @@
   "schema_version": 1,
   "entries": {
     "assets/app-store.svg": {"license": "LicenseRef-Apple-App-Store-Marketing-Artwork", "kind": "checkout-marketing-artwork", "notice": ["THIRD-PARTY-NOTICES.md"], "provenance": "README badge adapted from official Apple App Store marketing artwork; retained for project marketing, not for redistribution in source packages.", "sha256": "6be730035fcea5a135f66c5ef2516af903eb10531d0d20e6f530e5562b92706c"},
+    "assets/barry-logo-full-dark.svg": {"license": "LicenseRef-Barry-App-Brand", "kind": "artwork", "notice": ["THIRD-PARTY-NOTICES.md"], "provenance": "Dark-mode variant of assets/barry-logo-full.svg with the dark fill changed to white.", "sha256": "69d388277818aa49a112ac66b53c4820d9620dae3a7c1fbacdd6b1b0c1ed2199"},
     "assets/barry-logo-full.svg": {"license": "LicenseRef-Barry-App-Brand", "kind": "artwork", "notice": ["THIRD-PARTY-NOTICES.md"], "provenance": "Full Barry brand mark from design/barry-logo-full.svg, with display dimensions set for public documentation.", "sha256": "9f2754baa7721f23633d5bc693ed3e82a326294601d728557750a8fe1c7e9f22"},
     "assets/barry-logo-small.svg": {"license": "LicenseRef-Barry-App-Brand", "kind": "artwork", "notice": ["THIRD-PARTY-NOTICES.md"], "provenance": "Compact Barry brand mark from design/barry-logo-small.svg, with display dimensions set for public documentation.", "sha256": "b778e1120ff2396d704e591aafea1921d2d4e4fd779caa94d2c8b1d64871c91d"},
     "assets/google-play.svg": {"license": "LicenseRef-Google-Play-Marketing-Artwork", "kind": "checkout-marketing-artwork", "notice": ["THIRD-PARTY-NOTICES.md"], "provenance": "README badge adapted from official Google Play marketing artwork; retained for project marketing, not for redistribution in source packages.", "sha256": "4443aba8821a48686ae34128a72acc39dab3c6141100c7a69e1215381ca9e9b3"},
@@ -502,6 +503,24 @@
       "provenance": "Versioned public/protected API contract derived from Barry's exported Java declarations; compared against compiled class descriptors at packaging."
     },
     "src/java/api/1.0.0.txt": {
+      "license": "MIT",
+      "kind": "metadata",
+      "notice": ["LICENSE"],
+      "provenance": "Versioned public/protected API contract derived from Barry's exported Java declarations; compared against compiled class descriptors at packaging."
+    },
+    "src/java/api/1.0.1.txt": {
+      "license": "MIT",
+      "kind": "metadata",
+      "notice": ["LICENSE"],
+      "provenance": "Versioned public/protected API contract derived from Barry's exported Java declarations; compared against compiled class descriptors at packaging."
+    },
+    "src/java/api/1.0.1-jni12.txt": {
+      "license": "MIT",
+      "kind": "metadata",
+      "notice": ["LICENSE"],
+      "provenance": "Versioned public/protected API contract derived from Barry's exported Java declarations; compared against compiled class descriptors at packaging."
+    },
+    "src/java/api/1.1.0.txt": {
       "license": "MIT",
       "kind": "metadata",
       "notice": ["LICENSE"],
@@ -1141,6 +1160,12 @@
       "provenance": "Approved immutable Barry generated Java grayscale control/provenance resource; original independent writer/source identities retained in native/java/src/test/resources/fixtures/provenance.json. Historical build/testdata references are provenance, not a public runtime dependency.",
       "sha256": "94668feee369f994126fabb5f2ffb34a8a68a1a594836b72993a1f2cb631ddc9"
     },
+    "src/python/README.md": {
+      "license": "MIT",
+      "kind": "documentation",
+      "notice": ["LICENSE"],
+      "provenance": "Barry-authored Python package description and application quickstart for PyPI."
+    },
     "src/python/src/barry/LICENSE-Code128": {
       "license": "Apache-2.0",
       "kind": "upstream-license",
@@ -1221,6 +1246,14 @@
         "src/rust/NOTICE-DotCode"
       ],
       "provenance": "Retained Zint 2.15.0 backend/dotcode.c symbol map and backend/tests/test_dotcode.c named grids from commit 4896136bdbebb1a0908a5cc419513efa5bf4bf70; full Robin Stuart copyrights and BSD grant included."
+    },
+    "src/rust/NOTICE-HanXin": {
+      "license": "BSD-3-Clause AND MIT",
+      "kind": "attribution",
+      "notice": [
+        "src/rust/NOTICE-HanXin"
+      ],
+      "provenance": "Han Xin layouts from pinned Zint 2.15.0 cross-checked against BWIPP 3f2f6f3; exact GS1 test inputs and matrices from the pinned BWIPP writer."
     },
     "src/rust/NOTICE-LinearFormats": {
       "license": "MIT AND Apache-2.0",
@@ -1320,256 +1353,6 @@
       "provenance": "Barry three21-bit-scalar packing of Python standard-codec ECI facts. Historical src/barry_datamatrix_tables.py at commit f036febde507824c9759283d1e098f0a86f27e0c, SHA256 ba354d67bc8c0f4aea2b2789bcbc59ed1b077472bbdeea24ff016df2a2cdc372, lines114-117 records offline codec generation; all1707 integer words match that source exactly. MIT covers Barry's representation, not Python implementations or standards publications.",
       "sha256": "7aaaa002ad5e08cb5b2d4fe62d37457a72809e495fa77f09b78a0d8b32afe04a"
     },
-    "src/rust/src/assets/GRAY_DIGITS.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "4f3cdf670ee8dfd79d6cb2cddeb98333ae3f70f910d7eec35473502485d7985e"
-    },
-    "src/rust/src/assets/GRAY_DIGIT_AXIS.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "d046157e1c7e69bc8f3ed464364a7a84e4ccb609b60c8f542d582ac64e38ba1f"
-    },
-    "src/rust/src/assets/GRAY_DIGIT_NORM.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "2d1c6ca0aa65f8db93e2e584987af7cbdeec214390c5020409b9bb464ca4b78e"
-    },
-    "src/rust/src/assets/GRAY_DIGIT_X.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "41ba2fa76804496075dcea8b5ea69948d9c99348d019cfcbee48c117076f6889"
-    },
-    "src/rust/src/assets/GRAY_GUARD_0_AXIS.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "9cfa8b9f2392403c031e9dcbf0cae6b99fd0bb41eac23b6ec15c3b7c8465ecf0"
-    },
-    "src/rust/src/assets/GRAY_GUARD_0_NORM.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "099c6a7f300ea53b70c9fb4fa03a754ad728c01c42c22e06934f023c27d7a1ea"
-    },
-    "src/rust/src/assets/GRAY_GUARD_0_TABLE.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "8e10fb968d280a3b3541ac455040365eedd823e39ce28395c5ec9d5b9a0653d3"
-    },
-    "src/rust/src/assets/GRAY_GUARD_0_X.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "0eb21d9334da405a3f7592f51cc546a5b6e28a090dd379f89c38f41d2bf04606"
-    },
-    "src/rust/src/assets/GRAY_GUARD_1_AXIS.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "2d970c62a64df759f8156c4190ce03f9fcd105952a67a17dea635382e8e90564"
-    },
-    "src/rust/src/assets/GRAY_GUARD_1_NORM.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "405ebe6306e766246ad5c59b60da570bab5f4cdd8bdb29c55df4ea310611dc56"
-    },
-    "src/rust/src/assets/GRAY_GUARD_1_TABLE.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "bf4d18fa3cd867119a5917edab2c6f6fd9458639836819d14cfcb44a97214d0b"
-    },
-    "src/rust/src/assets/GRAY_GUARD_1_X.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "c4527cd022f32617feccc8aee49f5f4f8118570878c0da96f1edb89843fbbd7f"
-    },
-    "src/rust/src/assets/GRAY_GUARD_2_AXIS.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "9cfa8b9f2392403c031e9dcbf0cae6b99fd0bb41eac23b6ec15c3b7c8465ecf0"
-    },
-    "src/rust/src/assets/GRAY_GUARD_2_NORM.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "9a0bda316429959080925526768ec7cf87d3c4521021ea33cb05dc081942bc20"
-    },
-    "src/rust/src/assets/GRAY_GUARD_2_TABLE.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "47e60843f8e5f006bef32f98fb20275ca9f87851801de99ddae50b3f101c8fa0"
-    },
-    "src/rust/src/assets/GRAY_GUARD_2_X.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "79a3b4e9c4a4c7f8d36255b259f0170dea5bcf6c9883f981bbd88ecd1a17fb17"
-    },
-    "src/rust/src/assets/GRAY_MODELS.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "038028eceb5cdf0179651b34d11b3ee7a49cfb2c91b55a871b0b377da5508db5"
-    },
-    "src/rust/src/assets/GRAY_PARITY.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "bb9f990d90e8f79495a76340ca017696fd45a6ff11bfb04f71ff1e4b6fb7d06a"
-    },
-    "src/rust/src/assets/GRAY_PHASES.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "ca9e525e2d94f84512bbd5e3e11a639d9299d031feb4722ac90b601f24a95f3b"
-    },
-    "src/rust/src/assets/GRAY_PHASE_PENALTY.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "3d6a52a9e956deba09a723929a8b891607eb7e6f3a4c398f6d4aacb948244abf"
-    },
-    "src/rust/src/assets/GRAY_POSITIONS.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "2b3ec849ff7a6fd5c20754da8fc12e614e539f0420ac072690ca62381d0c721d"
-    },
-    "src/rust/src/assets/GRAY_UNIT_DIGITS.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "bb1ce5b1dd700d791b35c21961c83c6be252636aaddc47b555b44b9e07a2a30d"
-    },
-    "src/rust/src/assets/GRAY_WARPS.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "65990fdc0a85c158551b66fa961981c03a4b2f33106eb1306d71822cd05f7cbe"
-    },
-    "src/rust/src/assets/GRAY_WARP_PENALTY.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "214ef836d77b29799cd14f081c1185519ea31d78985210a468ab3b4ea809569c"
-    },
-    "src/rust/src/assets/GRAY_WIDTH_FACTORS.rs": {
-      "license": "MIT",
-      "kind": "generated-data",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry immutable grayscale numerical/template parameter fragment; public developer/decoding_tables.py documents mathematical construction. MIT release expressly authorized; bytes preserved.",
-      "sha256": "6166ef789209095e2eb794ba17001eabcf8ff9aa86ceb632ae5559305de5eedb"
-    },
     "src/rust/src/assets/QR_GB2312_PACKED.rs": {
       "license": "MIT",
       "kind": "generated-data",
@@ -1639,6 +1422,26 @@
       ],
       "provenance": "Barry-maintained public project metadata; dependency references do not relicense external packages."
     },
+    "tests/barry_testdata/hanxin-bwipp.json": {
+      "license": "MIT",
+      "kind": "generated-fixture",
+      "notice": [
+        "LICENSE",
+        "src/rust/NOTICE-HanXin"
+      ],
+      "provenance": "Pinned BWIPP hanxin.ps.test GS1 inputs, bitstreams and generated matrices from commit 3f2f6f316c6647411614caf34ce2893725f553eb, captured with Ghostscript 9.56.0 for independent Han Xin regression tests.",
+      "sha256": "717b185ab9042d913768fe8a913a7af5deed8b0b404bac93aa33a9eb40eb2dba"
+    },
+    "tests/fixtures/hanxin_app_witnesses.json": {
+      "license": "MIT",
+      "kind": "generated-fixture",
+      "notice": [
+        "LICENSE",
+        "src/rust/NOTICE-HanXin"
+      ],
+      "provenance": "Barry-generated Han Xin opaque-binary and UTF-8 ECI application fixtures from Zint commit 4896136bdbebb1a0908a5cc419513efa5bf4bf70 via zint-bindings 1.2.2, with independently recorded payload and matrix truth.",
+      "sha256": "b3b7f4d1ba59eb5cc89cf063b80199791f61aed81bd9c14cd4202a9f114e2ab6"
+    },
     "tests/fixtures/python-desktop/normalization-golden.json": {
       "license": "MIT",
       "kind": "generated-fixture",
@@ -1687,24 +1490,6 @@
       ],
       "provenance": "Independent QR matrices and expected encoder input retained with inline Segno1.6.6/qrcode provenance; no decoder used to obtain expected values. Historical evidence references are not required inputs.",
       "sha256": "c3af7330c7a57e647bf34609e20b52940a6d7d825bb9459ee83b2022a6bbad06"
-    },
-    "tests/fixtures/rust_digit_phases_input.rs": {
-      "license": "MIT",
-      "kind": "generated-fixture",
-      "notice": [
-        "LICENSE"
-      ],
-      "provenance": "Approved immutable parse-only typed Rust adapter input used by public numerical-source regressions; generated source fixture, not a second maintained recognition implementation.",
-      "sha256": "b5e8833f30f6ba4aa8b5056c30cfcdcf6ebeca6dddd3a3a68a0e27ac67ea305e"
-    },
-    "tests/fixtures/rust_guard_models_input.rs": {
-      "license": "MIT",
-      "kind": "generated-fixture",
-      "notice": [
-        "LICENSE"
-      ],
-      "provenance": "Approved immutable parse-only typed Rust adapter input used by public numerical-source regressions; generated source fixture, not a second maintained recognition implementation.",
-      "sha256": "65f3d7443c5f9405a348f2e498d9afcbbdf2884d5389aa435a701952c23291e2"
     },
     "tests/suite-inventory.json": {
       "license": "MIT",
