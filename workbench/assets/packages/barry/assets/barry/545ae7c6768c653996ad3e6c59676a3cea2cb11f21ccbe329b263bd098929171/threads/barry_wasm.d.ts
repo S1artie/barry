@@ -2,7 +2,7 @@
 /* eslint-disable */
 
 /**
- * Standalone supplied-region owner: no CNN graph is constructed or invoked.
+ * Standalone supplied-region owner: does not perform whole-frame localization.
  * Input reuse/free rules match WasmScanner; each returned payload is copied into JS storage.
  */
 export class WasmRegionDecoder {
@@ -11,7 +11,7 @@ export class WasmRegionDecoder {
     /**
      * Decode0..128 supplied quads against the uploaded original grayscale pixels.
      * Budget0=Unlimited, mask0=empty; started is original common-origin seconds.
-     * No CNN runs and localization time is zero. Validation/decoding/conversion
+     * Localization time is zero. Validation/decoding/conversion
      * share the entry clock; output bytes/geometry survive owner reuse/free.
      */
     decodeRegionsGray(width: number, height: number, stride: number, budget: number, mask: number, subtypes: number, policy: number, itf_subtypes: number, itf_min_length: number, itf_max_length: number, qr_subtypes: number, pdf417_subtypes: number, databar_subtypes: number, databar_read_linked_component: number, supplied: any, started: number): any;

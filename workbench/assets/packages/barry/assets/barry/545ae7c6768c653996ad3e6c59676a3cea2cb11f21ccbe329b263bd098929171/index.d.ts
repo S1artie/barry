@@ -555,7 +555,7 @@ export class Scanner {
   /** Idempotently release core storage; retained results remain valid. */
   close(): void;
 }
-/** Standalone supplied-region decoder: construction/calls do not construct a CNN. */
+/** Standalone supplied-region decoder: construction and calls do not perform whole-frame localization. */
 export class RegionDecoder {
   /** Allocate a realm-confined reusable decoder after init; no inference occurs. */
   constructor(options?: ExecutionOptions);
@@ -606,7 +606,7 @@ export interface WorkerRegionDecoder {
   readonly supportedSymbologies: readonly Symbology[];
   /** Initialized allocation snapshot; actual participation is returned per call. */
   readonly execution: Readonly<ExecutionInfo>;
-  /** Snapshot 0..128 supplied regions/options/pixels and decode without a CNN. */
+  /** Snapshot 0..128 supplied regions/options/pixels and decode without whole-frame localization. */
   decodeRegionsGray(data: Uint8Array, width: number, height: number, stride: number, regions: readonly RegionInput[], options?: DecodeOptions): Promise<DecodingResult>;
   /** Reject new submissions, drain accepted requests and acknowledge only after
    * owners/helpers release and dispatch shutdown. Idempotent, even after failure. */

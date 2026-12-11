@@ -250,26 +250,6 @@
       ],
       "provenance": "Barry-maintained independent Qt application packaging metadata; dependencies retain their independent licenses."
     },
-    "cnn/models/pointpose.pt": {
-      "license": "MIT",
-      "kind": "model",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Selected Barry pointpose.pt checkpoint; owner expressly authorizes MIT release of this file. Original bytes and mtime retained.",
-      "sha256": "cac63ae62532c4cf2e32fdf61e96c32183c59b8b7cfc9b35525811a892dec042"
-    },
-    "cnn/models/widecorners.pt": {
-      "license": "MIT",
-      "kind": "model",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Selected Barry widecorners.pt checkpoint; owner expressly authorizes MIT release of this file. Original bytes and mtime retained.",
-      "sha256": "a966c211a81ad7d4914090759a17ff82ce985c7c2f61da56f7360d6081a7a353"
-    },
     "docs/browser-library.md": {
       "license": "MIT",
       "kind": "documentation",
@@ -521,6 +501,12 @@
       "provenance": "Versioned public/protected API contract derived from Barry's exported Java declarations; compared against compiled class descriptors at packaging."
     },
     "src/java/api/1.1.0.txt": {
+      "license": "MIT",
+      "kind": "metadata",
+      "notice": ["LICENSE"],
+      "provenance": "Versioned public/protected API contract derived from Barry's exported Java declarations; compared against compiled class descriptors at packaging."
+    },
+    "src/java/api/1.1.1.txt": {
       "license": "MIT",
       "kind": "metadata",
       "notice": ["LICENSE"],
@@ -1279,16 +1265,6 @@
         "src/rust/NOTICE-PDF417"
       ],
       "provenance": "Retained Zint 2.15.0 PDF417, GS1 DataBar and Composite immutable symbol/layout/RAP facts, commit4896136bdbebb1a0908a5cc419513efa5bf4bf70; full Robin Stuart/Grandzebu copyrights and grant included."
-    },
-    "src/rust/src/assets/CNN_PARAMETERS.rs": {
-      "license": "MIT",
-      "kind": "model",
-      "notice": [
-        "LICENSE",
-        "docs/licensing.md"
-      ],
-      "provenance": "Barry selected embedded CNN parameters; MIT release expressly authorized along with selected checkpoints; immutable primitive-array representation preserved.",
-      "sha256": "2ec07350cb6f532f2013a2fea7a3808674723b9a5d60ff715fd91ce70a10908e"
     },
     "src/rust/src/assets/DM_GB_RANGES.rs": {
       "license": "MIT",

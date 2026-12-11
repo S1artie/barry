@@ -365,7 +365,7 @@ export class Scanner extends Owner {
         dataBarReadLinkedComponent, maxRegions, started));
   }
 }
-/** Reusable supplied-region decoder; construction and calls do not create a CNN. */
+/** Reusable supplied-region decoder; construction and calls do not perform whole-frame localization. */
 export class RegionDecoder extends Owner {
   /** Allocate decoder scratch only after compatible module initialization. */
   constructor(options = {}) { super(options, true); }

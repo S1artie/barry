@@ -8543,7 +8543,7 @@ return p},
 axW(){var s=0,r=A.O(t.Kk),q,p,o,n,m
 var $async$axW=A.P(function(a,b){if(a===1)return A.L(b,r)
 for(;;)switch(s){case 0:o=$.ta
-n=o.q_("packages/barry/assets/barry/2553714ed0834f2fb4d110b70d8d3dbd30122f376574005957ef8636e775e955/index.mjs")
+n=o.q_("packages/barry/assets/barry/545ae7c6768c653996ad3e6c59676a3cea2cb11f21ccbe329b263bd098929171/index.mjs")
 m=A.i5(v.G.document.baseURI).a0(n)
 o=t.m
 s=3

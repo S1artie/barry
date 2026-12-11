@@ -4,10 +4,10 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
-// build/work/20261208T211821Z-67967eb4ba21/wasm/threads/bindgen/barry_wasm.js
+// build/work/20261210T170256Z-d8ff27793f31/wasm/threads/bindgen/barry_wasm.js
 import { startWorkers } from "../thread-pool.mjs";
 
-// build/work/20261208T211821Z-67967eb4ba21/wasm/threads/bindgen/snippets/barry-4f9521964f8ca8d9/inline0.js
+// build/work/20261210T170256Z-d8ff27793f31/wasm/threads/bindgen/snippets/barry-5526f6da1aee3733/inline0.js
 var inline0_exports = {};
 __export(inline0_exports, {
   barryEpochMilliseconds: () => barryEpochMilliseconds
@@ -19,7 +19,7 @@ function barryEpochMilliseconds() {
   return barryRealmOrigin + barryPerformanceNow();
 }
 
-// build/work/20261208T211821Z-67967eb4ba21/wasm/threads/bindgen/snippets/barry-4f9521964f8ca8d9/inline1.js
+// build/work/20261210T170256Z-d8ff27793f31/wasm/threads/bindgen/snippets/barry-5526f6da1aee3733/inline1.js
 var inline1_exports = {};
 __export(inline1_exports, {
   barry_observed_hardware_cpus: () => barry_observed_hardware_cpus
@@ -29,7 +29,7 @@ function barry_observed_hardware_cpus() {
   return Number.isSafeInteger(value) && value > 0 && value <= 4294967295 ? value : 0;
 }
 
-// build/work/20261208T211821Z-67967eb4ba21/wasm/threads/bindgen/snippets/barry-4f9521964f8ca8d9/inline2.js
+// build/work/20261210T170256Z-d8ff27793f31/wasm/threads/bindgen/snippets/barry-5526f6da1aee3733/inline2.js
 var inline2_exports = {};
 __export(inline2_exports, {
   barry_dedicated_worker: () => barry_dedicated_worker,
@@ -42,7 +42,7 @@ function barry_dedicated_worker() {
   return typeof DedicatedWorkerGlobalScope !== "undefined" && globalThis instanceof DedicatedWorkerGlobalScope;
 }
 
-// build/work/20261208T211821Z-67967eb4ba21/wasm/threads/bindgen/barry_wasm.js
+// build/work/20261210T170256Z-d8ff27793f31/wasm/threads/bindgen/barry_wasm.js
 var WasmRegionDecoder = class {
   __destroy_into_raw() {
     const ptr = this.__wbg_ptr;
@@ -57,7 +57,7 @@ var WasmRegionDecoder = class {
   /**
    * Decode0..128 supplied quads against the uploaded original grayscale pixels.
    * Budget0=Unlimited, mask0=empty; started is original common-origin seconds.
-   * No CNN runs and localization time is zero. Validation/decoding/conversion
+   * Localization time is zero. Validation/decoding/conversion
    * share the entry clock; output bytes/geometry survive owner reuse/free.
    * @param {number} width
    * @param {number} height
@@ -588,15 +588,15 @@ function __wbg_get_imports(memory) {
       getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
       getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
     },
-    memory: memory || new WebAssembly.Memory({ initial: 29, maximum: 65536, shared: true })
+    memory: memory || new WebAssembly.Memory({ initial: 26, maximum: 65536, shared: true })
   };
   return {
     __proto__: null,
     "./barry_wasm_bg.js": import0,
-    "./snippets/barry-4f9521964f8ca8d9/inline0.js": inline0_exports,
-    "./snippets/barry-4f9521964f8ca8d9/inline1.js": inline1_exports,
-    "./snippets/barry-4f9521964f8ca8d9/inline2.js": inline2_exports,
-    "./snippets/barry-4f9521964f8ca8d9/inline2.js": inline2_exports
+    "./snippets/barry-5526f6da1aee3733/inline0.js": inline0_exports,
+    "./snippets/barry-5526f6da1aee3733/inline1.js": inline1_exports,
+    "./snippets/barry-5526f6da1aee3733/inline2.js": inline2_exports,
+    "./snippets/barry-5526f6da1aee3733/inline2.js": inline2_exports
   };
 }
 function wasm_bindgen_9850a6d9e2ac92fd___convert__closures_____invoke___js_sys_cf2ddb75e8a8d0df___futures__task__wait_async_polyfill__MessageEvent______true_(arg0, arg1, arg2) {
