@@ -1,4 +1,4 @@
-# @slartie/barry 1.1.1 — Barry for browsers
+# @slartie/barry 1.1.2 — Barry for browsers
 
 Serve this entire ESM package over HTTPS or loopback HTTP. The browser needs
 ES modules, module workers and standard WebAssembly SIMD (`simd128`). Node 20+
