@@ -10,7 +10,7 @@
 </p>
 
 [![Launch in your Browser](assets/web-app.svg)](https://s1artie.github.io/barry/)
-[![Download on the App Store](https://raw.githubusercontent.com/S1artie/barry/32f8fd742a890c3eb9f1e8a78c192de045e929d9/assets/app-store.svg)](https://apps.apple.com/us/app/barry-barcode-scanner/id6838954553)
+[![Download on the App Store](https://raw.githubusercontent.com/S1artie/barry/32f8fd742a890c3eb9f1e8a78c192de045e929d9/assets/app-store.svg)](https://hither.link/6838954553)
 [![Get it on Google Play](https://raw.githubusercontent.com/S1artie/barry/32f8fd742a890c3eb9f1e8a78c192de045e929d9/assets/google-play.svg)](https://play.google.com/store/apps/details?id=de.firehead.barry.scanner)
 
 A barcode scanner/decoder library implemented from scratch in **Rust**, exposed through **Rust**, **C**, **Python**,**Java**, **Flutter** and **WebAssembly**.
