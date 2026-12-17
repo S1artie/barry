@@ -9,8 +9,8 @@
 
 //! Explicit browser threading with a caller-inclusive configured capacity.
 //!
-//! The dedicated owner computes in place while persistent Rayon helpers execute
-//! disjoint borrowed spans. Every scope joins before its readers are released.
+//! The dedicated owner recognizes patterns and matrix symbols in place. Rayon
+//! helpers only explore geometry and measure disjoint borrowed spans.
 //! Only primitive descriptors survive begin/await; no native publication is used.
 use super::MatrixImage;
 use crate::algorithm::{self, BarryGray, ProposalRegion, DataMatrixFrontend,
@@ -19,7 +19,6 @@ use crate::algorithm::{self, BarryGray, ProposalRegion, DataMatrixFrontend,
     PortableWorkspace, QRFrontend, RecordPool, RegionDecoderKernel, RunInputSlots};
 use crate::clock::{browser_clock_origin_ms, initialize_browser_clock, perf_counter};
 use crate::options::{EanUpcSubtypeSet, ExecutionInfo, FrameMode, ItfOptions, QrSubtypeSet, SymbologySet};
-use crate::pipeline::records::QrSourceIdentity;
 use std::cell::{Cell, RefCell};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::rc::Rc;
@@ -216,39 +215,6 @@ fn validate_image(pixels: BarryGray<'_>, width: i64, height: i64, stride: i64) {
     let needed = (height - 1).checked_mul(stride).and_then(|n| n.checked_add(width))
         .expect("image extent overflow");
     assert!(pixels.as_slice().len() >= size(needed), "short borrowed grayscale image");
-}
-
-// in_place_scope keeps the owner's non-Send state on its dedicated worker.
-/// Run owner and helper branches within one joined scope so no borrowed task outlives the call.
-fn pair<A, B: Send>(state: &ExecutionState, owner: impl FnOnce() -> A,
-    helper: impl FnOnce() -> B + Send) -> (A, B) {
-    let mut other = None;
-    let state_metrics = Arc::clone(&state.metrics);
-    let outcome = catch_unwind(AssertUnwindSafe(|| {
-        let value = rayon::in_place_scope(|scope| {
-            scope.spawn(|_| {
-                let helper = Mutex::new(Some(helper));
-                let result = Mutex::new(None);
-                rayon::broadcast(|context| {
-                    if context.index() == 0 {
-                        let _active = state_metrics.enter();
-                        *result.lock().unwrap() = Some(helper.lock().unwrap().take().unwrap()());
-                    }
-                });
-                other = result.into_inner().unwrap();
-            });
-            let _active = state.metrics.enter();
-            owner()
-        });
-        (value, other.expect("missing helper acknowledgment"))
-    }));
-    match outcome {
-        Ok(result) => result,
-        Err(failure) => {
-            state.failure(&*failure);
-            std::panic::resume_unwind(failure);
-        }
-    }
 }
 
 // These descriptors contain safe call-scoped slices, never address integers.
@@ -517,8 +483,6 @@ impl ExecutionOwner {
         let client = ExecutionClient { state: Rc::clone(&self.state),
             helper_numeric: (1..self.state.participants)
                 .map(|_| Mutex::new(DecodeNumericalLane::new())).collect(),
-            helper_patterns: (self.state.participants > 1).then(DecodePatternLane::new),
-            helper_matrix: (self.state.participants > 1).then(MatrixLane::new),
             active: false, matrix_active: false, inputs: None, counts: [0; 50], first_blacks: [false; 50],
             deadline: f64::INFINITY, matrix_count: 0, dimensions: (0, 0, 0),
             matrix_inputs: vec![MatrixInput::EMPTY; 128].into_boxed_slice(), matrix_region: ProposalRegion::new(),
@@ -569,8 +533,8 @@ impl MatrixInput {
     const EMPTY: Self = Self { corners: [0.; 8], family: 0, rows: 0, columns: 0, size: 0,
         origin: 0, qr_subtypes: QrSubtypeSet::EMPTY, polarity: 0, threshold: 127.5, contrast: 255., error: 0.,
         admit_until: f64::INFINITY };
-    /// Copy retained matrix input metadata into the lane-local region before frontend execution.
-    fn region(self, region: &mut ProposalRegion) {
+    /// Restore the admitted metadata into the owner's reusable region.
+    fn region(&self, region: &mut ProposalRegion) {
         region.corners[..8].copy_from_slice(&self.corners);
         region.matrix_family = self.family; region.matrix_rows = self.rows; region.matrix_columns = self.columns;
         region.matrix_size = self.size; region.matrix_origin = self.origin; region.matrix_polarity = self.polarity;
@@ -578,45 +542,10 @@ impl MatrixInput {
         region.matrix_threshold = self.threshold; region.matrix_contrast = self.contrast; region.matrix_error = self.error;
     }
 }
-struct MatrixLane { records: RecordPool, qr: QRFrontend, dm: DataMatrixFrontend, region: ProposalRegion }
-impl MatrixLane {
-    /// Construct a helper-local record pool and reusable QR/Data Matrix frontends.
-    fn new() -> Self {
-        let mut records = RecordPool::new();
-        let qr = QRFrontend::new(&mut records);
-        let dm = DataMatrixFrontend::new(&mut records);
-        Self { records, qr, dm, region: ProposalRegion::new() }
-    }
-    /// Run the selected admitted recognition operation into reusable result storage.
-    /// Completion is independent of acceptance; disabled hypotheses do not become postfiltered results.
-    fn execute(&mut self, input: MatrixInput, result: &mut MatrixJobResult,
-        image: MatrixImage<'_>, corners: &[f64], identities: &[QrSourceIdentity], warps: &[f64],
-        known_count: i64, deadline: f64, requested: SymbologySet, qr_subtypes: QrSubtypeSet) -> u8 {
-        input.region(&mut self.region);
-        execute_matrix(&self.records, &mut self.qr, &mut self.dm, &self.region,
-            input, result, image, corners, identities, warps, known_count, deadline, requested, qr_subtypes)
-    }
-}
-/// Run one admitted matrix-family frontend with known-source cleanup on every exit.
-fn execute_matrix(records: &RecordPool, qr: &mut QRFrontend, dm: &mut DataMatrixFrontend,
-    region: &ProposalRegion, input: MatrixInput, result: &mut MatrixJobResult, image: MatrixImage<'_>,
-    corners: &[f64], identities: &[QrSourceIdentity], warps: &[f64], known_count: i64, deadline: f64,
-    requested: SymbologySet, qr_subtypes: QrSubtypeSet) -> u8 {
-    if perf_counter() >= deadline { return DEADLINE; }
-    let known = KnownSources(qr);
-    known.0.set_subtypes(qr_subtypes);
-    known.0.prepare_known_sources(records, corners, identities, warps, known_count);
-    result.execute(records, &mut *known.0, dm, region, image.pixels, image.width, image.height,
-        image.stride, input.family, deadline, input.admit_until, requested);
-    validate_matrix(result);
-    if result.complete && perf_counter() < deadline { COMPLETE }
-    else { result.reset(); DEADLINE }
-}
 
 /// Exclusive bound numerical client with retained job metadata and helper lanes.
 pub struct ExecutionClient {
     state: Rc<ExecutionState>, helper_numeric: Vec<Mutex<DecodeNumericalLane>>,
-    helper_patterns: Option<DecodePatternLane>, helper_matrix: Option<MatrixLane>,
     active: bool, matrix_active: bool, inputs: Option<RunInputSlots>,
     counts: [i64; 50], first_blacks: [bool; 50], deadline: f64, matrix_count: usize,
     dimensions: (i64, i64, i64), matrix_inputs: Box<[MatrixInput]>, matrix_region: ProposalRegion,
@@ -805,7 +734,7 @@ impl ExecutionClient {
         }
         complete
     }
-    /// Drive/wait for one of five pattern families and publish completed leaves.
+    /// Recognize the requested family in threshold/direction order on the owner.
     /// False means the family is incomplete; completed leaves survive deadline expiry.
     pub fn await_patterns(&mut self, records: &RecordPool, caller: &mut DecodePatternLane,
         wave: &mut DecodeRunWave, family: i64) -> bool {
@@ -820,44 +749,25 @@ impl ExecutionClient {
             return self.publish_family(wave, family);
         }
         let inputs = self.inputs.expect("missing pattern inputs");
-        let rows = std::array::from_fn::<_, 5, _>(|i| inputs.get(records, i as i64).borrow());
-        let mut outputs = std::array::from_fn::<_, 10, _>(|i|
-            wave.results.get(records, (family * 10 + i) as i64).borrow_mut());
-        let mut next = family * 10;
-        let mut tasks = outputs.each_mut().map(|output| {
-            let id = next; next += 1;
-            let row = &rows[id % 10 / 2];
-            let runs = if id % 2 == 0 { &row.runs[..] } else { &row.reverse_runs[..] };
-            let state = self.state.states[id].get();
-            if state == QUEUED { self.state.states[id].set(RUNNING); }
-            PatternTask { runs, output: &mut **output, count: self.counts[id],
-                first_black: self.first_blacks[id], state }
-        });
-        let queued = tasks.iter().filter(|task| task.state == QUEUED).count();
-        let deadline = self.deadline;
-        let requested = self.pattern_requested;
-        let retail_subtypes = self.pattern_subtypes;
-        let itf_options = self.pattern_itf;
-        if queued == 1 || self.state.participants == 1 {
-            let _active = self.state.metrics.enter();
-            let outcome = catch_unwind(AssertUnwindSafe(||
-                run_patterns(caller, &mut tasks, family as i64, deadline, requested, retail_subtypes, itf_options)));
-            if let Err(failure) = outcome {
-                self.state.failure(&*failure); std::panic::resume_unwind(failure);
+        let _active = self.state.metrics.enter();
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            for id in family * 10..family * 10 + 10 {
+                if self.state.states[id].get() != QUEUED { continue; }
+                if perf_counter() >= self.deadline { break; }
+                self.state.states[id].set(RUNNING);
+                let row = inputs.get(records, (id % 10 / 2) as i64).borrow();
+                let runs = if id % 2 == 0 { &row.runs } else { &row.reverse_runs };
+                let mut output = wave.results.get(records, id as i64).borrow_mut();
+                caller.execute(runs, self.counts[id], self.first_blacks[id], family as i64,
+                    self.pattern_requested, self.pattern_subtypes, self.pattern_itf, self.deadline, &mut output);
+                validate_pattern(&output);
+                self.state.states[id].set(if output.complete { COMPLETE } else { DEADLINE });
+                if !output.complete { break; }
             }
-        } else {
-            let middle = tasks.iter().enumerate().filter(|(_, task)| task.state == QUEUED)
-                .nth(queued.div_ceil(2) - 1).expect("missing admitted pattern").0 + 1;
-            let (owner_tasks, helper_tasks) = tasks.split_at_mut(middle);
-            let helper = self.helper_patterns.as_mut().expect("missing configured pattern helper");
-            // One scoped helper allocation/barrier for the requested family;
-            // lower-priority families stay descriptors, cancellable for free.
-            pair(&self.state,
-                || run_patterns(caller, owner_tasks, family as i64, deadline, requested, retail_subtypes, itf_options),
-                || run_patterns(helper, helper_tasks, family as i64, deadline, requested, retail_subtypes, itf_options));
-        }
-        for (offset, task) in tasks.iter().enumerate() {
-            self.state.states[family * 10 + offset].set(task.state);
+        }));
+        if let Err(failure) = outcome {
+            self.state.failure(&*failure);
+            std::panic::resume_unwind(failure);
         }
         if perf_counter() >= self.deadline { self.state.expire(); }
         self.publish_family(wave, family)
@@ -869,7 +779,11 @@ impl ExecutionClient {
         wave: &mut DecodeRunWave, cancel_pending: bool) {
         let _unwind = self.unwind_scope(); self.require_open();
         if !self.active { return; }
-        if !cancel_pending { for family in 0..5 { self.await_patterns(records, caller, wave, family); } }
+        if !cancel_pending {
+            for family in [0, 1, 3, 2, 4] {
+                if !self.await_patterns(records, caller, wave, family) { break; }
+            }
+        }
         self.state.drain(); self.inputs = None; self.active = false; self.state.require_healthy();
         for family in 0..5 { self.publish_family(wave, family); }
     }
@@ -916,7 +830,7 @@ impl ExecutionClient {
     fn publish_matrix(&self, wave: &mut MatrixJobWave, id: usize) -> bool {
         let state = self.state.states[id].get(); wave.states[id] = state as i64; state == COMPLETE
     }
-    /// Drive/wait for a matrix job and publish only its completed result.
+    /// Recognize only the requested matrix job on the owner; never speculate on the next job.
     /// The index must address the active wave. Expiry cancels unclaimed work without
     /// turning a partially written frontend into an accepted result.
     pub fn await_matrix(&mut self, records: &RecordPool, caller: &mut QRFrontend,
@@ -929,39 +843,27 @@ impl ExecutionClient {
         if self.state.states[index].get() != QUEUED { return self.publish_matrix(wave, index); }
         validate_image(image.pixels, image.width, image.height, image.stride);
         assert!(self.dimensions == (image.width, image.height, image.stride), "matrix image dimensions changed during decoding wave");
-        let next = if self.state.participants > 1 {
-            (index + 1..self.matrix_count).find(|&i| self.state.states[i].get() == QUEUED)
-        } else { None };
-        let input = self.matrix_inputs[index]; input.region(&mut self.matrix_region);
+        let input = &self.matrix_inputs[index];
+        input.region(&mut self.matrix_region);
         self.state.states[index].set(RUNNING);
-        let mut output = wave.results.get(records, index as i64).borrow_mut();
-        let deadline = self.deadline;
-        let requested = self.matrix_requested;
-        let qr_subtypes = self.matrix_qr_subtypes;
-        let corners = &wave.known_corners[..]; let identities = &wave.known_identities[..];
-        let warps = &wave.known_warps[..]; let known_count = wave.known_count;
-        if let Some(other) = next {
-            self.state.states[other].set(RUNNING);
-            let mut other_output = wave.results.get(records, other as i64).borrow_mut();
-            let other_output = &mut *other_output;
-            let other_input = self.matrix_inputs[other];
-            let helper = self.helper_matrix.as_mut().expect("missing configured matrix helper");
-            let region = &self.matrix_region;
-            let (a, b) = pair(&self.state,
-                || execute_matrix(records, caller, dm, region, input, &mut output, image,
-                    corners, identities, warps, known_count, deadline, requested, qr_subtypes),
-                || helper.execute(other_input, other_output, image, corners, identities, warps,
-                    known_count, deadline, requested, qr_subtypes));
-            self.state.states[index].set(a); self.state.states[other].set(b);
-        } else {
-            let _active = self.state.metrics.enter();
-            let outcome = catch_unwind(AssertUnwindSafe(|| execute_matrix(records, caller, dm,
-                &self.matrix_region, input, &mut output, image, corners, identities, warps,
-                known_count, deadline, requested, qr_subtypes)));
-            match outcome {
-                Ok(state) => self.state.states[index].set(state),
-                Err(failure) => { self.state.failure(&*failure); std::panic::resume_unwind(failure); }
-            }
+        let _active = self.state.metrics.enter();
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            if perf_counter() >= self.deadline { return DEADLINE; }
+            let known = KnownSources(&mut *caller);
+            known.0.set_subtypes(self.matrix_qr_subtypes);
+            known.0.prepare_known_sources(records, &wave.known_corners, &wave.known_identities[..],
+                &wave.known_warps, wave.known_count);
+            let mut output = wave.results.get(records, index as i64).borrow_mut();
+            output.execute(records, &mut *known.0, dm, &self.matrix_region, image.pixels,
+                image.width, image.height, image.stride, input.family, self.deadline,
+                input.admit_until, self.matrix_requested);
+            validate_matrix(&output);
+            if output.complete && perf_counter() < self.deadline { COMPLETE }
+            else { output.reset(); DEADLINE }
+        }));
+        match outcome {
+            Ok(state) => self.state.states[index].set(state),
+            Err(failure) => { self.state.failure(&*failure); std::panic::resume_unwind(failure); }
         }
         if perf_counter() >= self.deadline { self.state.expire(); }
         self.publish_matrix(wave, index)
@@ -981,7 +883,6 @@ impl ExecutionClient {
         }));
         self.state.drain(); self.matrix_active = false;
         caller.clear_known_sources();
-        if let Some(helper) = self.helper_matrix.as_mut() { helper.qr.clear_known_sources(); }
         if let Err(failure) = outcome { std::panic::resume_unwind(failure); }
         self.state.require_healthy();
         for id in 0..self.matrix_count { self.publish_matrix(wave, id); }
@@ -990,30 +891,11 @@ impl ExecutionClient {
     /// Retained outputs are separate from borrowed input lifetimes.
     pub fn close(&mut self) {
         self.state.drain(); self.inputs = None; self.active = false; self.matrix_active = false;
-        if let Some(helper) = self.helper_matrix.as_mut() { helper.qr.clear_known_sources(); }
         self.closed = true;
     }
 }
 impl Drop for ExecutionClient { fn drop(&mut self) { self.close(); } }
 
-struct PatternTask<'a> {
-    runs: &'a [f64], output: &'a mut DecodeRunResult, count: i64,
-    first_black: bool, state: u8,
-}
-/// Execute queued pattern leaves in family order, preserving completed results after expiry.
-fn run_patterns(lane: &mut DecodePatternLane, tasks: &mut [PatternTask<'_>],
-    family: i64, deadline: f64, requested: SymbologySet, retail_subtypes: EanUpcSubtypeSet,
-    itf_options: ItfOptions) {
-    for task in tasks {
-        if task.state != QUEUED { continue; }
-        if perf_counter() >= deadline { task.state = DEADLINE; continue; }
-        lane.execute(task.runs, task.count, task.first_black, family, requested, retail_subtypes,
-            itf_options, deadline, task.output);
-        validate_pattern(task.output);
-        // Finished leaves remain complete even if the clock expires afterward.
-        task.state = if task.output.complete { COMPLETE } else { DEADLINE };
-    }
-}
 struct KnownSources<'a>(&'a mut QRFrontend);
 impl Drop for KnownSources<'_> { fn drop(&mut self) { self.0.clear_known_sources(); } }
 /// Validate accepted linear labels/payload shape before publishing bounded result storage.

@@ -1534,7 +1534,7 @@ unsafe fn c_decode(
                         .expect("prevalidated decoding geometry changed");
                     handle.scanner.inputs.set(&handle.scanner.records, index, &corners);
                 }
-                decode_until(&handle.scanner.records, &handle.scanner.execution,
+                decode_until(&mut handle.scanner.records, &handle.scanner.execution,
                     &mut handle.scanner.workspace.decoder,
                     &handle.scanner.inputs, pixels, width, height, stride, region_count, deadline,
                     requested)

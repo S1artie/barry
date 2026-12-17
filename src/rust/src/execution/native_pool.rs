@@ -7,10 +7,10 @@
 //! cancels unclaimed work and drains claimed readers before releasing pixels.
 //! Localization time is the wall-clock union of overlapping scopes, not CPU sums.
 
-//! One process pool: C-1 persistent helper lanes, independent of registration
-//! count. Each registration retains the original bounded numerical banks and
-//! two 128-slot frame queues (128 total admitted actors). On 64-bit targets
-//! their handle/identity banks occupy 5 KiB; numerical publication retains its
+//! One process pool: one recognition owner plus C-1 image processing helpers,
+//! independent of registration count. Each registration retains bounded numerical
+//! banks and two frame queues (128 total admitted actors). On 64-bit targets
+//! their handle/priority/identity banks occupy 6 KiB; numerical publication retains its
 //! 2048 status/partial slots and 4 MiB matrix payload bank per registration.
 //! Actor handles allocate at setup, not per quantum; no pixels/models copy.
 //! Scheduler setup adds `(C-1)*size_of::<Condvar>() + 9*C` heap bytes for helper
@@ -23,6 +23,9 @@ use super::*;
 use crate::options::{ExecutionInfo, FrameMode, SymbologySet};
 use std::collections::VecDeque;
 use std::{io, num::NonZeroUsize, sync::{OnceLock, Weak}};
+#[path = "recognition.rs"]
+mod recognition;
+use recognition::RecognitionThread;
 
 const FRAME_CAPACITY: usize = 128;
 static REGISTRY: Registry = Registry::new();
@@ -198,16 +201,26 @@ impl Metrics {
 /// Bounded frame queues plus root borrow and in-flight reader accounting.
 pub(super) struct FrameState {
     /// Current frame pixel borrow; absent outside the dynamic frame scope.
-    pub(super) root:Option<FrameBorrow>, ready:VecDeque<FrameTaskHandle>, sources:VecDeque<FrameTaskHandle>,
+    pub(super) root:Option<FrameBorrow>, ready:VecDeque<FrameTaskHandle>,
+    sources:VecDeque<(FramePriority, FrameTaskHandle)>,
     admitted:Vec<usize>, running:usize, mode:FrameMode, accepting:bool,
+    #[cfg(test)]
+    trace: Option<(ThreadId, u8)>,
 }
 impl FrameState {
     /// Reserve bounded frame actor queues and initialize no root or active readers.
-    pub(super) fn new() -> Self { Self {root:None,ready:VecDeque::with_capacity(FRAME_CAPACITY),sources:VecDeque::with_capacity(FRAME_CAPACITY),admitted:Vec::with_capacity(FRAME_CAPACITY),running:0,mode:FrameMode::DecodeRegions,accepting:false} }
+    pub(super) fn new() -> Self {
+        Self {root:None, ready:VecDeque::with_capacity(FRAME_CAPACITY),
+            sources:VecDeque::with_capacity(FRAME_CAPACITY),
+            admitted:Vec::with_capacity(FRAME_CAPACITY), running:0, mode:FrameMode::DecodeRegions, accepting:false,
+            #[cfg(test)]
+            trace: None,
+        }
+    }
     /// Cancel unclaimed work without treating ordinary cancellation as a fatal recognition error.
     fn cancel(&mut self) {
         self.accepting=false;
-        for handle in self.ready.drain(..).chain(self.sources.drain(..)) {
+        for handle in self.ready.drain(..).chain(self.sources.drain(..).map(|(_, task)| task)) {
             let key=Arc::as_ptr(&handle) as *const () as usize;
             self.admitted.retain(|&id|id!=key);
         }
@@ -223,6 +236,7 @@ struct Allocation { active:usize, waiting_helpers:usize }
 pub(super) struct Pool {
     pub(super) cpus:usize, schedule:Mutex<Schedule>, wake:Condvar, allocation:Mutex<Allocation>, allocation_changed:Condvar,
     helper_wakes:Box<[Condvar]>, handles:Mutex<Vec<JoinHandle<()>>>,
+    recognition: OnceLock<RecognitionThread>,
 }
 impl Pool {
     /// Acquire scheduler/publication state, retaining access for cleanup after mutex poisoning.
@@ -276,7 +290,7 @@ impl Pool {
         }
     }
     fn empty(cpus: usize) -> Arc<Self> {
-        Arc::new(Self {cpus,schedule:Mutex::new(Schedule {registrations:Vec::new(),pending:0,membership:0,epochs:vec![0;cpus].into_boxed_slice(),capacity_waiters:vec![false;cpus].into_boxed_slice(),ready:0,failed:false,shutdown:false}),wake:Condvar::new(),allocation:Mutex::new(Allocation {active:0,waiting_helpers:0}),allocation_changed:Condvar::new(),helper_wakes:(1..cpus).map(|_|Condvar::new()).collect(),handles:Mutex::new(Vec::with_capacity(cpus-1))})
+        Arc::new(Self {cpus,recognition:OnceLock::new(),schedule:Mutex::new(Schedule {registrations:Vec::new(),pending:0,membership:0,epochs:vec![0;cpus].into_boxed_slice(),capacity_waiters:vec![false;cpus].into_boxed_slice(),ready:0,failed:false,shutdown:false}),wake:Condvar::new(),allocation:Mutex::new(Allocation {active:0,waiting_helpers:0}),allocation_changed:Condvar::new(),helper_wakes:(1..cpus).map(|_|Condvar::new()).collect(),handles:Mutex::new(Vec::with_capacity(cpus-1))})
     }
 
     /// On failure, signal and join only the threads actually spawned. Never
@@ -296,12 +310,15 @@ impl Pool {
             .unwrap_or_else(|e| e.into_inner());
         if s.failed { return Err(InitError::WorkerSetup); }
         drop(s);
+        let owner = RecognitionThread::start().map_err(|source| InitError::WorkerSpawn { lane: 0, source })?;
+        assert!(pool.recognition.set(owner).is_ok());
         startup.1 = true;
         drop(startup);
         Ok(pool)
     }
     /// Stop accepting pool work and join initialized helper lanes.
     fn stop(&self) {
+        if let Some(owner) = self.recognition.get() { owner.stop(); }
         let handles=std::mem::take(&mut *self.handles.lock().unwrap_or_else(|e|e.into_inner()));
         {let mut s=self.lock();s.shutdown=true;for wake in &self.helper_wakes[..handles.len()] {wake.notify_one();}}
         // A retiring or unpublished pool has no registrations to poison.
@@ -320,16 +337,13 @@ impl Pool {
     }
 }
 
-type WorkerScratch = (RecordPool, DecodeNumericalLane, DecodePatternLane, DecodeRunResult, QRFrontend, DataMatrixFrontend, MatrixScratch);
-
-fn worker_scratch() -> WorkerScratch {
-    let mut records=RecordPool::new();let qr=QRFrontend::new(&mut records);let dm=DataMatrixFrontend::new(&mut records);
-    (records,DecodeNumericalLane::new(),DecodePatternLane::new(),DecodeRunResult::new(),qr,dm,MatrixScratch::new())
-}
+fn worker_scratch() -> DecodeNumericalLane { DecodeNumericalLane::new() }
 
 /// Persistent helper loop: claim eligible work, release publication locks for execution, then publish.
 /// Reader retirement and fatal cleanup happen before a registration can release borrowed spans.
-fn worker(pool:Arc<Pool>,lane_id:usize,scratch:impl FnOnce()->WorkerScratch) {
+fn worker(pool:Arc<Pool>,lane_id:usize,scratch:impl FnOnce()->DecodeNumericalLane) {
+    #[cfg(test)]
+    crate::execution::trace::enter_helper();
     // Report loss of a starting thread even if scratch setup unwinds. The
     // constructor joins it; invariants in the caller are not wrapped in catch_unwind.
     struct Ready<'a> { pool: &'a Pool, initialized: bool }
@@ -341,7 +355,7 @@ fn worker(pool:Arc<Pool>,lane_id:usize,scratch:impl FnOnce()->WorkerScratch) {
         }
     }
     let mut ready = Ready { pool: &pool, initialized: false };
-    let (records,mut lane,mut patterns,mut result,mut qr,mut dm,mut matrix)=scratch();
+    let mut lane=scratch();
     let mut moments=[0.;3];
     ready.initialized = true;
     drop(ready);
@@ -367,18 +381,16 @@ fn worker(pool:Arc<Pool>,lane_id:usize,scratch:impl FnOnce()->WorkerScratch) {
         // references do not grant reader authority: every claim still locks
         // Publication and checks shutdown, the original deadline and capacity.
         if !registrations.is_empty() && pool.try_acquire(lane_id) {
-            'priority: for priority in 0..3 {
+            'priority: for numerical in [true,false] {
                 for offset in 0..registrations.len() {
                     let index=(first+offset)%registrations.len();
                     let state=&registrations[index];
-                    if priority==0 {
-                        if let Some((slot,id))=state.claim(lane_id,None) {
-                            let outcome=catch_unwind(AssertUnwindSafe(||unsafe {execute(&*slot.0,id,&mut lane,Some((&mut patterns,&mut result)),Some((&records,&mut qr,&mut dm,&mut matrix,state)),&mut moments)}));
-                            state.finish(id,lane_id,outcome);worked=true;first=(index+1)%registrations.len();break 'priority;
-                        }
-                    } else if run_frame(state,lane_id,if priority==1 {FramePriority::ReadyDecode}else{FramePriority::Source}) {
-                        worked=true;first=(index+1)%registrations.len();break 'priority;
-                    }
+                    if numerical {
+                        let Some((slot,id))=state.claim(lane_id,None) else {continue;};
+                        let outcome=catch_unwind(AssertUnwindSafe(||unsafe {execute(&*slot.0,id,&mut lane,&mut moments)}));
+                        state.finish(id,lane_id,outcome);
+                    } else if !run_frame(state,lane_id,FramePriority::Source) {continue;}
+                    worked=true;first=(index+1)%registrations.len();break 'priority;
                 }
             }
             pool.release();
@@ -394,6 +406,13 @@ fn worker(pool:Arc<Pool>,lane_id:usize,scratch:impl FnOnce()->WorkerScratch) {
 }
 
 impl ExecutionState {
+    /// Only the creator (setup, reset and teardown) or the pool's synchronous
+    /// recognition lane (while the creator is parked) may use owner state.
+    pub(super) fn on_owner(&self) -> bool {
+        let current = thread::current().id();
+        self.owner == current || self.pool.recognition.get().is_some_and(|lane| lane.id == current)
+    }
+
     /// Acquire owner participation before publishing work on this registration.
     pub(super) fn enter_owner(&self) {
         let deadline={
@@ -423,7 +442,7 @@ impl ExecutionState {
     pub(super) fn frame_drain(&self,cancel:bool) {
         loop {
             let mut p=self.lock();if cancel || p.fatal.is_some() || p.shutdown {p.frame.cancel();}
-            if p.frame.running==0 && p.frame.ready.is_empty() && p.frame.sources.is_empty() {break;}
+            if p.frame.admitted.is_empty() {break;}
             drop(p);
             if !cancel && (run_frame(self,0,FramePriority::ReadyDecode)||run_frame(self,0,FramePriority::Source)) {continue;}
             let p=self.lock();if p.frame.running>0 {drop(self.wait(p));}
@@ -439,7 +458,16 @@ fn run_frame(state:&ExecutionState,lane:usize,priority:FramePriority)->bool {
         let Some(root)=p.frame.root else {return false};
         if perf_counter()>=root.deadline {p.frame.cancel();state.completed.notify_all();return false;}
         if lane==0 && !p.metrics.owner_active {return false;}
-        let handle=if priority==FramePriority::ReadyDecode {p.frame.ready.pop_front()}else{p.frame.sources.pop_front()};
+        let handle = match (lane, priority) {
+            (0, FramePriority::ReadyDecode) => p.frame.ready.pop_front(),
+            (0, FramePriority::Source) => p.frame.sources.pop_front().map(|(_, task)| task),
+            (_, FramePriority::Source) => {
+                let Some(index) = p.frame.sources.iter().position(|(kind, _)| *kind == FramePriority::Source)
+                    else { return false; };
+                p.frame.sources.remove(index).map(|(_, task)| task)
+            }
+            _ => None,
+        };
         let Some(handle)=handle else {return false};p.frame.running+=1;
         if lane!=0 {p.metrics.enter(lane);}
         (handle,root)
@@ -467,8 +495,13 @@ impl FrameClient {
         let key=Arc::as_ptr(&handle) as *const () as usize;
         if p.frame.admitted.len()==FRAME_CAPACITY || p.frame.admitted.contains(&key) {return false;}
         p.frame.admitted.push(key);
-        if priority==FramePriority::ReadyDecode {p.frame.ready.push_back(handle);}else{p.frame.sources.push_back(handle);}
-        drop(p);self.state.pool.wake_for(self.state.participants);true
+        match priority {
+            FramePriority::ReadyDecode => p.frame.ready.push_back(handle),
+            FramePriority::OwnerSource | FramePriority::Source => p.frame.sources.push_back((priority, handle)),
+        }
+        drop(p);
+        if priority == FramePriority::Source { self.state.pool.wake_for(self.state.participants); }
+        true
     }
     /// Retire outstanding claims before any borrowed input or output can be released.
     pub(crate) fn drain(&self) {self.state.require_open();if !self.caller_admitted() {return;}self.state.frame_drain(false);self.state.fatal();}
@@ -494,7 +527,7 @@ impl FrameClient {
     /// Start a thread-confined localization timing scope; Drop closes the interval.
     /// Overlapping scopes contribute their time union rather than summed CPU durations.
     pub(crate) fn localization_scope(&self)->LocalizationScope {
-        let owner=thread::current().id()==self.state.owner;
+        let owner=self.state.on_owner();
         let mut p=self.state.lock();
         if owner {p.metrics.owner_depth+=1;if p.metrics.owner_depth==1 && p.metrics.owner_active {p.metrics.localization(1);}}
         else {p.metrics.localization(1);}
@@ -515,6 +548,8 @@ impl ExecutionOwner {
     pub fn reset_call_metrics(&self) {
         self.state.require_open();let mut p=self.state.lock();assert!(!p.metrics.call_active && p.frame.root.is_none() && p.running==0,"metrics reset with active readers");
         p.metrics.used.fill(false);p.metrics.peak=0;p.metrics.seconds=0.;assert_eq!(p.metrics.localizers,0);assert_eq!(p.metrics.owner_depth,0);
+        #[cfg(test)]
+        { p.frame.trace = None; }
     }
     /// Snapshot observed execution participation; this is usage metadata, not a speed claim.
     pub fn execution_info(&self)->ExecutionInfo {
@@ -524,6 +559,31 @@ impl ExecutionOwner {
     pub fn localization_ms(&self)->Option<f64> {
         let p=self.state.lock();Some(if p.frame.mode==FrameMode::DecodeRegions {0.}else{1000.*(p.metrics.seconds+if p.metrics.localizers>0 {perf_counter()-p.metrics.opened}else{0.})})
     }
+    /// The public handle stays on its creator. Its parked caller lends the
+    /// exclusive workspace and the registration's participant zero to the
+    /// process owner. Only the public handle can unregister this state.
+    pub(crate) fn recognize_frame(&self, image: MatrixImage<'_>, deadline: f64,
+        requested: SymbologySet, mode: FrameMode, body: impl FnOnce() -> i64 + Send) -> Option<i64> {
+        self.state.require_open();
+        let state = &self.state;
+        let lane = state.pool.recognition.get().expect("uninitialized recognition lane");
+        lane.run(deadline, move || {
+            let call = ExecutionOwner { state: Arc::clone(state), registered: false,
+                in_call: Cell::new(false), local: PhantomData };
+            #[cfg(test)]
+            crate::execution::trace::take();
+            let count = call.with_frame(image, deadline, requested, mode, body);
+            #[cfg(test)]
+            { state.lock().frame.trace = Some((thread::current().id(), crate::execution::trace::take())); }
+            count
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn recognition_trace(&self) -> (ThreadId, u8) {
+        self.state.lock().frame.trace.expect("no recognized frame")
+    }
+
     /// Borrow the image for the dynamic extent of body under the original deadline.
     /// The root guard cancels pending actors on unwind and drains readers before the
     /// image can leave scope. Queued handles never acquire ownership of the pixels.
@@ -706,6 +766,68 @@ mod tests {
         let retired={let s=pool.lock();s.registrations.is_empty() && s.pending==0};
         if retired {assert!(pool.lock().shutdown);assert!(pool.handles.lock().unwrap().is_empty());}
         drop(shared);
+    }
+
+    #[test]
+    fn separate_callers_share_the_same_recognition_thread_in_all_modes() {
+        let first = ExecutionOwner::new(1);
+        let mut observed = None;
+        for mode in [FrameMode::Scan, FrameMode::Localize] {
+            let id = first.recognize_frame(image(&[3]), f64::INFINITY, SymbologySet::ALL, mode, || {
+                let current = thread::current().id();
+                assert_eq!(*observed.get_or_insert(current), current);
+                11
+            });
+            assert_eq!(id, Some(11));
+        }
+        assert_ne!(observed, Some(thread::current().id()));
+        let other = thread::spawn(|| {
+            let second = ExecutionOwner::new(1);
+            let mut observed = None;
+            let count = second.recognize_frame(image(&[5]), f64::INFINITY, SymbologySet::ALL,
+                FrameMode::DecodeRegions, || { observed = Some(thread::current().id()); 17 });
+            assert_eq!(count, Some(17));
+            assert_ne!(observed, Some(thread::current().id()));
+            observed
+        });
+        assert_eq!(other.join().unwrap(), observed);
+    }
+
+    #[test]
+    fn helper_can_overlap_ready_decode_but_cannot_claim_any_recognition() {
+        struct Geometry(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>);
+        impl FrameTask for Geometry {
+            fn run(&mut self, _: MatrixImage<'_>, _: f64, _: SymbologySet) {
+                self.0.send(()).unwrap();
+                self.1.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+            }
+        }
+        let owner = isolated_owner(2);
+        let client = owner.frame_client();
+        let output = Arc::new(Mutex::new(Vec::new()));
+        owner.with_frame(image(&[3]), f64::INFINITY, SymbologySet::ALL, FrameMode::Scan, || {
+            let (entered, running) = std::sync::mpsc::channel();
+            let (resume, parked) = std::sync::mpsc::channel();
+            assert!(client.submit(task(10, &output), FramePriority::OwnerSource));
+            assert!(client.submit(task(20, &output), FramePriority::ReadyDecode));
+            assert!(client.submit(Arc::new(Mutex::new(Geometry(entered, parked))), FramePriority::Source));
+            let state = Arc::clone(&owner.state);
+            let helper = thread::spawn(move || {
+                assert!(state.pool.try_acquire(1));
+                assert!(!run_frame(&state, 1, FramePriority::ReadyDecode));
+                assert!(run_frame(&state, 1, FramePriority::Source));
+                assert!(!run_frame(&state, 1, FramePriority::Source));
+                state.pool.release();
+            });
+            running.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+            assert!(client.drive_ready());
+            assert_eq!(*output.lock().unwrap(), [23]);
+            resume.send(()).unwrap();
+            helper.join().unwrap();
+            assert!(client.drive());
+        });
+        assert_eq!(*output.lock().unwrap(), [23, 13]);
+        assert_eq!(owner.execution_info().peak_participants, 2);
     }
 
     /// Regression contract: caller only ready priority backpressure and exact pixel transport.
@@ -903,6 +1025,83 @@ mod tests {
         assert_eq!(pool.allocation.lock().unwrap().active,0);
     }
 
+    #[test]
+    fn active_recognition_waves_reject_helpers_and_cancel_unvisited_jobs() {
+        // Force a real helper to probe both the normal FIFO and the owner's
+        // explicit target while the publication is live and a permit is free.
+        fn probe(state:&Arc<ExecutionState>,target:usize) {
+            let state=Arc::clone(state);
+            thread::spawn(move || {
+                assert!(state.pool.try_acquire(1));
+                let stolen=state.claim(1,None).or_else(||state.claim(1,Some(target)));
+                if let Some((_,id))=stolen {
+                    // Retire even a mistaken claim so a regression fails rather than hanging drain.
+                    state.finish(id,1,Err(Box::new("helper claimed recognition")));
+                }
+                state.pool.release();
+                assert!(stolen.is_none());
+            }).join().unwrap();
+        }
+
+        let owner=isolated_owner(2);
+        let mut records=RecordPool::new();
+        let inputs=algorithm::decode_run_inputs(&mut records);
+        let mut numerics=DecodeNumerics::new(&mut records);
+        owner.bind_numerics(&mut numerics);
+        // Code 128 "A" with start, checksum, stop and quiet runs.
+        let runs=[10.,2.,1.,1.,2.,1.,4.,1.,1.,1.,3.,2.,3.,1.,3.,1.,1.,2.,3.,2.,3.,3.,1.,1.,1.,2.,10.];
+        {
+            let mut row=inputs.get(&records,0).borrow_mut();
+            row.runs[..runs.len()].copy_from_slice(&runs);
+            row.reverse_runs[..runs.len()].copy_from_slice(&runs);
+            row.reverse_runs[..runs.len()].reverse();
+            row.count=runs.len() as i64;
+            row.complete=true;
+        }
+        // Independent Segno Model 2 "12345" from the physical QR regression vectors.
+        let modules="fe5bfc10106ea4bb7535dbaaaec17907faafe01800be13e44af3f0eada533c306c91004493f8d2d05436bad4a5d7f22ea2c1043cafe8920";
+        let mut pixels=vec![255;116*116];
+        let bits=modules.chars().flat_map(|c|(0..4).rev().map(move |b|c.to_digit(16).unwrap()>>b&1));
+        for (i,bit) in bits.take(21*21).enumerate() {
+            if bit==0 {continue;}
+            let x=16+(i%21)*4;
+            let y=16+(i/21)*4;
+            for row in y..y+4 {pixels[row*116+x..row*116+x+4].fill(0);}
+        }
+        let image=MatrixImage {pixels:BarryGray::new(&pixels),width:116,height:116,stride:116};
+        let epoch=owner.state.pool.lock().epochs[1];
+        owner.with_call(|| {
+            numerics.begin_patterns(&records,inputs,f64::INFINITY);
+            assert!(numerics.await_patterns(&records,0));
+            probe(&owner.state,1);
+            assert!(numerics.await_patterns(&records,1));
+            numerics.end_patterns(&records,true);
+            let result=numerics.wave.results.get(&records,10).borrow();
+            assert!(result.complete && result.accepted);
+            assert_eq!(result.text,"A");
+            assert_eq!(numerics.wave.states[30],CANCELLED as i64);
+            drop(result);
+
+            numerics.matrix_wave.reset(&records,2);
+            {
+                let mut region=numerics.matrix_wave.regions.get(&records,0).borrow_mut();
+                region.matrix_size=21;
+                region.corners.copy_from_slice(&[16.,16.,100.,16.,100.,100.,16.,100.]);
+            }
+            numerics.begin_matrix(&records,image.pixels,116,116,116,f64::INFINITY);
+            probe(&owner.state,0);
+            assert!(numerics.await_matrix(&records,image,0));
+            numerics.end_matrix(&records,None,true);
+            let result=numerics.matrix_wave.results.get(&records,0).borrow();
+            assert!(result.complete && result.accepted);
+            assert_eq!(result.text,"12345");
+            assert_eq!(numerics.matrix_wave.states[1],CANCELLED as i64);
+            assert!(!numerics.matrix_wave.results.get(&records,1).borrow().complete);
+        });
+        assert_eq!(owner.state.pool.lock().epochs[1],epoch);
+        assert_eq!(owner.execution_info().participants_used,1);
+    }
+
     /// Regression contract: numerical seed helper tail and failure cleanup retain localization union.
     #[test]
     fn numerical_seed_helper_tail_and_failure_cleanup_retain_localization_union() {
@@ -951,7 +1150,7 @@ mod tests {
                                 assert!(guard.elapsed()<std::time::Duration::from_secs(2),"owner must park while draining its helper");
                                 thread::yield_now();
                             }
-                            let result=unsafe {execute(&*slot.0,id,&mut lane,None,None,&mut moments)};
+                            let result=unsafe {execute(&*slot.0,id,&mut lane,&mut moments)};
                             if fail_after_execution {panic!("failure after real seed feature execution");}
                             result
                         }));

@@ -32,10 +32,43 @@ pub(crate) use threads::{
     ExecutionClient, ExecutionOwner, FrameClient, LocalizationScope, initialize_thread_pool, close_thread_pool,
 };
 
+// Browser instances already enter through their dedicated module owner.
+#[cfg(target_arch = "wasm32")]
+impl ExecutionOwner {
+    pub(crate) fn recognize_frame(&self, image: MatrixImage<'_>, deadline: f64,
+        requested: SymbologySet, mode: FrameMode, body: impl FnOnce() -> i64) -> Option<i64> {
+        Some(self.with_frame(image, deadline, requested, mode, body))
+    }
+}
+
 pub(crate) use crate::options::FrameMode;
 use crate::options::{EanUpcSubtypeSet, ItfOptions, ItfSubtype, QrSubtypeSet, SymbologySet};
 use crate::pipeline::records::QrSourceIdentity;
 mod source;
+
+/// Observe actual recognition entries, not just queue assignments. Unit tests
+/// also exercise individual kernels inline without a production frame.
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub(crate) mod trace {
+    use std::cell::Cell;
+
+    pub(crate) const LINEAR: u8 = 1;
+    pub(crate) const MATRIX: u8 = 2;
+    pub(crate) const STRUCTURE: u8 = 4;
+    pub(crate) const ACTOR: u8 = 8;
+    thread_local! {
+        static EVENTS: Cell<Option<u8>> = const { Cell::new(Some(0)) };
+    }
+
+    pub(crate) fn enter_helper() { EVENTS.set(None); }
+    pub(crate) fn record(event: u8) {
+        let events = EVENTS.get().expect("image helper entered recognition");
+        EVENTS.set(Some(events | event));
+    }
+    pub(crate) fn take() -> u8 {
+        EVENTS.replace(Some(0)).expect("image helper acting as recognition owner")
+    }
+}
 pub(crate) use source::{FrameTask, FrameTaskHandle, FramePriority};
 
 // One-time import of authenticated adapted Rust; recognition arithmetic preserved.
@@ -352,6 +385,8 @@ impl MatrixJobResult {
     /// Run the selected admitted recognition operation into reusable result storage.
     /// Completion is independent of acceptance; disabled hypotheses do not become postfiltered results.
     pub(crate) fn execute(&mut self, records: &RecordPool, qr: &mut QRFrontend, datamatrix: &mut DataMatrixFrontend, region: &ProposalRegion, pixels: BarryGray, width: i64, height: i64, stride: i64, family: i64, deadline: f64, admit_until: f64, requested: SymbologySet) {
+        #[cfg(all(test, not(target_arch = "wasm32")))]
+        trace::record(trace::MATRIX);
         let mut previous_stop = 0;
         self.reset();
         if !requested.has_qr() && !requested.has_datamatrix() {
@@ -813,6 +848,8 @@ impl DecodePatternLane {
     pub fn execute(&mut self, runs: &[f64], count: i64, first_black: bool, family: i64,
         requested: SymbologySet, retail_subtypes: EanUpcSubtypeSet, itf_options: ItfOptions,
         deadline: f64, output: &mut DecodeRunResult) {
+        #[cfg(all(test, not(target_arch = "wasm32")))]
+        trace::record(trace::LINEAR);
         output.reset();
         if !pattern_family_enabled(family, requested, itf_options) {
             output.complete = true;

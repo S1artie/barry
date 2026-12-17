@@ -553,6 +553,12 @@ Submit unsigned, 8-bit grayscale in row order. Width and height are 1–65535, w
 
 Options contract 6 defaults to Unlimited, region cap32, all thirteen families with all subtypes, and linked DataBar component reading enabled. Finite durations use one original monotonic deadline through independent result construction; partial results are not exhaustive truth. Python uses `budget_ms=None` for Unlimited; C/Rust use0. Explicit participant limits include the caller; automatic allocation is `min(2, available CPUs)`.
 
+The current prototype shares one recognition thread across native handles in
+the same loaded library. It occupies the parked caller's participant slot.
+Concurrent frames wait under their original deadlines; a request can expire
+before recognition starts. Helpers still measure pixels and locate candidates
+while the owner decodes. Each Wasm module uses its own owner.
+
 Fitted polygons use unclipped submitted-frame coordinates, with clipped, half-open output bounds. To display a cropped frame in its parent, add its pixel origin, not its byte offset. Find returns geometry, not payloads. If you pass those regions (or external corners) to a separate decode call, use the **same pixels**: each call has its own budget. Only successful reads are returned; do not zip the list of proposals with the list of reads.
 
 ## Generated data and testing

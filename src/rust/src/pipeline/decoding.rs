@@ -1327,7 +1327,7 @@ impl RegionDecoderKernel {
     ///
     /// A complete exact-ray miss may be memoized. Ambiguous ITF quiet context may
     /// trigger one same-density extension, never another public scan. Every wave
-    /// drains before resampling so workers cannot read overwritten evidence.
+    /// releases its measured run evidence before resampling.
     pub(crate) fn _line(
         &mut self, records: &RecordPool, pixels: BarryGray,
         width: i64, height: i64, stride: i64, deadline: f64,
@@ -2774,8 +2774,7 @@ impl RegionDecoderKernel {
             }
             return self.count;
         }
-        // Snapshot canonical QR models before dispatch; worker assembly cannot
-        // borrow or mutate owner result cells while this wave is running.
+        // Keep the canonical QR catalog fixed across the ordered attempts.
         self.numerics.matrix_wave.known_count = Self::copy_known_qr_sources(records, self.slots,
             self.count, &mut self.numerics.matrix_wave.known_corners,
             &mut self.numerics.matrix_wave.known_identities, &mut self.numerics.matrix_wave.known_warps);
@@ -2796,7 +2795,6 @@ impl RegionDecoderKernel {
         }
         self.numerics.begin_matrix(records, pixels.clone(), width, height, stride, deadline);
         let image = MatrixImage { pixels, width, height, stride };
-        let mut processed: i64 = 0_i64;
         for i in 0_i64..jobs {
             if !self.numerics.await_matrix(records, image, i) {
                 { let __barry_value = 1_i64; self.stop_code = __barry_value; };
@@ -2807,7 +2805,6 @@ impl RegionDecoderKernel {
                 { let __barry_value = 1_i64; self.stop_code = __barry_value; };
                 break;
             }
-            processed = i + 1_i64;
             self._commit_matrix_result(records, result, width, height);
             if result.borrow().accepted {
                 let completed_source: &RefCell<ProposalRegion> = self.numerics.matrix_wave.regions.get(records, i);
@@ -2817,17 +2814,8 @@ impl RegionDecoderKernel {
                 break;
             }
         }
-        // Awaiting a prefix can stop at expiry/capacity while later jobs have
-        // already finished. Drain readers before examining their independent partials.
+        // No job beyond the awaited prefix can have started.
         self.numerics.end_matrix(records, None, true);
-        for i in processed..jobs {
-            let pending_result: &RefCell<MatrixJobResult> = self.numerics.matrix_wave.results.get(records, i);
-            self._commit_matrix_result(records, pending_result, width, height);
-            if pending_result.borrow().complete && pending_result.borrow().accepted {
-                let pending_source: &RefCell<ProposalRegion> = self.numerics.matrix_wave.regions.get(records, i);
-                { let __barry_guard_0 = pending_source.borrow(); let __barry_owner_0 = &*__barry_guard_0; self._remember_source(&__barry_owner_0.corners) };
-            }
-        }
         if perf_counter() >= deadline {
             { let __barry_value = 1_i64; self.stop_code = __barry_value; };
         }

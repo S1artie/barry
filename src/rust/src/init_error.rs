@@ -19,14 +19,14 @@ pub enum InitError {
     },
     /// The operating system could not report available parallelism.
     CpuQuery(io::Error),
-    /// A persistent helper thread could not be started.
+    /// A persistent execution thread could not be started.
     WorkerSpawn {
-        /// Helper lane number; the caller occupies lane zero.
+        /// Lane zero is the recognition owner; positive lanes are image helpers.
         lane: usize,
         /// Underlying thread creation failure.
         source: io::Error,
     },
-    /// A new helper did not finish initializing its recognition scratch.
+    /// A new helper did not finish initializing its image-processing scratch.
     WorkerSetup,
     /// The existing process pool recorded a terminal failure.
     PoolFailed,

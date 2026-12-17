@@ -42,8 +42,9 @@
 //! Use [`OPTIONS_CONTRACT_VERSION`] and [`Scanner::supported_symbologies`] for the
 //! actual request contract and family catalog. Omitting the selection searches all
 //! supported families; an explicit empty set searches none but still validates inputs.
-//! Native owners are sequential and thread-confined. The participant cap includes
-//! the caller; Auto uses up to two participants and owners share persistent helpers.
+//! Native handles are sequential and thread-confined. Calls share one recognition
+//! thread that takes the parked caller's place in the participant cap. Auto permits
+//! one additional image-processing helper when at least two CPUs are available.
 
 mod algorithm;
 mod buffers;
@@ -942,11 +943,12 @@ impl Scanner {
         }
         let families = requested.effective_families();
         if families.is_empty() { return RunState::empty(); }
-        let count = self.execution.with_frame(frame_image(data, width, height, stride),
-            deadline, families, FrameMode::Localize, || workspace_find_regions(
-            &self.records,             &mut self.workspace, data, i64::from(width), i64::from(height),
-            stride as i64, deadline, i64::from(options.max_regions),
-        ));
+        let (records, workspace) = (&mut self.records, &mut self.workspace);
+        let Some(count) = self.execution.recognize_frame(frame_image(data, width, height, stride),
+            deadline, families, FrameMode::Localize, move || workspace_find_regions(
+                records, workspace, data, i64::from(width), i64::from(height),
+                stride as i64, deadline, i64::from(options.max_regions),
+            )) else { return RunState::deadline(); };
         let localizer = &self.workspace.localizer;
         let mut state = checked_state(
             count, localizer.count, localizer.slots.len(), options.max_regions as usize,
@@ -971,11 +973,12 @@ impl Scanner {
         }
         let families = requested.effective_families();
         if families.is_empty() { return RunState::empty(); }
-        let count = self.execution.with_frame(frame_image(data, width, height, stride),
-            deadline, families, FrameMode::Scan, || workspace_scan(
-            &self.records,             &mut self.workspace, data, i64::from(width), i64::from(height),
-            stride as i64, deadline, i64::from(options.max_regions),
-        ));
+        let (records, workspace) = (&mut self.records, &mut self.workspace);
+        let Some(count) = self.execution.recognize_frame(frame_image(data, width, height, stride),
+            deadline, families, FrameMode::Scan, move || workspace_scan(
+                records, workspace, data, i64::from(width), i64::from(height),
+                stride as i64, deadline, i64::from(options.max_regions),
+            )) else { return RunState::deadline(); };
         let decoder = &self.workspace.decoder;
         let mut state = checked_state(
             count, decoder.count, decoder.slots.len(), options.max_regions as usize,
@@ -1155,7 +1158,7 @@ impl RegionDecoder {
                 self.inputs.set(&self.records, index, points.borrow());
             }
         }
-        let state = decode_until(&self.records, &self.execution, &mut self.decoder, &self.inputs,
+        let state = decode_until(&mut self.records, &self.execution, &mut self.decoder, &self.inputs,
             data, width, height, stride, count, deadline, requested);
         let barcodes = own_barcodes(&self.records, &self.decoder, state.count, width, height);
         Ok(finish_decoding(barcodes, state, started, budget_ms, self.execution.execution_info()))
@@ -1175,7 +1178,7 @@ impl Drop for RegionDecoder {
 /// no search, but an already expired entry remains a deadline result. Validate
 /// committed counts after the frame guard drains, then recheck deadline precedence.
 fn decode_until(
-    records: &RecordPool,
+    records: &mut RecordPool,
     execution: &ExecutionOwner,
     decoder: &mut RegionDecoderKernel, inputs: &BarryRegionInputs,
     data: &[u8], width: u32, height: u32, stride: usize,
@@ -1192,11 +1195,15 @@ fn decode_until(
         decoder.reset_records();
         return RunState::empty();
     }
-    let count = execution.with_frame(frame_image(data, width, height, stride),
-        deadline, families, FrameMode::DecodeRegions, || region_decode(
-        records,         decoder, inputs, data, i64::from(width), i64::from(height),
-        stride as i64, region_count, deadline,
-    ));
+    let kernel = &mut *decoder;
+    let Some(count) = execution.recognize_frame(frame_image(data, width, height, stride),
+        deadline, families, FrameMode::DecodeRegions, move || region_decode(
+            records, kernel, inputs, data, i64::from(width), i64::from(height),
+            stride as i64, region_count, deadline,
+        )) else {
+            decoder.reset_records();
+            return RunState::deadline();
+        };
     let mut state = checked_state(count, decoder.count, decoder.slots.len(), region_count,
         decoder.complete, decoder.stop_code);
     if perf_counter() >= deadline {

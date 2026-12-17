@@ -573,6 +573,17 @@ impl FrameTask for Actor {
     /// Execute the previously claimed mailbox quantum and retain its finished tag
     /// until coordinator acknowledgement; claiming an idle/finished actor panics.
     fn run(&mut self, image: MatrixImage<'_>, deadline: f64, requested: SymbologySet) {
+        #[cfg(all(test, not(target_arch = "wasm32")))]
+        {
+            use crate::execution::trace;
+            match self.work {
+                Work::Decode => trace::record(trace::ACTOR),
+                Work::Source if matches!(self.source, Source::Qr(_) | Source::Pdf(_)
+                    | Source::Aztec { .. } | Source::DataBar { .. } | Source::HanXin { .. }) =>
+                    trace::record(trace::STRUCTURE),
+                _ => {}
+            }
+        }
         match self.work {
             Work::Source => {
                 let admit_until = matrix_admit_until(perf_counter(), deadline, self.opportunities);
@@ -676,17 +687,28 @@ impl SourceActors {
             state.reset(selection);
         }
     }
+    /// A geometry result alone does not make its producer safe for helpers.
+    /// QR reads BCH fields, PDF reads row indicators/RAPs, Aztec and Han Xin
+    /// correct protected headers, and DataBar uses character values for layout.
+    fn priority(source: &Source, work: Work) -> FramePriority {
+        if work == Work::Decode { return FramePriority::ReadyDecode; }
+        match source {
+            Source::Dm(_) | Source::MaxiCode { .. } | Source::DotCode { .. } => FramePriority::Source,
+            Source::Qr(_) | Source::Pdf(_) | Source::Aztec { .. }
+            | Source::DataBar { .. } | Source::HanXin { .. } => FramePriority::OwnerSource,
+        }
+    }
     /// Publish one idle mailbox to the bounded execution queue. A rejected submit
     /// restores idle state; queue pressure does not consume or discard a candidate.
     fn schedule(&self, family: usize, work: Work) -> bool {
         let actor = self.actors[family].as_ref().expect("missing enabled source");
         let mut state = actor.lock().expect("poisoned source actor");
         assert_eq!(state.work, Work::Idle);
+        let priority = Self::priority(&state.source, work);
         state.work = work;
         drop(state);
         let task: FrameTaskHandle = actor.clone();
-        if self.client.as_ref().expect("unbound source actors").submit(task,
-            if work == Work::Decode { FramePriority::ReadyDecode } else { FramePriority::Source }) { true }
+        if self.client.as_ref().expect("unbound source actors").submit(task, priority) { true }
         else { actor.lock().expect("poisoned source actor").work = Work::Idle; false }
     }
     /// Advance scheduling without waiting for all localizers. Returns a reachable

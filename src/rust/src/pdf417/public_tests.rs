@@ -171,6 +171,40 @@ fn retained_results_survive_long_short_failed_successful_reuse_and_owner_drop() 
     assert_pdf(&retained_scan.barcodes[0], 4, &long_region);
 }
 
+/// Verify the same actual thread reaches structural and payload kernels across
+/// both public handles. The enabled geometry helpers are forbidden to enter them.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn public_mixed_and_supplied_kernels_share_one_recognition_thread() {
+    use crate::execution::trace;
+    let mut image = Raster::new(640, 480);
+    let pdf = image.pdf(0, 96, 70);
+    let ean = image.ean8(220, 250);
+    let mut scanner = Scanner::new();
+    let mut decoder = RegionDecoder::new();
+    let scan = scanned(&mut scanner, &image);
+    assert_eq!(scan.barcodes.len(), 2);
+    assert_pdf(&scan.barcodes[0], 0, &pdf);
+    assert_eq!(scan.barcodes[1].text, "96385074");
+    assert!(test_images::body_iou(&scan.barcodes[1].corners, &ean) >= 0.8);
+    let (owner, events) = scanner.execution.recognition_trace();
+    assert_ne!(owner, std::thread::current().id());
+    let expected = trace::LINEAR | trace::STRUCTURE | trace::ACTOR;
+    assert_eq!(events & expected, expected);
+
+    let mut grid = Raster::new(320, 240);
+    let qr = grid.qr(100, 60);
+    let result = supplied(&mut decoder, &grid, &[qr]);
+    assert_eq!(result.barcodes[0].text, "000123456789");
+    let (other, events) = decoder.execution.recognition_trace();
+    assert_eq!(owner, other);
+    assert_ne!(events & trace::MATRIX, 0);
+    let found = scanner.find_regions_gray(&grid.pixels, grid.width, grid.height, grid.stride,
+        LocalizationOptions::default()).unwrap();
+    assert!(!found.regions.is_empty());
+    assert_eq!(scanner.execution.recognition_trace(), (owner, trace::STRUCTURE));
+}
+
 /// Family changes must clear metadata belonging to the previous symbol family.
 #[test]
 fn pdf_qr_datamatrix_and_linear_reuse_clears_each_other_metadata() {

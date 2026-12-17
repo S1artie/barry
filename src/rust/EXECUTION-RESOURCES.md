@@ -4,15 +4,17 @@ The execution authority separates three lifetimes: a persistent owner registrati
 
 ## Native pool and allocation
 
-For the process's once-resolved available CPU count `C`, the first registration initializes exactly `C-1` persistent helper threads and their existing numerical/pattern/QR/Data Matrix lane scratch. Readiness is transactional and outside processing clocks. Registrations share these threads; closing one drains/unregisters only that registration, and the last registration joins them. Thread stacks use the platform runtime default; the quantities below are fixed application storage, not an RSS/stack-reservation claim.
+For the process's once-resolved available CPU count `C`, the first registration starts one shared recognition thread (4 MiB requested stack) and `C-1` persistent image helpers (default stacks, numerical scratch only). Startup is transactional and outside processing clocks. Closing a registration drains its work; the last registration joins the threads. These limits are not an RSS claim.
+
+Each native request synchronously lends the immutable frame and its exclusive workspace to the recognition thread. The submitting handle stays on its creator. Only one request per loaded library occupies the mailbox; other callers wait under their original deadlines without a CPU permit. Expiry before admission starts no work. After admission, all readers and any unwinding recognition must retire before the caller can return. The shared thread replaces the parked caller as participant zero; it is not pinned to a physical CPU. Independent Wasm instances have independent owners.
 
 A configured caller-inclusive limit `N` permits the owner and the fixed helper subset `1..N`; helpers cannot rotate through a limit and inflate distinct participation. Automatic allocation retains `min(2, C)`; an explicit positive allocation may use all `C`. A separate process gate limits simultaneous runnable owners/helpers to `C`. Parking for numerical/frame completion releases the owner's CPU allocation and localization interval; reacquisition precedes more computation. Other processes require explicit application/runner allocation.
 
-Each registration retains the original 2048 numerical status/partial slots, 50 pattern result slots, 128 matrix result slots and `128*4096` i64 matrix payload values (4 MiB). New native frame storage has two preallocated 128-handle deques plus 128 admitted actor identities, but **128 combined admitted tasks**, not 256. On 64-bit targets their backing handle/identity arrays total 5120 bytes. Participation storage has `C` booleans. Queue pressure retains actor output/candidates; it does not drop results or create a work-limit outcome.
+Each registration retains the original 2048 numerical status/partial slots, 50 pattern result slots, 128 matrix result slots and `128*4096` i64 matrix payload values (4 MiB). Native frame storage has two preallocated 128-handle deques (source entries also carry eligibility) plus 128 admitted actor identities, but **128 combined admitted tasks**, not 256. On 64-bit targets their backing arrays total 6144 bytes. Participation storage has `C` booleans. Queue pressure retains actor output/candidates; it does not drop results or create a work-limit outcome.
 
 ## Family actors
 
-Enabled structural families have private bounded source and decoder owners. QR and Data Matrix retain their configured alternate-family decoding; PDF417 uses its private scalar decoder. Ordinary-linear localization runs on the owner and borrows the same image.
+Enabled families retain private bounded state. Only Data Matrix, MaxiCode and DotCode geometry may run on helper threads. QR, PDF417, Aztec, DataBar and Han Xin sources interpret encoded fields and run on the owner, as does ordinary-linear localization. Ready decoding takes priority over further source work. Helpers may measure pixels, edges and run widths; they never execute pattern or matrix recognition. The owner processes only the requested family or matrix job, in order, and cancels unvisited jobs on expiry or early acceptance.
 
 New explicit transport storage is:
 

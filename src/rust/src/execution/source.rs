@@ -30,7 +30,9 @@ pub(crate) type FrameTaskHandle = Arc<Mutex<dyn FrameTask>>;
 pub(crate) enum FramePriority {
     /// Work whose decoding dependencies are already ready.
     ReadyDecode,
-    /// Source exploration that may discover further candidate decoding work.
+    /// Source fitting that interprets encoded fields, on the owner only.
+    OwnerSource,
+    /// Image measurements and geometry, eligible for helper execution.
     Source,
 }
 

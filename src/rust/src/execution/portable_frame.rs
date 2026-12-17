@@ -21,10 +21,24 @@ const QUEUE_CAPACITY: usize = 128;
 #[derive(Clone, Copy)]
 struct Root { pixels: usize, length: usize, width: i64, height: i64, stride: i64,
     deadline: f64, requested: SymbologySet, sources: bool }
-struct Queue { root: Option<Root>, ready: VecDeque<FrameTaskHandle>, sources: VecDeque<FrameTaskHandle>,
+struct Queue { root: Option<Root>, ready: VecDeque<FrameTaskHandle>,
+    sources: VecDeque<(FramePriority, FrameTaskHandle)>,
     readers: usize, stopping: bool, failed: bool,
     #[cfg(all(target_arch = "wasm32", feature = "wasm-threads"))]
     dispatching: bool,
+}
+impl Queue {
+    /// Helpers bypass structural sources without changing the order of the remaining work.
+    fn next_geometry(&self) -> Option<usize> {
+        self.sources.iter().position(|(priority, _)| *priority == FramePriority::Source)
+    }
+    /// Ready decodes preempt source exploration on the owner only.
+    fn claim(&mut self, owner: bool, ready_only: bool) -> Option<FrameTaskHandle> {
+        if owner && !self.ready.is_empty() { return self.ready.pop_front(); }
+        if ready_only { return None; }
+        let index = if owner { 0 } else { self.next_geometry()? };
+        self.sources.remove(index).map(|(_, task)| task)
+    }
 }
 #[derive(Default)]
 struct Union { active: usize, opened: f64, elapsed: f64 }
@@ -45,6 +59,8 @@ impl CallMetrics {
             depths: (0..capacity).map(|_| AtomicUsize::new(0)).collect(),
             active: AtomicUsize::new(0), peak: AtomicUsize::new(0), index }
     }
+    /// The dedicated caller is participant zero; every Rayon worker has a positive index.
+    fn is_owner(&self) -> bool { (self.index)() == 0 }
     /// Record participation/localization entry and retain the matching retirement obligation.
     pub(super) fn enter(&self) -> Participation<'_> {
         self.start();
@@ -133,22 +149,24 @@ impl FrameClient {
         let mut q = self.shared.queue.lock().unwrap();
         let Some(root) = q.root else { return false; };
         if q.stopping || q.failed || root.requested.is_empty() || perf_counter() >= root.deadline
-            || (!root.sources && matches!(priority, FramePriority::Source))
+            || (!root.sources && priority != FramePriority::ReadyDecode)
             || q.ready.len() + q.sources.len() == QUEUE_CAPACITY { return false; }
-        match priority { FramePriority::ReadyDecode => q.ready.push_back(task),
-            FramePriority::Source => q.sources.push_back(task) }
+        match priority {
+            FramePriority::ReadyDecode => q.ready.push_back(task),
+            FramePriority::OwnerSource | FramePriority::Source => q.sources.push_back((priority, task)),
+        }
         self.shared.wake.notify_all();
-        drop(q);
         #[cfg(all(target_arch = "wasm32", feature = "wasm-threads"))]
-        self.kick();
+        if priority == FramePriority::Source && self.shared.helpers != 0 && !q.dispatching {
+            self.kick(q);
+        }
         true
     }
     /// Execute available frame work on the calling participant; return whether work ran.
     pub fn drive(&self) -> bool {
         self.drive_selected(false)
     }
-    /// Execute one already-admitted decoder without stealing source work.
-    /// Execute ready-priority work on the caller without claiming source exploration.
+    /// Execute one already-admitted decoder on the owner without stealing source work.
     pub fn drive_ready(&self) -> bool {
         self.drive_selected(true)
     }
@@ -160,7 +178,7 @@ impl FrameClient {
             if q.failed || perf_counter() >= root.deadline {
                 q.ready.clear(); q.sources.clear(); return false;
             }
-            let Some(task) = q.ready.pop_front().or_else(|| if ready_only { None } else { q.sources.pop_front() }) else { return false; };
+            let Some(task) = q.claim(self.shared.metrics.is_owner(), ready_only) else { return false; };
             q.readers += 1;
             (task, root)
         };
@@ -185,14 +203,20 @@ impl FrameClient {
     }
     /// Retire outstanding claims before any borrowed input or output can be released.
     pub fn drain(&self) {
+        assert!(self.shared.metrics.is_owner(), "only the owner can drain frame work");
         loop {
             while self.drive() {}
             let q = self.shared.queue.lock().unwrap();
-            if q.readers == 0 && q.ready.is_empty() && q.sources.is_empty() { break; }
+            // A reader may have submitted owner-only work between drive and this lock.
+            if !q.ready.is_empty() || !q.sources.is_empty() { continue; }
+            if q.readers == 0 {
+                let failed = q.failed;
+                drop(q);
+                assert!(!failed, "fatal source execution error");
+                return;
+            }
             drop(self.shared.wake.wait(q).unwrap());
         }
-        let failed = self.shared.queue.lock().unwrap().failed;
-        assert!(!failed, "fatal source execution error");
     }
     /// Retire the frame root, optionally cancelling unclaimed actors, after all readers drain.
     pub(super) fn finish(&self, cancel: bool) {
@@ -208,35 +232,30 @@ impl FrameClient {
         drop(q);
         if let Err(failure) = result { std::panic::resume_unwind(failure); }
     }
-    /// Notify helpers that newly published work may be eligible.
+    /// Reserve a single dispatcher while the queue lock still protects the eligible source.
     #[cfg(all(target_arch = "wasm32", feature = "wasm-threads"))]
-    fn kick(&self) {
-        if self.shared.helpers == 0 { return; }
-        let mut q = self.shared.queue.lock().unwrap();
-        if q.dispatching || q.stopping || q.failed || q.root.is_none() { return; }
+    fn kick(&self, mut q: std::sync::MutexGuard<'_, Queue>) {
+        struct Dispatch(FrameClient);
+        impl Drop for Dispatch {
+            /// Re-arm only for remaining geometry, without a gap in the reader lease.
+            fn drop(&mut self) {
+                let mut q = self.0.shared.queue.lock().unwrap();
+                q.dispatching = false;
+                q.readers -= 1;
+                if std::thread::panicking() {
+                    q.failed = true; q.ready.clear(); q.sources.clear();
+                }
+                self.0.shared.wake.notify_all();
+                if q.next_geometry().is_some() { self.0.kick(q); }
+            }
+        }
         q.dispatching = true;
-        // Count the queued dispatcher itself as a reader lease: retirement
-        // must not race a helper that has not yet started its callback.
+        // Retirement must also wait for helpers that have not yet started their callback.
         q.readers += 1;
         drop(q);
-        let frame = self.clone();
+        let dispatch = Dispatch(self.clone());
         rayon::spawn_fifo(move || {
-            struct Dispatch(FrameClient);
-            impl Drop for Dispatch {
-                /// Retire the scope/resource on every exit, including unwind, before borrowed state can escape.
-                fn drop(&mut self) {
-                    let mut q = self.0.shared.queue.lock().unwrap();
-                    q.dispatching = false; q.readers -= 1;
-                    if std::thread::panicking() {
-                        q.failed = true; q.ready.clear(); q.sources.clear();
-                    }
-                    let again = !q.ready.is_empty() || !q.sources.is_empty();
-                    self.0.shared.wake.notify_all();
-                    drop(q);
-                    if again { self.0.kick(); }
-                }
-            }
-            let _dispatch = Dispatch(frame.clone());
+            let frame = &dispatch.0;
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 rayon::broadcast(|context| {
                     if context.index() < frame.shared.helpers { frame.drive(); }
@@ -331,6 +350,7 @@ mod tests {
         assert!(!frame.submit(read_task(&output, 0), FramePriority::Source));
         frame.begin(image, f64::INFINITY, requested, FrameMode::DecodeRegions);
         assert!(!frame.submit(read_task(&output, 0), FramePriority::Source));
+        assert!(!frame.submit(read_task(&output, 0), FramePriority::OwnerSource));
         assert!(frame.submit(read_task(&output, 2), FramePriority::ReadyDecode));
         frame.finish(false);
         assert_eq!(output.lock().unwrap().last(), Some(&(91, requested.bits())));
@@ -342,6 +362,43 @@ mod tests {
         frame.begin(image, f64::INFINITY, SymbologySet::EMPTY, FrameMode::Scan);
         assert!(!frame.submit(read_task(&output, 0), FramePriority::Source));
         frame.finish(false);
+    }
+
+    /// A helper must find geometry behind both owner-only classes and leave them for the caller.
+    #[test]
+    fn helpers_skip_decodes_and_structural_sources_to_reach_geometry() {
+        let metrics = Arc::new(CallMetrics::new(2, slot));
+        let frame = FrameClient::new(
+            Arc::clone(&metrics),
+            #[cfg(all(target_arch = "wasm32", feature = "wasm-threads"))]
+            0,
+        );
+        let output = Arc::new(Mutex::new(Vec::new()));
+        let pixels = [17, 29, 43];
+        let image = MatrixImage { pixels: BarryGray::new(&pixels), width: 3, height: 1, stride: 3 };
+        let requested = SymbologySet::ALL;
+        frame.begin(image, f64::INFINITY, requested, FrameMode::Scan);
+        assert!(frame.submit(read_task(&output, 0), FramePriority::OwnerSource));
+        assert!(frame.submit(read_task(&output, 1), FramePriority::ReadyDecode));
+        assert!(frame.submit(read_task(&output, 2), FramePriority::Source));
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                SLOT.with(|slot| slot.set(1));
+                assert!(!frame.drive_ready());
+                assert!(frame.drive());
+                assert!(!frame.drive());
+            });
+        });
+        assert_eq!(*output.lock().unwrap(), [(43, requested.bits())]);
+        assert_eq!(metrics.used[0].load(Ordering::Acquire), 0);
+        assert_eq!(metrics.used[1].load(Ordering::Acquire), 1);
+        assert!(frame.drive());
+        assert!(!frame.drive_ready());
+        frame.finish(false);
+        assert_eq!(*output.lock().unwrap(),
+            [(43, requested.bits()), (29, requested.bits()), (17, requested.bits())]);
+        assert_eq!(metrics.used[0].load(Ordering::Acquire), 1);
+        assert_eq!(metrics.peak.load(Ordering::Acquire), 1);
     }
 
     /// Regression contract: overlapping localizers use wall union and distinct nested participants.

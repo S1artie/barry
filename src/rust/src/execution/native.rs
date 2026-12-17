@@ -111,6 +111,10 @@ enum Operation {
     Matrix { pixels:Read<u8>, width:i64, height:i64, stride:i64, inputs:Read<MatrixInput>, admit_until:Read<f64>, known_corners:Read<f64>, known_identities:Read<QrSourceIdentity>, known_warps:Read<f64>, known_count:i64, qr_subtypes:QrSubtypeSet },
 }
 struct Descriptor { op: Operation, deadline:f64, requested:SymbologySet, first:usize, stop:usize, tile:usize }
+// SAFETY: descriptors contain only scalar job metadata and spans of primitive
+// inputs/outputs. The bound client's retained descriptor is vacant between
+// frames. Live spans are published only through the drained borrow below.
+unsafe impl Send for Descriptor {}
 // SAFETY: This private slot alone transfers raw borrowed spans. No generated
 // object/Rc/BarryGray is transferred. A claim increments running under the same
 // mutex that guards publication/removal. The descriptor and all buffers remain
@@ -251,7 +255,7 @@ impl ExecutionState {
     /// Wait for terminal publication while preserving the drain barrier for borrowed spans.
     fn wait<'a>(&'a self, p:MutexGuard<'a,Publication>) -> MutexGuard<'a,Publication> { self.wait_allocated(p) }
     /// Reject publication without the owning call's execution authority.
-    fn require_owner(&self) { assert_eq!(thread::current().id(),self.owner,"decoding execution used off owner thread"); }
+    fn require_owner(&self) { assert!(self.on_owner(),"decoding execution used off owner thread"); }
     /// Panic after close (and, for execution state, after a fatal failure).
     fn require_open(&self) {
         self.require_owner(); let p=self.lock();
@@ -281,36 +285,40 @@ impl ExecutionState {
     fn fatal(&self) {
         let p=self.lock(); if let Some(e)=&p.fatal { panic!("fatal decoding worker error: {e}"); }
     }
-    /// Claim queued work under synchronized reader/phase accounting.
-    fn claim(&self, lane_id:usize, family:Option<usize>) -> Option<(BorrowedSlot,usize)> {
+    /// Only numerical tiles are claimable without an explicit owner request.
+    /// The owner selects a pattern family or one matrix index, never a speculative sibling.
+    fn claim(&self, lane_id:usize, target:Option<usize>) -> Option<(BorrowedSlot,usize)> {
         // Caller claims require a live CPU permit; expiry still marks queued
         // work below so a permit-free owner can drain and publish finished rows.
         let mut p=self.lock();
         if p.shutdown || p.fatal.is_some() { return None; }
         if lane_id!=0 && p.metrics.active>=self.participants {return None;}
         let slot=p.slot?;
-        let deadline=unsafe { (*slot.0).deadline };
-        if perf_counter() >= deadline {
-            let jobs=p.jobs;
-            for s in &mut p.states[..jobs] { if *s==QUEUED { *s=DEADLINE; } }
-            self.completed.notify_one(); return None;
+        // Helpers may already be awake for another registration. Check the
+        // immutable publication before touching expiry, progress or metrics.
+        let descriptor=unsafe { &*slot.0 };
+        let mut candidates=match (&descriptor.op,lane_id,target) {
+            (Operation::Patterns{..},0,Some(family)) => family*10..family*10+10,
+            (Operation::Matrix{..},0,Some(index)) => index..index+1,
+            (Operation::Sample{..} | Operation::Moments{..} | Operation::Seeds{..}
+                | Operation::Flanks{..} | Operation::Runs{..},_,None) => p.next..p.jobs,
+            _ => return None,
+        };
+        if perf_counter() >= descriptor.deadline {
+            // Matrix retirement distinguishes a missed index from later
+            // cancelled jobs. Pattern expiry closes every pending family.
+            let expired=if matches!(&descriptor.op,Operation::Matrix{..}) {candidates} else {0..p.jobs};
+            for s in &mut p.states[expired] { if *s==QUEUED { *s=DEADLINE; } }
+            if target.is_none() {self.completed.notify_one();}
+            return None;
         }
         if lane_id==0 && !p.metrics.owner_active {return None;}
-        let candidate = if p.pattern {
-            // Each lane starts useful work in its own family, then scans all
-            // families. The caller's explicit barrier retains its logical prefix.
-            let preferred=family.unwrap_or(lane_id%5);
-            (0..10).map(|n| preferred*10+n).find(|&id|p.states[id]==QUEUED)
-                .or_else(|| if family.is_none() { (0..50).map(|n|(preferred*10+n)%50).find(|&id|p.states[id]==QUEUED) } else {None})
-        } else {
-            while p.next<p.jobs && p.states[p.next]!=QUEUED {p.next+=1;}
-            if p.next<p.jobs {let id=p.next;p.next+=1;Some(id)} else {None}
-        };
-        if let Some(id)=candidate {
-            p.states[id]=RUNNING;p.running+=1;
-            if lane_id!=0 {p.metrics.enter(lane_id);if p.numerical_localization {p.metrics.localization(1);}}
-            Some((slot,id))
-        } else {None}
+        let id=candidates.find(|&id|p.states[id]==QUEUED);
+        if target.is_none() {p.next=candidates.start;}
+        let id=id?;
+        p.states[id]=RUNNING;p.running+=1;
+        if lane_id!=0 {p.metrics.enter(lane_id);if p.numerical_localization {p.metrics.localization(1);}}
+        Some((slot,id))
     }
     /// Retire the frame root, optionally cancelling unclaimed actors, after all readers drain.
     fn finish(&self, id:usize, lane_id:usize, outcome:Result<JobResult,Box<dyn std::any::Any+Send>>) {
@@ -369,7 +377,7 @@ unsafe fn execute_matrix(records:&RecordPool, d:&Descriptor, id:usize, qr:&mut Q
     region.matrix_rows=input.matrix_rows;region.matrix_columns=input.matrix_columns;
     region.matrix_polarity=input.matrix_polarity;region.matrix_threshold=input.matrix_threshold;
     region.matrix_contrast=input.matrix_contrast;region.matrix_error=input.matrix_error;
-    // All decoder state stays thread-local; only copied primitive results cross.
+    // Keep frontend scratch separate from the caller's retained result slots.
     scratch.result.execute(records,&mut *scope.0,dm,&scratch.region,BarryGray::new(pixels.slice()),width,height,stride,input.family,d.deadline,admit_until.slice()[id],d.requested);
     let complete = {
         let mut publication = state.lock();
@@ -379,7 +387,7 @@ unsafe fn execute_matrix(records:&RecordPool, d:&Descriptor, id:usize, qr:&mut Q
     let mut result=JobResult::new();result.complete=complete;result
 }
 
-/// Execute one pattern leaf on either lane, retaining rejected spans only for ITF.
+/// Execute one owner-selected pattern leaf, retaining rejected spans only for ITF.
 unsafe fn execute_pattern(state:&ExecutionState, d:&Descriptor, id:usize, lane:&mut DecodePatternLane,
     scratch:&mut DecodeRunResult) -> JobResult {
     let Operation::Patterns{inputs,retail_subtypes,itf_options}=&d.op else {panic!("not a pattern wave");};
@@ -399,13 +407,13 @@ unsafe fn execute_pattern(state:&ExecutionState, d:&Descriptor, id:usize, lane:&
     result
 }
 
-// This is the sole general leaf invocation switch. It contains no recognition policy.
-unsafe fn execute(d:&Descriptor, id:usize, lane:&mut DecodeNumericalLane, pattern:Option<(&mut DecodePatternLane,&mut DecodeRunResult)>, matrix_and_state:Option<(&RecordPool,&mut QRFrontend,&mut DataMatrixFrontend,&mut MatrixScratch,&ExecutionState)>, moments:&mut [f64;3]) -> JobResult {
+// Both the owner and helpers can execute these pixel and measurement kernels.
+unsafe fn execute(d:&Descriptor, id:usize, lane:&mut DecodeNumericalLane, moments:&mut [f64;3]) -> JobResult {
     let first=d.first+id*d.tile; let stop=(first+d.tile).min(d.stop);
     let a=first as i64; let b=stop as i64; let mut result=JobResult::new();
     macro_rules! gray { ($p:expr) => { BarryGray::new($p.slice()) }; }
     match d.op {
-        Operation::Vacant => panic!("unpublished decoding descriptor"),
+        Operation::Vacant | Operation::Patterns{..} | Operation::Matrix{..} => unreachable!("not a numerical tile"),
         Operation::Sample{pixels,width,height,stride,origins,deltas,columns,values,valid} => lane.sample_span(gray!(pixels),width,height,stride,origins.slice(),deltas.slice(),columns,a,b,a,values.tile(first,stop),valid.tile(first,stop)),
         Operation::Moments{pixels,width,height,stride,quad,rows,columns,observed_only} => {
             result.complete=lane.moment_span(gray!(pixels),width,height,stride,quad.slice(),rows,columns,observed_only,a,b,moments,d.deadline); result.moments=*moments;
@@ -416,16 +424,6 @@ unsafe fn execute(d:&Descriptor, id:usize, lane:&mut DecodeNumericalLane, patter
             let out=outputs[first];
             result.complete=lane.run_mode_span(profile.slice(),start,n,a,black.slice(),white.slice(),prefix.slice(),low,high,window,out.threshold.tile(0,out.threshold.len),out.runs.tile(0,out.runs.len),out.reverse.tile(0,out.reverse.len),out.edges.tile(0,out.edges.len),run_limit,d.deadline);
             result.count=lane.encoded_count; result.black=lane.encoded_first_black;
-        },
-        Operation::Patterns{..} => {
-            let (lane,scratch)=pattern.expect("missing pattern lane");
-            // The helper's publication state travels with its matrix resources.
-            let state=matrix_and_state.expect("missing helper publication state").4;
-            result=execute_pattern(state,d,id,lane,scratch);
-        },
-        Operation::Matrix{..} => {
-            let (records,qr,dm,scratch,state)=matrix_and_state.expect("missing matrix lane");
-            result=execute_matrix(records,d,id,qr,dm,scratch,state);
         },
     }
     result
@@ -455,7 +453,7 @@ impl ExecutionOwner {
     pub fn bind_numerics(&self, numerics:&mut DecodeNumerics) {
         self.state.require_open(); assert!(numerics.__barry_execution.is_none(),"numerics already execution-bound");
         // Construct caller result state before committing the binding.
-        let client=ExecutionClient {state:Arc::clone(&self.state),requested:numerics.requested,pattern:Box::new(Descriptor {op:Operation::Vacant,deadline:f64::INFINITY,requested:numerics.requested,first:0,stop:0,tile:1}),matrix_inputs:vec![MatrixInput {corners:[0.;8],family:0,matrix_rows:0,matrix_columns:0,matrix_size:0,matrix_origin:0,qr_subtypes:QrSubtypeSet::EMPTY,matrix_polarity:0,matrix_threshold:127.5,matrix_contrast:255.,matrix_error:0.};128].into_boxed_slice(),matrix_scratch:MatrixScratch::new(),active:false,matrix_active:false,result:DecodeRunResult::new(),moments:[0.;3],closed:false,local:PhantomData};
+        let client=ExecutionClient {state:Arc::clone(&self.state),requested:numerics.requested,pattern:Box::new(Descriptor {op:Operation::Vacant,deadline:f64::INFINITY,requested:numerics.requested,first:0,stop:0,tile:1}),matrix_inputs:vec![MatrixInput {corners:[0.;8],family:0,matrix_rows:0,matrix_columns:0,matrix_size:0,matrix_origin:0,qr_subtypes:QrSubtypeSet::EMPTY,matrix_polarity:0,matrix_threshold:127.5,matrix_contrast:255.,matrix_error:0.};128].into_boxed_slice(),matrix_scratch:MatrixScratch::new(),active:false,matrix_active:false,result:DecodeRunResult::new(),moments:[0.;3],closed:false};
         {let mut p=self.state.lock(); assert!(!p.bound,"executor already bound"); p.bound=true;}
         numerics.__barry_execution=Some(client);
     }
@@ -493,7 +491,7 @@ pub struct ExecutionClient {
     matrix_active:bool,
     matrix_inputs:Box<[MatrixInput]>,
     matrix_scratch:MatrixScratch,
-    requested:SymbologySet, moments:[f64;3], closed:bool, local:PhantomData<Rc<()>>,
+    requested:SymbologySet, moments:[f64;3], closed:bool,
 }
 impl std::fmt::Debug for ExecutionClient {fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result {f.debug_struct("ExecutionClient").field("closed",&self.closed).finish()}}
 impl ExecutionClient {
@@ -533,7 +531,7 @@ impl ExecutionClient {
             let guard=Drain(&self.state);
             loop {
                 if let Some((slot,id))=self.state.claim(0,None) {
-                    let outcome=catch_unwind(AssertUnwindSafe(||unsafe {execute(&*slot.0,id,lane,None,None,&mut self.moments)}));
+                    let outcome=catch_unwind(AssertUnwindSafe(||unsafe {execute(&*slot.0,id,lane,&mut self.moments)}));
                     self.state.finish(id,0,outcome);
                 } else {
                     let mut p=self.state.lock();
@@ -674,14 +672,14 @@ impl ExecutionClient {
             PatternInput {runs:Read::new(if task%2==0 {&row.runs} else {&row.reverse_runs}),count:row.count,first_black}
         });
         *self.pattern=Descriptor {op:Operation::Patterns{inputs:snapshots,retail_subtypes,itf_options},deadline,requested:self.requested,first:0,stop:50,tile:1};
-        // The enclosing public call owns the immutable pool membership until drain.
+        // Publish the borrow for owner awaits without waking numerical helpers.
         self.active=true;
         let mut p=self.state.lock(); assert!(p.slot.is_none());
         p.jobs=50;p.pattern=true;p.states[..50].copy_from_slice(&states);p.results=results;
         for rejected in &mut p.itf_rejected {
             if super::has_itf_evidence(rejected) {rejected.clear();}
         }
-        ExecutionState::publish(&mut p,BorrowedSlot(&*self.pattern));drop(p);self.state.pool.wake_for(self.state.participants);
+        ExecutionState::publish(&mut p,BorrowedSlot(&*self.pattern));
     }
     /// Copy terminal states for one family into the public wave; report whether all leaves completed.
     fn publish_family(&self, records:&RecordPool, wave:&mut DecodeRunWave, family:usize) -> bool {
@@ -698,26 +696,18 @@ impl ExecutionClient {
         }
         complete
     }
-    /// Drive/wait for one of five pattern families and publish completed leaves.
+    /// Run only the requested family on the owner and publish its completed leaves.
     /// False means the family is incomplete; completed leaves survive deadline expiry.
     pub fn await_patterns(&mut self, records:&RecordPool, caller:&mut DecodePatternLane, wave:&mut DecodeRunWave, family:i64) -> bool {
         let _unwind=PatternUnwind(Arc::clone(&self.state));
         self.require_open();assert!(self.active,"inactive pattern wave");assert!((0..=4).contains(&family),"unknown pattern family");
         let family=size(family);
-        loop {
-            if let Some((slot,id))=self.state.claim(0,Some(family)) {
-                let outcome=catch_unwind(AssertUnwindSafe(|| unsafe {
-                    execute_pattern(&self.state,&*slot.0,id,caller,&mut self.result)
-                }));
-                self.state.finish(id,0,outcome);
-            } else {
-                let mut p=self.state.lock();
-                if !p.states[family*10..family*10+10].iter().any(|&s|s==QUEUED || s==RUNNING) {break;}
-                p=self.state.wait(p);drop(p);
-            }
+        while let Some((slot,id))=self.state.claim(0,Some(family)) {
+            let outcome=catch_unwind(AssertUnwindSafe(|| unsafe {
+                execute_pattern(&self.state,&*slot.0,id,caller,&mut self.result)
+            }));
+            self.state.finish(id,0,outcome);
         }
-        // A fatal in any speculative family must drain the entire borrow,
-        // even if this family's barrier has already completed.
         let fatal=self.state.lock().fatal.is_some();
         if fatal {self.state.drain(true);self.state.fatal();}
         self.publish_family(records,wave,family)
@@ -728,7 +718,7 @@ impl ExecutionClient {
     pub fn end_patterns(&mut self, records:&RecordPool, caller:&mut DecodePatternLane, wave:&mut DecodeRunWave, cancel_pending:bool) {
         let _unwind=PatternUnwind(Arc::clone(&self.state));
         self.require_open();if !self.active {return;}
-        if !cancel_pending {for family in 0..5 {self.await_patterns(records,caller,wave,family);}}
+        if !cancel_pending {for family in [0,1,3,2,4] {self.await_patterns(records,caller,wave,family);}}
         self.state.drain(true);
         self.pattern.op=Operation::Vacant;
         self.active=false;
@@ -773,7 +763,7 @@ impl ExecutionClient {
         for result in &mut p.matrix_results {result.text.clear();result.complete=false;result.stop_code=0;result.accepted=false;result.published=false;}
         p.jobs=count;p.next=0;p.pattern=false;
         for id in 0..count {p.states[id]=wave.states[id] as u8;if p.states[id]==COMPLETE {p.matrix_results[id].complete=true;}}
-        ExecutionState::publish(&mut p,BorrowedSlot(&*self.pattern));drop(p);self.state.pool.wake_for(self.state.participants);
+        ExecutionState::publish(&mut p,BorrowedSlot(&*self.pattern));
     }
     /// Publish one matrix job state and report whether it is complete.
     fn publish_matrix(&self, records:&RecordPool, wave:&mut MatrixJobWave, id:usize) -> bool {
@@ -783,7 +773,7 @@ impl ExecutionClient {
         matrix_results[id].publish(&mut wave.results.get(records, id as i64).borrow_mut(), &matrix_payload[id * 4096..(id + 1) * 4096]);
         true
     }
-    /// Drive/wait for a matrix job and publish only its completed result.
+    /// Run the requested matrix job on the owner and publish only its completed result.
     /// The index must address the active wave. Expiry cancels unclaimed work without
     /// turning a partially written frontend into an accepted result.
     pub fn await_matrix(&mut self, records:&RecordPool, caller:&mut QRFrontend, dm:&mut DataMatrixFrontend, wave:&mut MatrixJobWave, _image:MatrixImage<'_>, index:i64) -> bool {
@@ -792,27 +782,11 @@ impl ExecutionClient {
         let _unwind=PatternUnwind(Arc::clone(&self.state));
         self.require_open();assert!(self.matrix_active,"inactive matrix wave");
         assert!(index>=0 && index<wave.count,"invalid matrix job index");let index=size(index);
-        loop {
-            // Claim only the requested descriptor on the caller. Worker claims
-            // remain FIFO and cannot make owner commit depend on completion order.
-            let claimed={
-                let mut p=self.state.lock();
-                if p.fatal.is_some() {None} else if p.states[index]==QUEUED {
-                    if perf_counter()>=self.pattern.deadline {p.states[index]=DEADLINE;self.state.completed.notify_one();None}
-                    else if !p.metrics.owner_active {None}
-                    else {p.states[index]=RUNNING;p.running+=1;Some(p.slot.expect("missing matrix publication"))}
-                } else {None}
-            };
-            if let Some(slot)=claimed {
-                let outcome=catch_unwind(AssertUnwindSafe(|| unsafe {
-                    execute_matrix(records,&*slot.0,index,caller,dm,&mut self.matrix_scratch,&self.state)
-                }));
-                self.state.finish(index,0,outcome);
-            } else {
-                let mut p=self.state.lock();
-                if p.fatal.is_some() || !matches!(p.states[index],QUEUED|RUNNING) {break;}
-                p=self.state.wait(p);drop(p);
-            }
+        if let Some((slot,id))=self.state.claim(0,Some(index)) {
+            let outcome=catch_unwind(AssertUnwindSafe(|| unsafe {
+                execute_matrix(records,&*slot.0,id,caller,dm,&mut self.matrix_scratch,&self.state)
+            }));
+            self.state.finish(id,0,outcome);
         }
         if self.state.lock().fatal.is_some() {
             self.state.drain(true);self.pattern.op=Operation::Vacant;

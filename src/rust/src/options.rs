@@ -692,6 +692,8 @@ pub struct ExecutionOptions {
     /// Zero uses min(2, available CPUs); positive limits include the caller and
     /// may exceed two, but must not exceed available CPUs. Invalid explicit limits
     /// are rejected, never silently reduced; native helpers are process-wide.
+    /// Native recognition uses the parked caller's slot. Increasing the limit
+    /// permits more parallel image work, not additional recognition threads.
     pub max_participants: usize,
 }
 
