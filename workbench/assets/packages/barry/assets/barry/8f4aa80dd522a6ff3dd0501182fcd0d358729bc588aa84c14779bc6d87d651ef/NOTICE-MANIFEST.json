@@ -471,7 +471,7 @@
     },
     {
       "destination": "LICENSE-ASSETS.json",
-      "sha256": "d47372a48d0013e514fbdbc77d91295641b4a79c1bb40e26ff752123f7edf314"
+      "sha256": "f58dcccc0e15545b5006b60ba1d1572acf544616a04fb511d48e0e5077924cbb"
     },
     {
       "destination": "notices/wasm-bindgen-rayon/workerHelpers.no-bundler.js",

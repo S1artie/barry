@@ -8546,7 +8546,7 @@ return p},
 ay_(){var s=0,r=A.O(t.Kk),q,p,o,n,m
 var $async$ay_=A.P(function(a,b){if(a===1)return A.L(b,r)
 for(;;)switch(s){case 0:o=$.td
-n=o.pY("packages/barry/assets/barry/d944f5e9da18079324a981f846ac9116f55496ac4b1cd57dbd8b36a87f4f9ac0/index.mjs")
+n=o.pY("packages/barry/assets/barry/8f4aa80dd522a6ff3dd0501182fcd0d358729bc588aa84c14779bc6d87d651ef/index.mjs")
 m=A.i5(v.G.document.baseURI).a0(n)
 o=t.m
 s=3
@@ -48285,7 +48285,7 @@ s=t.p
 r=A.bk(l,l,l,A.k7(A.b([B.DW,B.jA,new A.jJ(1,B.eh,A.bw("Workbench",l,l,l,A.R(j).ok.r,l,l),l)],s),B.aO,B.I,B.bI,0),!1,l,l,!0,l,!1,l,l,!0,l,l,l,l,l,"Barry Workbench",l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,B.x,l)
 q=A.aHv(B.JE,B.CP,new A.awV(m),l)
 p=A.ry(A.b([A.Le(B.Z_,new A.awW(m),k===B.S,!1),A.Le(B.Z6,new A.awX(m),k===B.eP,!1)],s),B.jY,4,8)
-o=A.bw("Barry v1.1.2",l,l,l,m.ghP(),B.h4,l)
+o=A.bw("Barry v1.1.3",l,l,l,m.ghP(),B.h4,l)
 j=a?0:8
 if(a){n=A.b([r,B.Um,p,B.Ca,q],s)
 B.c.P(n,A.b([B.jA,o],s))
