@@ -27,7 +27,7 @@ python "$SAMPLES/live_frames.py" --mode batch
 environment. An invalid explicit selection fails, without trying another
 library or loading a camera. The backend diagnostic checks the absolute path,
 process key, ABI 16, options 6 and mask `0xfee70`, without allocating a scanner.
-The [family table](../../README.md#formats) lists all thirteen supported parents.
+The [format selection reference](../../docs/barcode-formats.md#format-and-subtype-selection) lists all thirteen supported families and their subtype choices.
 MicroPDF417 is a `PDF417` subtype, not another family.
 
 ## Asyncio: preview differs from batch

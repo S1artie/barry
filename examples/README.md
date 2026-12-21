@@ -18,22 +18,53 @@ and none is compiled as part of a product build.
 | [Python CLI and live frames](python/README.md) / [Qt](../apps/barry-python-gui/README.md) | Install the `barry-scanner` platform wheel for the Python process. The native scanner is bundled. Only the image adapter needs `[images]`; only Qt needs the GUI distribution. | Open one `NativeScanner` in a context manager. Submit a `GrayFrame`; the live example shows how an `asyncio` client can use a dedicated owner thread. |
 | [Browser picker](browser/README.md) / [production app](browser/production/) | Deploy the complete browser package, including both modes, workers, Wasm and notices. Do not bundle just `index.mjs`. | Start with `await createWorkerScanner({execution: 'serial'})`. Await `scanGray`, then `close` at teardown. The production example adds a non-root deployment and opt-in camera. |
 | [C](c/README.md) / [C++](cpp/README.md) | Matching host `barry.h`, static archive and ordered link settings from the `rust` product. | Borrow grayscale for a synchronous scan, consume the returned records, then free the owner. |
-| [iOS picker](ios/README.md) | The selected static `Barry.xcframework` with its link settings. | Scan the selected local still image; no camera access is required. |
+| [iOS camera scanner](ios/README.md) | The selected static `Barry.xcframework` with its link settings. | Allow camera access on an iPhone or iPad and point the rear camera at a barcode to display its text. |
 
-The desktop **file CLIs** take one PNG/JPEG `IMAGE`, normalize it and scan
-once. Usage errors exit 2, input/library errors exit 1, and a returned result
-(even partial or empty) exits 0. Find is a different operation: it returns
-geometry without payloads. Pass those quads to a decoder on the **same frame**
-for a separate budget; the returned list contains successful reads, not one
-answer per proposal. Coordinates are local to the submitted raster, which can
-differ across codecs. Camera overlays also need the captured frame's transform.
+## Shared scanning conventions
 
-Keep returned records even if the call stopped at a deadline or limit. A
-completed empty result and an incomplete empty result convey different facts;
-neither proves barcode absence. Handle binary-only reads without fabricating
-text, preserve available empty text, and retain any DataBar transmissions
-separately. When stopping a live application, reject new work and drain before
-freeing the owner. Closing is not permission to redraw an old result on a new frame.
+**Submit a checked frame.** Raw calls take unsigned 8-bit grayscale in row
+order. Width and height must each be 1–65,535, with at most 100,000,000 pixels.
+Byte stride must be at least the width; the required span from the first
+submitted pixel is `(height - 1) * stride + width`. The last row needs no
+trailing padding. Rust borrows the frame; JNI may copy heap arrays, Python
+snapshots mutable inputs, and browser workers snapshot accepted input. Keep
+the producer stable for the binding's documented input lifetime. Results own
+their geometry, payload bytes and metadata across scanner reuse and close.
+
+**Set the search scope.** Scan and Find Regions default to Unlimited, a region
+cap of 32 and all supported families and subtypes. Linked DataBar reading is
+on by default. A finite request uses one original monotonic deadline through
+validation, waits and independent result construction. Explicit native
+participant limits include the caller; Auto uses `min(2, available CPUs)`.
+Native handles in the same loaded library share one recognition owner, which
+occupies the parked caller's participant slot. Helpers measure pixels and
+geometry without decoding. Concurrent requests wait under their original
+deadlines and may expire before recognition starts. Each Wasm module uses
+its own owner.
+
+**Keep the coordinate system.** Fitted polygons are unclipped in the
+submitted raster's coordinates; integer bounds are clipped with exclusive
+right and bottom edges. For a crop, add its pixel origin, not its byte offset.
+Find Regions returns geometry, not payloads. Pass its quads or external corners
+to supplied decoding on the **same pixels** and coordinate system, with a
+separate budget. Only successful reads are returned, not one answer per proposal.
+
+**Read the records before checking completion.** A deadline or limit can
+leave useful reads. A completed empty result means the requested work finished
+without a read; an incomplete empty result means it stopped early. Neither
+proves barcode absence. Keep counted payload bytes apart from optional text:
+unavailable text is not empty text, and encoding QR text does not recover the
+original segment bytes. Keep separate DataBar transmissions separate from text.
+
+**Reuse the owner and bound live work.** Submit one frame per call and draw
+only on the analyzed frame with its matching transform and settings. Drop a
+stale preview or defer a batch job when admission is full; do not silently lose
+batch work. Fix invalid inputs and reuse a healthy owner. Fix deployment
+mismatches before opening another owner; do not automatically replay a terminal
+failure. Stop admitting work and drain before closing.
+
+The desktop file CLIs normalize and scan one PNG/JPEG. Usage errors exit 2,
+input/library errors exit 1, and a returned result (even partial or empty) exits 0.
 
 [Shared C/C++ support](common/README.md) is sample-only. Regression/protocol/
 self-test consumers instead live in [tools/consumers](../tools/consumers/README.md)

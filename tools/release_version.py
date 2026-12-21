@@ -19,6 +19,7 @@ from xml.parsers import expat
 
 ROOT = Path(__file__).resolve().parents[1]
 CARGO = "Cargo.toml"
+CHANGELOG = "CHANGELOG.md"
 GUI_PYTHON = "apps/barry-python-gui/pyproject.toml"
 PYTHON_DISTRIBUTION = "barry-scanner"
 PYTHON_ARCHIVE_STEM = PYTHON_DISTRIBUTION.replace("-", "_")
@@ -232,6 +233,29 @@ def _seal_path(version):
     return f"src/java/api/{java_api_baseline_name(version)}"
 
 
+def _require_changelog_version(contents: bytes, requested: str) -> None:
+    try:
+        text = contents.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ValueError(f"{CHANGELOG}: expected UTF-8") from None
+
+    fence = ""
+    titles = []
+    for match in re.finditer(r"[^\r\n]+", text):
+        line = match[0]
+        if fence:
+            if line.startswith(fence) and not line.rstrip(" \t").strip(fence[0]):
+                fence = ""
+        elif opening := re.match(r"`{3,}|~{3,}", line):
+            fence = opening[0]
+        elif line.startswith(("## ", "##\t")):
+            titles.append(line[2:].strip(" \t"))
+            if len(titles) == 2:
+                break
+    if titles != ["Next", f"v{requested}"]:
+        raise ValueError(f"{CHANGELOG}: add '## v{requested}' as the first release heading below '## Next' before running set")
+
+
 def _plan(root: Path, requested: str | None = None):
     cargo = _read(root / CARGO)
     version, span = _authority(cargo.decode(), CARGO)
@@ -239,6 +263,10 @@ def _plan(root: Path, requested: str | None = None):
         old, replacements = _projections(root, version, requested or version, cargo, span)
     except ValueError as error:
         raise ValueError(f"{error} (expected Barry release {version})") from error
+    if requested is not None:
+        changelog = _read(root / CHANGELOG)
+        _require_changelog_version(changelog, requested)
+        old[CHANGELOG] = changelog
     return version, old, replacements
 
 

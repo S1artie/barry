@@ -42,6 +42,12 @@ class ReleaseVersionTests(unittest.TestCase):
             dest = self.root / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, dest)
+        (self.root / release_version.CHANGELOG).write_text(
+            "# Changelog\n\n## Next\n\n- Unrelated pending change\n\n"
+            f"## v{self.next_version}\n\n- Next release fixture\n\n"
+            f"## v{self.version}\n\n- Previous release fixture\n",
+            encoding="utf-8",
+        )
 
     def cli(self, *args, success=True):
         env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
@@ -119,6 +125,80 @@ class ReleaseVersionTests(unittest.TestCase):
         stamped = self.snapshot(file_identity=True)
         self.assertEqual(self.cli("set", self.next_version), self.next_version)
         self.assertEqual(self.snapshot(file_identity=True), stamped)
+
+    def test_same_version_set_uses_headings_outside_fences(self):
+        changelog = self.root / release_version.CHANGELOG
+        changelog.write_bytes(
+            ("# Changelog\r\n### Examples\r\n ## Indented heading\r\n"
+             "See ## v0.0.0 in the example.\r\n"
+             "````markdown\r\n```\r\n## Short fence\r\n"
+             "````` not a close\r\n## Trailing text\r\n````` \t\r\n"
+             "~~~markdown\r\n`````\r\n## Wrong fence character\r\n~~~\r\n"
+             f"##\t Next \t\r\n\r\n## \tv{self.version}\t \r\n").encode()
+        )
+        prior = self.snapshot(file_identity=True)
+        self.assertEqual(self.cli("set", self.version), self.version)
+        self.assertEqual(self.snapshot(file_identity=True), prior)
+        self.assertFalse((self.root / "build").exists())
+
+    def test_invalid_changelogs_never_write(self):
+        changelog = self.root / release_version.CHANGELOG
+        target, older = f"## v{self.next_version}\n", f"## v{self.version}\n"
+        cases = (
+            ("missing", None, "missing release input"),
+            ("empty", b"", target.strip()),
+            ("older first", f"## Next\n{older}{target}".encode(), target.strip()),
+            ("no v prefix", f"## Next\n## {self.next_version}\n".encode(), target.strip()),
+            ("fenced example", f"## Next\n```md\n{target}```\n{older}".encode(), target.strip()),
+            ("no release heading", f"## Next\n### v{self.next_version}\n".encode(), target.strip()),
+            ("no Next heading", target.encode(), target.strip()),
+            ("invalid UTF-8", b"\xff", "expected UTF-8"),
+        )
+        for name, contents, diagnostic in cases:
+            with self.subTest(case=name):
+                if contents is None:
+                    changelog.unlink()
+                else:
+                    changelog.write_bytes(contents)
+                prior = self.snapshot(file_identity=True)
+                for requested in (self.next_version, self.version) if name == "missing" else (self.next_version,):
+                    message = self.cli("set", requested, success=False)
+                    self.assertIn(release_version.CHANGELOG, message)
+                    self.assertIn(diagnostic, message)
+                self.assertEqual(self.cli("check"), self.version)
+                self.assertEqual(self.snapshot(file_identity=True), prior)
+                self.assertFalse((self.root / "build").exists())
+                self.assertFalse((self.root / "dist").exists())
+
+    def test_changelog_must_be_a_regular_non_symlinked_file(self):
+        changelog = self.root / release_version.CHANGELOG
+        foreign = self.outside / release_version.CHANGELOG
+        contents = changelog.read_bytes()
+        changelog.rename(foreign)
+        changelog.symlink_to(foreign)
+        for diagnostic in ("non-symlinked", "regular"):
+            with self.subTest(diagnostic=diagnostic):
+                if diagnostic == "regular":
+                    changelog.unlink()
+                    changelog.mkdir()
+                prior = self.snapshot(file_identity=True)
+                message = self.cli("set", self.next_version, success=False)
+                self.assertIn(release_version.CHANGELOG, message)
+                self.assertIn(f"expected a {diagnostic} release input", message)
+                self.assertEqual(self.snapshot(file_identity=True), prior)
+                self.assertEqual(foreign.read_bytes(), contents)
+                self.assertFalse((self.root / "build").exists())
+
+    def test_changelog_edit_after_plan_prevents_staging(self):
+        _, old, replacements = release_version._plan(self.root, self.next_version)
+        changelog = self.root / release_version.CHANGELOG
+        with changelog.open("ab") as stream:
+            stream.write(b"\n- Maintainer edit after planning\n")
+        prior = self.snapshot(file_identity=True)
+        with patch.object(release_version, "_temporary", side_effect=AssertionError("staging before input recheck")):
+            with self.assertRaisesRegex(ValueError, r"^CHANGELOG\.md: release input changed during update$"):
+                release_version._replace(self.root, old, replacements)
+        self.assertEqual(self.snapshot(file_identity=True), prior)
 
     def test_invalid_versions_never_write(self):
         prior = self.snapshot(file_identity=True)

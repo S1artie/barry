@@ -311,7 +311,9 @@ def source_paths(required_targets=("rust",), *, host=None, version=None) -> tupl
         elif target.startswith("wasm"):
             paths.update(files(ROOT / "src/wasm/src", {".rs"}))
             paths.update(files(ROOT / "src/wasm/js"))
-            paths.update(ROOT / name for name in ("src/wasm/Cargo.toml", "src/wasm/package.json", "tools/package_browser.mjs", "tools/browser/package.json", "tools/browser/package-lock.json"))
+            paths.update(ROOT / name for name in (
+                "src/wasm/Cargo.toml", "src/wasm/package.json", "src/wasm/README.md",
+                "tools/package_browser.mjs", "tools/browser/package.json", "tools/browser/package-lock.json"))
             paths.update(ROOT / name for name in (
                 "tools/browser_runtime.py", "tools/native-provision.json", "tools/browser_runtime_pins.json"))
             paths.update(ROOT / name for name in ("LICENSE-ASSETS.json", "THIRD-PARTY-NOTICES.md"))

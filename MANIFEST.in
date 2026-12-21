@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Barry contributors
 # The sdist is a standalone source tree, not a copy of a developer environment.
-include LICENSE LICENSE-ASSETS.json THIRD-PARTY-NOTICES.md README.md AGENTS.md
+include LICENSE LICENSE-ASSETS.json THIRD-PARTY-NOTICES.md README.md AGENTS.md CHANGELOG.md
 include Cargo.toml Cargo.lock pyproject.toml MANIFEST.in .gitignore .gitattributes
 include Dockerfile .dockerignore
 include assets/barry-logo-full.svg assets/barry-logo-full-dark.svg assets/barry-logo-small.svg assets/web-app.svg
@@ -11,6 +11,7 @@ include src/python/README.md
 recursive-include src/python/src/barry *.py py.typed LICENSE-* NOTICE-*
 recursive-include src/rust *.rs Cargo.toml LICENSE-* NOTICE-* *.md
 recursive-include src/wasm *.rs *.mjs *.js *.ts *.json Cargo.toml
+include src/wasm/README.md
 recursive-include src/flutter *.dart *.yaml *.md *.c *.h
 include src/java/pom.xml
 recursive-include src/java/api *.txt

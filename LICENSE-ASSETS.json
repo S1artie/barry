@@ -176,6 +176,14 @@
       ],
       "provenance": "Barry-authored guidance for coding agents working in the standalone public source tree."
     },
+    "CHANGELOG.md": {
+      "license": "MIT",
+      "kind": "documentation",
+      "notice": [
+        "LICENSE"
+      ],
+      "provenance": "Barry-maintained public release history."
+    },
     "Cargo.lock": {
       "license": "MIT",
       "kind": "lockfile",
@@ -250,6 +258,14 @@
       ],
       "provenance": "Barry-maintained independent Qt application packaging metadata; dependencies retain their independent licenses."
     },
+    "docs/barcode-formats.md": {
+      "license": "MIT",
+      "kind": "documentation",
+      "notice": [
+        "LICENSE"
+      ],
+      "provenance": "Barry-authored reference for barcode selection, observed variants and result limits."
+    },
     "docs/browser-library.md": {
       "license": "MIT",
       "kind": "documentation",
@@ -297,6 +313,14 @@
         "LICENSE"
       ],
       "provenance": "Barry-authored full-matrix native build and Linux ARM64 Android compatibility/source-license custody guidance; downloaded tools and local receipts are excluded."
+    },
+    "docs/performance.md": {
+      "license": "MIT",
+      "kind": "documentation",
+      "notice": [
+        "LICENSE"
+      ],
+      "provenance": "Barry-authored guide to tuning search scope, camera frames and latency in consumer applications."
     },
     "docs/python-desktop.md": {
       "license": "MIT",
@@ -420,7 +444,7 @@
       "notice": [
         "LICENSE"
       ],
-      "provenance": "Barry-authored shared Xcode build/run scheme for the independent image-picker example."
+      "provenance": "Barry-authored shared Xcode build/run scheme for the independent rear-camera scanning example."
     },
     "examples/ios/Info.plist": {
       "license": "MIT",
@@ -428,7 +452,7 @@
       "notice": [
         "LICENSE"
       ],
-      "provenance": "Barry-authored UIKit image-picker application identity and launch metadata; no camera permissions."
+      "provenance": "Barry-authored UIKit camera example identity, launch metadata and rear-camera usage description."
     },
     "examples/ios/README.md": {
       "license": "MIT",
@@ -1374,6 +1398,12 @@
       "kind": "documentation",
       "notice": ["LICENSE"],
       "provenance": "Barry-maintained Flutter package and application deployment guide."
+    },
+    "src/wasm/README.md": {
+      "license": "MIT",
+      "kind": "documentation",
+      "notice": ["LICENSE"],
+      "provenance": "Barry-maintained browser API and deployment guide shipped as the npm package README."
     },
     "src/wasm/package.json": {
       "license": "MIT",

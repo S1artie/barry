@@ -240,6 +240,22 @@ displayed-GUI acceptance require separate observations.
 
 ## Suite runner
 
+Times are rough planning estimates for the test phase, excluding provisioning
+and product builds. CPU quota, caches and worker count can make a large difference.
+
+| `--suite` | What it tests | Expected duration |
+| --- | --- | --- |
+| `rust` | Rust library tests, single-threaded. No generated decoder smoke. | Around 40 minutes on a CI-class runner, including test compilation. |
+| `unit` | Python APIs and records, build and packaging contracts, Qt state, and Node protocol tests. No built scanner required. | Several minutes. |
+| `generated` | Barcode writers and test-data generation: determinism, independent fixture truth, and cache validation. No cross-runtime decoder smoke. | Several minutes, depending on rendering and filesystem speed. |
+| `integration-small` | All Rust and Python integration tests, plus one positive and one negative Scan per barcode family on every backend. Keeps the IATA cross-operation checks, both Wasm modes and the C++ ABI witness. | Allow tens of minutes; Rust tests and starting the consumers still take time. |
+| `integration` | All Rust and Python integration tests, plus full generated decoder smoke and named cases across Rust, C/C++, Python, Java, and both Wasm modes. | Allow several hours; full decoder smoke is the main variable. |
+| `all-small` | `unit` + `generated` + `integration-small`. This is the GitHub snapshot suite. | Allow tens of minutes, including the unit and generator checks. |
+| `all` | `unit` + `generated` + `integration`. Includes Rust tests once and full decoder smoke; excludes developer and quality tests. | Allow several hours, plus the unit and generator checks. |
+| `developer` | Optional verification of generated QR codes using an independent reader. | A short run once optional dependencies are installed. |
+| `quality` / `quality-<family>` | Rust decoder accuracy on all or selected [generated cohorts](#current-generated-quality-lane), with percentage gates and mandatory named cases. Each scan enables only its cohort family. | Minutes per family; allow hours for all 14,000 ordinary images with one job. |
+| `quality-allEnabled` / `quality-<family>-allEnabled` | Same accuracy gates and input cohorts, but each scan enables all supported families. | Usually slower than single-family mode; allow several hours for all cohorts with one job. |
+
 ```sh
 .venv/bin/python tools/test.py --suite rust
 .venv/bin/python tools/test.py --suite unit
@@ -572,7 +588,7 @@ PYTHONPATH="$PWD/tests" .venv/bin/python -m barry_testdata \
 
 Use `libbarry.so` on Linux. The image's independent truth is text `12345`,
 subtype `MICRO_QR`, version 1 and `DETECTION_ONLY`. The PNG is also input for
-the [desktop applications](../README.md#run-the-desktop-applications) and
+the [desktop applications](native-build.md#run-the-desktop-applications) and
 [browser example](../examples/browser/README.md). For focused checks against
 selected current products, add `--special-only --symbology QR_CODE PDF417
 GS1_DATABAR` to the [generated smoke command](#explicit-product-smoke-and-retained-failures).
@@ -595,27 +611,31 @@ read them. It is not a scanner runtime test.
 
 From the standalone checkout after installing editable `.[dev]` and building
 a current Rust-containing publication (`tools/build.py --target rust` or
-`--target all`):
-The Rust runner authenticates the complete publication before choosing the
+`--target all`), select the cohorts and scan mode. The Rust runner authenticates
+the complete publication before choosing the
 installed binary for the Python process's OS and CPU ABI. An incompatible or
 absent host-only slice fails before launch. File and streamed requests use the
 same selected binary, receipt and original timeouts. No local Rust compilation
 or toolchain is needed to launch it.
 
-Choose the cohort and enabled formats:
+These commands are alternatives. The first two select all thirteen cohorts;
+the latter two select the same subset with different formats enabled per scan.
 
 ```sh
+# All cohorts; only the cohort family enabled for each scan.
 .venv/bin/python tools/test.py --suite quality
-.venv/bin/python tools/test.py --suite quality-qrcode quality-pdf417 quality-gs1databar --jobs 1
-.venv/bin/python tools/test.py --suite quality-qrcode-allEnabled quality-pdf417-allEnabled quality-gs1databar-allEnabled --jobs 1
-.venv/bin/python tools/test.py --suite quality-allEnabled --jobs 1 --persistent-test-data \
-  --frozen-nonretail /path/to/prior/results.json
+# All cohorts; all families enabled for each scan.
+.venv/bin/python tools/test.py --suite quality-allEnabled
+# Selected cohorts; only the cohort family enabled for each scan.
+.venv/bin/python tools/test.py --suite quality-qrcode quality-pdf417 quality-gs1databar
+# Same selected cohorts; all families enabled for each scan.
+.venv/bin/python tools/test.py --suite quality-qrcode-allEnabled quality-pdf417-allEnabled quality-gs1databar-allEnabled
 ```
 
 `quality` selects all thirteen cohorts. `quality-<slug>` selects one; slugs are
 the family names lowercased with underscores removed (`EAN_UPC` → `eanupc`).
 `quality-eanupc` requests only bit `0x20000`; `quality-eanupc-allEnabled` searches
-all twelve families (`0x7ee70`) on the same retail inputs. EAN-13, EAN-8, UPC-A
+all thirteen families (`0xfee70`) on the same retail inputs. EAN-13, EAN-8, UPC-A
 and UPC-E are subtypes, not independent quality selectors.
 `quality-qrcode` requests `0x200` and `quality-pdf417` requests `0x800`.
 Use their `-allEnabled` forms on the same cohorts to search all families.
@@ -652,6 +672,11 @@ quality accepts `--cache-root` or `--frozen-nonretail RESULTS_JSON`. The latter
 authenticates selected seed-zero producer14/default-profile nonretail manifests
 from the named prior report, without regenerating or modifying them. EAN/UPC,
 ITF, QR and PDF417 always use their current recipes.
+
+```sh
+.venv/bin/python tools/test.py --suite quality-allEnabled --jobs 1 --persistent-test-data \
+  --frozen-nonretail /path/to/prior/results.json
+```
 
 The full ordinary lane scans **14,000 images**: one
 **2,000-image** EAN/UPC cohort, and **1,000** images each for the other twelve

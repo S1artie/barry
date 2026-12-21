@@ -10,6 +10,11 @@ library, not prerequisites for opening a scanner from a built artifact.
 
 Run commands from this public repository root. `tools/build.py` is the single meta-build entrypoint; Cargo/cargo-zigbuild, Maven and PyInstaller remain its delegated build tools, not competing full-build systems. Builds never search a parent workspace or provision unrelated dependencies. For direct-host builds, the sole automatic setup exception is the pinned NDK and its package-required agreement when Android native products are selected. Source installation, other explicit provisioning, product builds and functional tests remain separate direct-host actions. Source build success, binary inspection and actual runtime scanning are separate evidence. **Independent teaching examples are never compiled by `build.py`, including `--target all`; see [their index](../examples/README.md).** Full-build protocol/regression consumers live under `tools/consumers/`.
 
+- [Build prerequisites](#build-prerequisites)
+- [Setup and complete build](#setup-and-complete-build)
+- [Maintained Docker full build](#maintained-docker-full-build)
+- [Targets and outputs](#targets-and-outputs)
+
 ## Products and capabilities
 
 Every maintained target exposes thirteen families under options contract 6.
@@ -21,7 +26,7 @@ products; it is independent of JNI12 and the other compatibility contracts.
 Capability `0xfee70` (1044080) covers IDs 5–7, 10–12 and 14–20; IDs 1–4,
 8–9 and 13 are retired. The old standalone MicroPDF417 bit (`0x1000`)
 is rejected; use `PDF417` (ID 12, `0x800`) with its Micro subtype instead.
-See the [complete family and subtype tables](../README.md#formats).
+See the [complete family and subtype tables](barcode-formats.md#format-and-subtype-selection).
 
 `BarrySymbologySelection` is passed by value: ten 32-bit words, 40 bytes,
 4-byte alignment. In byte-offset order (`0, 4, …, 36`) the fields are
@@ -74,9 +79,10 @@ replacement build graph. It calls the same selected-venv
 `tools/build.py --target all`; direct-host provisioning and smaller targets
 below remain unchanged. Each native producer builds all eight JNI/native
 platforms and the three iOS slices, Java JARs, Android AAR, both browser modes,
-Python wheel/sdist, Swing and Flutter. Its frozen Qt GUI and Rust/C host products match
-that producer's Linux architecture. No macOS application, independent example,
-mobile application SDK or Gradle setup is part of this route.
+Python wheels and sdist, Swing and Flutter. The six Rust/C/C++ desktop product
+variants span macOS, Linux and Windows; only the frozen Qt app is Linux
+producer-local. This route does not build a frozen macOS app or independent
+examples, and does not set up mobile application SDKs or Gradle.
 
 ### Build and install into this checkout
 
@@ -120,16 +126,16 @@ verifies both archives, checks the exact selection against the host checkout's
 source and Cargo configuration, and verifies the report when tests were requested.
 It installs the proof generation at its original ID in `build/releases/` and
 commits the selection by publishing `dist/publication.json` last. A conflicting
-Independent product proofs and staged copies are verified in parallel up to
-the executing process's CPU count, capped by Linux affinity and quota. Shared
-native/Wasm/Flutter checks and the final installation still have a barrier.
 generation or test-run ID, or an incompatible checkout/configuration, fails
 without replacing the previous selection. Errors before commit restore the old
 products and reports; if restoration itself fails, the error names the preserved
-backup. A validated suite failure or error installs only a new diagnostic run
-and returns its status. Container builds preserve prior report history; save
-anything else you want to keep from the old `dist/` before a successful
-replacement. The raw archive is temporary on this route.
+backup. Container builds preserve prior report history; save anything else you
+want to keep from the old `dist/` before a successful replacement. The raw
+archive is temporary on this route.
+
+Independent product proofs and staged copies are verified in parallel up to
+the executing process's CPU count, capped by Linux affinity and quota. Shared
+native/Wasm/Flutter checks and the final installation still have a barrier.
 
 ### Native worker and privilege selection
 
@@ -280,6 +286,12 @@ in the same offline invocation as compilation. `all` runs unit, generated and
 integration, including generated Rust/C/ctypes/Java and both Wasm consumers and
 mandatory named cases. It excludes developer and quality campaigns.
 
+The checkout commands stream test output and report the verdict and report
+location. Open `dist/tests/<run-id>/test-results.html` for phase timings,
+diagnostics and rerun commands. On a failed suite (exit 1) or runner error
+(exit 2), only diagnostics are installed; the previous release stays selected.
+See [container test reports and selectors](testing.md#docker-functional-builds).
+
 For direct Buildx, pass a JSON selector array, for example
 `--build-arg 'TEST_SUITES_JSON=["all"]'`; omitting it is equivalent to `[]`.
 Keep the matching native builder/platform, its ARM-only entitlement where
@@ -315,7 +327,8 @@ staged release is still authenticated in a fresh process with staged tools and
 custody before export. The raw archive contains no test reports. It
 contains the proof closure, not a source or test replay workspace: it excludes
 the checkout, installed tools, caches and logs. Product notices remain included,
-and the host products and frozen GUI still match the producer's Linux architecture.
+and the frozen Qt GUI matches the producer's Linux architecture. Keep downloads
+from different producers separate rather than merging their products.
 
 For product-only consumption of a download from a trusted source, extract the
 product archive into a new directory and read its `README.md`:
@@ -357,46 +370,41 @@ Qt/PySide/FFmpeg corresponding-source/replacement obligations; all
 
 ## Explicit provisioning
 
-Use the target-specific [build prerequisites](../README.md#build-prerequisites):
-Python3.12+ with venv/pip and C11/C++17-capable host `cc`/`c++` (or `CC`/`CXX`).
-Only independent C/C++ examples need CMake3.20+. For iOS products install
-[native llvm-lipo](#installing-llvm-lipo-for-ios-builds) before provisioning.
-Frozen `desktop`/`all` requires the selected interpreter's exact upstream
-source/notice closure; explicit provisioning resolves official final CPython
-releases >=3.12.0 without per-patch pins. Freezer and dependency-wheel compatibility
-remain separate prerequisites. Java/Android selections need one JDK17+ for
-compilation, strict doclint and runtime checks; output retains `--release 8` and
-class-file major52, without a second installed JDK8. Wasm needs stable Node20.0.0+
-(maintained LTS recommended; newer stable releases accepted). Compatible npm on
-PATH is needed for explicit package provisioning, not provisioned offline builds.
-Non-Wasm product builds require neither Node nor npm. macOS freezing also needs
-`codesign`. Android-selected build/provision entrypoints discover NDK27.2.12479018
-(r27c), or download its SHA256-pinned official Darwin/Linux-x86_64 archive and accept
-only its package-required agreement. Mac arm64 hosts must be able to execute the
-NDK's `darwin-x86_64` tools. Full Android SDK/Gradle and Xcode/authorized Apple
-SDK/signing/runtime inputs remain separate application-consumer prerequisites.
+### Build prerequisites
 
-Use the selected virtualenv's interpreter for provisioning: older system Python is rejected before loading toolchain modules. Node is discovered on PATH unless optional `BARRY_NODE` selects it explicitly; an invalid override fails without PATH fallback. Admission requires stable Node20.0.0 or newer, while browser custody authenticates the exact observed version, executable, libraries and host. Upgrading Node requires explicit browser reprovisioning and fresh prepared commands, not source edits or a weaker version-only receipt.
+- **Producer:** macOS arm64 or case-sensitive glibc Linux x86_64/arm64. Intel
+  macOS, Rosetta producer processes and Windows are not supported producers.
+- **Host tools:** Python 3.12+ with venv and pip, and C11/C++17-capable `cc`/`c++`
+  (or `CC`/`CXX`). Independent C/C++ examples also need CMake 3.20+.
+- **iOS slices (`ios`, `native`, `flutter`, `all`):** install native
+  [llvm-lipo 23.1.1+ with AArch64 and X86 support](#installing-llvm-lipo-for-ios-builds)
+  before provisioning. Barry does not install or compile LLVM.
+- **Java and Android:** one JDK 17+ for compiling, strict doclint and runtime
+  checks. Java 8 is the bytecode/API target, not a second JDK. See
+  [JDK and Android NDK discovery](#jdk-and-android-ndk-discovery). Mac arm64 must
+  be able to execute the NDK's `darwin-x86_64` tools; Linux arm64 needs the
+  [confined Android host-tool setup](#official-android-tools-on-linux-arm64)
+  before NDK or agreement changes. The full Android SDK/Gradle and authorized
+  Xcode/Apple SDK, signing and runtime inputs are separate app-consumer needs.
+- **Wasm and Flutter:** stable Node 20.0.0+ (a maintained LTS is recommended)
+  and compatible npm for explicit package provisioning. Already-provisioned
+  offline builds do not need npm. Node packages browser glue; it is not a
+  scanner runtime dependency. See [browser custody](#browser-custody) for
+  discovery, reprovisioning and Playwright engines; actual browser execution
+  additionally needs appropriate host libraries.
+- **Frozen Qt (`desktop`, `all`):** the selected interpreter's exact upstream
+  [source and notice closure and desktop libraries](#desktop-os-notice-and-source-inputs).
+  Provisioning resolves official final CPython releases >=3.12.0 without
+  per-patch pins; compatible freezer and dependency wheels are separately
+  required. macOS also needs `codesign`. Displayed Linux tests require a display
+  or Xvfb with xauth. [Licensing holds](#licensing-and-authorization-boundaries)
+  are not cleared by notice acquisition.
+- **Pinned tools:** use [scoped provisioning](#scoped-provisioning-and-tool-custody)
+  for Rust and threaded Wasm toolchains, native cross-tools, Maven and Python
+  packaging. The [test prerequisites](testing.md#explicit-prerequisites) also
+  cover GUI/Node unit dependencies and the writers supplied through `.[dev]`.
 
-Shared Python runtime authentication uses `LIBDIR` and `INSTSONAME` from the
-selected interpreter's `sysconfig` (`LDLIBRARY` only when `INSTSONAME` is absent).
-Ubuntu's versioned runtime, such as `libpython3.14.so.1.0`, does not require an
-unversioned development symlink. macOS framework runtimes retain their framework
-path; a missing configured runtime remains an error.
-
-Java setup/build uses `JAVA_HOME` when set; an invalid override fails without
-PATH fallback. Otherwise it follows symlinks from `javac`, then `java` on PATH,
-and selects the first home with a JDK `release` file and both `bin/java` and
-`bin/javac`. If PATH only exposes macOS launcher stubs, discovery falls back
-to `/usr/libexec/java_home -F` and checks the returned home for the same files.
-All build tools, including Maven, use the selected home. JDK17+ remains
-required. Set `JAVA_HOME` explicitly if discovery fails or selects a different
-JDK than you want. Discovery installs nothing.
-
-Installed-tool inventories retain symlink identities and hash resolved regular
-targets when present. Distribution JDK `lib/src.zip` links may point into an
-uninstalled optional source package; provisioning records those dangling links
-without requiring that package. Required compiler/runtime files remain required.
+### Setup and complete build
 
 The following clean-checkout sequence assumes all administrator-managed OS and
 authorized inputs are already installed. Replace the absolute paths. Before
@@ -420,12 +428,22 @@ and [licensing review](#licensing-and-authorization-boundaries) below.
 # Optional offline NDK archive input: --ndk-archive /absolute/android-ndk-r27c-HOST.zip
 .venv/bin/python tools/provision_native.py --browser
 
-# Checks/tests stay offline; Android-selected builds alone may perform required NDK setup.
+# Offline source audit and build; Android alone may perform required NDK setup.
 .venv/bin/python tools/check_release.py
-.venv/bin/python tools/test.py --suite unit
 .venv/bin/python tools/build.py --target all
-.venv/bin/python tools/test.py --suite all --publication "$PWD/dist/publication.json"
 ```
+
+Run functional tests separately using the [suite runner](testing.md#suite-runner).
+For only the Flutter path package:
+
+```sh
+.venv/bin/python tools/provision_native.py --scope flutter
+.venv/bin/python tools/build.py --target flutter
+```
+
+Assembly needs native and Wasm producer tools, not Flutter, Xcode, CocoaPods,
+a JDK or Qt. The [detached Flutter consumer](../tools/consumers/README.md#detached-flutter-app)
+uses its own provisioned Flutter SDK.
 
 For an environment with all dependencies and packaging tools already provisioned,
 refresh both editable distributions explicitly offline:
@@ -435,12 +453,31 @@ refresh both editable distributions explicitly offline:
   -e . -e ./apps/barry-python-gui
 ```
 
-The runtime is installed through setuptools's standard `src/python/src/barry` package layout;
-do not substitute a runtime `PYTHONPATH` addition. The language source roots are
-`src/rust`, `src/java`, `src/wasm`, `src/python`, and `src/flutter`; generated products retain
-their `dist/native` and tool-installation `.tools/native` paths.
+Use the selected virtualenv interpreter. Editable refresh is contributor setup,
+not a build/test action; do not inject runtime sources into `PYTHONPATH`.
+See the [source guide](source-guide.md) for the editable layout.
+For setup failures, see [browser custody](#browser-custody) and
+[desktop notice acquisition](#desktop-os-notice-and-source-inputs).
 
-NDK selection prefers a suitable `ANDROID_NDK_HOME` or `ANDROID_NDK_ROOT`,
+### JDK and Android NDK discovery
+
+Java setup/build uses `JAVA_HOME` when set; an invalid override fails without
+PATH fallback. Otherwise it follows symlinks from `javac`, then `java` on PATH,
+and selects the first home with a JDK `release` file and both `bin/java` and
+`bin/javac`. If PATH only exposes macOS launcher stubs, discovery falls back
+to `/usr/libexec/java_home -F` and checks the returned home for the same files.
+All build tools, including Maven, use the selected home. JDK17+ remains
+required. Set `JAVA_HOME` explicitly if discovery fails or selects a different
+JDK than you want. Discovery installs nothing.
+
+Installed-tool inventories retain symlink identities and hash resolved regular
+targets when present. Distribution JDK `lib/src.zip` links may point into an
+uninstalled optional source package; provisioning records those dangling links
+without requiring that package. Required compiler/runtime files remain required.
+
+Android-selected build and provisioning commands reuse NDK27.2.12479018 (r27c)
+or acquire the SHA256-pinned official host archive. NDK selection prefers a
+suitable `ANDROID_NDK_HOME` or `ANDROID_NDK_ROOT`,
 then `ndk/27.2.12479018` under existing `ANDROID_HOME`, `ANDROID_SDK_ROOT` or
 Android Studio default SDK roots (`~/Library/Android/sdk`, `~/Android/Sdk`),
 then `.tools/native/android-ndk` or `.tools/native/android-ndk-27.2.12479018`.
@@ -657,6 +694,10 @@ is linked into the delivered Barry binaries.
 
 ### Browser custody
 
+Node is discovered on PATH unless `BARRY_NODE` selects an explicit executable.
+An invalid override fails without fallback. Upgrading Node requires explicit
+browser reprovisioning and fresh prepared commands.
+
 Browser preparation reads the shared schema3 Playwright/engine recipe and records a single current-host schema1 receipt under `.tools/browser-runtime/receipt.json`. Its `recipe` SHA256/size binds the recipe's exact bytes; `closure` retains `closure_version: 2`, actual Node version/executable/library/OS facts, npm packages and complete engine identities. No installed hashes, absolute paths or OS identities are written back to the tracked recipe. The shared Node floor and upstream artifact checksums remain in `tools/native-provision.json`; npm/Cargo lockfiles remain authoritative and unchanged by preparation.
 
 Missing, stale or wrong-host receipts fail before Node execution during offline authentication. Run `.venv/bin/python tools/provision_native.py --browser` explicitly, then create fresh prepared commands. Only successful explicit provisioning can replace a structurally valid stale receipt; malformed or unknown-schema receipts fail without acquisition or overwrite. Preserve and resolve the invalid file before retrying explicit preparation. No old checked-in host inventory is imported, and another machine's receipt is never a fallback. If the recipe changes after a command loads it, restart the command; cached recipe choices cannot authorize changed bytes. See [browser library](browser-library.md#portable-browser-provisioning-and-authentication).
@@ -726,7 +767,61 @@ deployment minima. LLVM lipo and Python plist packaging produce the XCFramework.
 
 Final macOS/iOS application links may separately use authorized Apple SDKs. They must not replace the SDK-free Barry libraries under test. System allocator/thread/clock/math/TLS/unwinder implementations remain operating-system responsibilities, not Barry-provided replacements or unresolved-import bypasses. Toolchain declaration licensing is distinct from source export; see [licensing](licensing.md).
 
+## Library release version
+
+Barry's public library releases start at `1.0.0`. Every product selected by
+one build shares the `major.minor.patch` version in `[workspace.package]` in
+`Cargo.toml`. From the public project root, maintainers use:
+
+```sh
+python3 tools/release_version.py check
+python3 tools/release_version.py set X.Y.Z  # Replace X.Y.Z with the chosen version.
+```
+
+Choose a major increment for an incompatible public change, a minor increment
+for backward-compatible additions, and a patch increment for compatible fixes.
+There are no automatic increments. The `set` argument and package versions use
+bare `X.Y.Z`, with no prefix or release suffix.
+
+Before running `set`, insert `## vX.Y.Z` as the first release heading below the
+`## Next` section in [CHANGELOG.md](../CHANGELOG.md). Move the notes included in
+the release into that chapter and keep `Next` for later work. Use column-zero
+level-two headings for `Next` and all releases. `set` refuses to write version
+files if the first release heading does not match the requested version, and
+never edits the changelog. `check` does not require the changelog.
+
+`set` updates the authority and its checked ecosystem projections; it does not
+tag, upload or authorize publication. A Java API change still needs explicit
+review of its sealed signatures.
+
+The release version identifies the library; a generation identifies one build
+transaction. Two builds of the same release have different timestamp/UUID
+generation IDs and separate proofs. Application versions and store build
+counters are separate.
+
 ## Offline build graph
+
+### Targets and outputs
+
+Select a target with `.venv/bin/python tools/build.py --target TARGET`.
+Paths below are relative to `dist/`; use its generated README for the exact
+selection, license and notice paths, integration commands and library version.
+
+| Target | Products |
+| --- | --- |
+| `rust` | `rust/<platform>/`: standalone `libbarry.rlib` and Rust/C/C++ controls for six desktop process ABIs; matching C libraries, headers and link settings under `native/<platform>/` |
+| `native` | `native/`: eight desktop/Android C/JNI platforms plus the three-slice `ios/Barry.xcframework` and archive |
+| `ios` | `native/ios/Barry.xcframework`, archive and three static slices |
+| `android` | `android/barry-<version>.aar`, with two JNI ABIs and Prefab, plus `android/native/` |
+| `java` | `java/{all,android,linux,macos,windows}/`: alternative runtime JARs and consumer POMs; `java/common/` holds shared sources, Javadoc and notices. The build also supplies the protocol consumer and installs all five coordinates into the configured local Maven repository. |
+| `wasm` | `wasm/`: complete serial/threaded browser and worker package |
+| `flutter` | `flutter/`: installable path package with seven desktop/Android shared libraries, two iOS arm64 archives, a native owner hook and the complete browser tree |
+| `python` | `python/`: six macOS/Linux/Windows wheels with bundled libraries and a local source archive; matching `native/` proof inputs |
+| `desktop` | `desktop/barry-python-gui.app` (macOS), or `desktop/barry-python-gui/` and its archive (Linux), bundling the host library |
+| `java-gui` | `java-gui/barry-java-gui.jar` and sibling `java-gui/lib/barry-all-<version>.jar` |
+| `all` | Exactly `rust`, `native`, `java`, `android`, `wasm`, `python`, `desktop`, `java-gui` and `flutter` |
+| `clean` | Remove disposable compilation output and unrecorded caches; preserve sealed releases and installed dependencies |
+| `clean-all` | **Destructive:** empties `build/` and `dist/`, including products, logs, receipts and generated test data. See [cleanup boundaries and dry run](#cleaning-disposable-build-state). |
 
 ```sh
 .venv/bin/python tools/build.py --target rust
@@ -747,8 +842,10 @@ Final macOS/iOS application links may separately use authorized Apple SDKs. They
 `native` defaults to eight JNI platforms plus iOS. `--native-targets` is accepted
 only with `--target native`; duplicate or unknown keys fail. `rust` stages
 the matching native desktop libraries before building controls for macOS, Linux
-and Windows, for x86_64 and ARM64. `--rust-host-only` is valid only with standalone
-`--target rust`. Both Rust modes publish `native` alongside `rust`. An explicit
+and Windows, for x86_64 and ARM64. Provision that matrix with `--scope rust`.
+For producer-only development, provision `--scope rust-host-only`; the matching
+build flag is valid only with standalone `--target rust`. Both Rust modes publish
+`native` alongside `rust`. An explicit
 `BARRY_NATIVE_RELEASE` for standalone Rust must authenticate at exactly the
 requested scope; the build never picks up unrelated `dist` files.
 
@@ -757,7 +854,9 @@ The exact `all` selection remains `("rust", "native", "java", "android", "wasm",
 same transaction. It includes the full JNI matrix, three iOS slices, Android AAR,
 both browser modes, Python wheels and sdist, all six Rust variants, both desktop
 GUIs and Flutter package—not Flutter apps, private mobile apps or teaching examples.
-See the [target/output table](../README.md#targets-and-outputs).
+Smaller selections do not inherit full-build or test prerequisites. Targets
+without the browser closure need no Node/npm; Rust/native/Python do not need
+a JDK or Qt. For local publication and proof paths see [products and receipts](#products-and-receipts).
 
 Use `--no-publish` with `--target ios` or `--target android` when a local
 integration consumes the fresh `build_proof` paths printed by the producer.
@@ -782,7 +881,10 @@ class may still be renamed; removing its initialization can stop optimized consu
 before any scan. Verify a non-debuggable optimized release as well as minified debug
 smokes: debuggable R8 builds disable optimization and obfuscation.
 
-`python` creates an audited source archive and a private wheel template with
+Provision Python packaging and the six desktop native targets with
+`tools/provision_native.py --scope python`. No Android/iOS SDK, JDK or Qt is
+needed. Packaging pins are build 1.3.0, setuptools 84.1.0, packaging 25.0 and
+pyproject-hooks 1.2.0. `python` creates an audited source archive and a private wheel template with
 `-m build --no-isolation` and `PIP_NO_INDEX=1`. It projects the six desktop
 libraries and their notices into six `py3-none-<platform>` wheels. `all` reuses
 its already-selected native outputs; a standalone Python build can use
@@ -794,6 +896,34 @@ install `barry`, its ctypes CLI, `py.typed` and the matching ABI16 library.
 the GUI package, entrypoint and Pillow/PySide6 requirements.
 
 Desktop needs only the host C library and Python/Qt, not Java or a JNI matrix. macOS emits `dist/desktop/barry-python-gui.app`; Linux emits `dist/desktop/barry-python-gui/` and `dist/desktop/barry-python-gui.tar.gz`. Packaging audits actual Qt/FFmpeg members and rejects GPL/nonfree configurations; notice/source/replacement obligations remain separate from that technical audit. Native library bytes are restored after freezing and only the outer Mac app is ad-hoc signed. This is not notarization or physical-camera proof.
+
+### Build feedback and external parallelism
+
+Build and provisioning progress goes to stderr: stages are announced before
+work, commands are shell-quoted, and `ok!` or `failed!` records the outcome.
+Failures keep their original diagnostics; build command output stays in
+`build/logs/<generation>/`. Stdout retains machine-readable build results.
+Cached downloads are identified and authenticated rather than reported as new.
+
+Cargo already compiles independent dependencies in parallel. Single-target
+and explicitly serial builds use Cargo's default or the supplied
+`CARGO_BUILD_JOBS`; explicit allocations are recorded with the commands.
+
+```sh
+CARGO_BUILD_JOBS=4 .venv/bin/python tools/build.py --target rust
+.venv/bin/python tools/build.py --target all --serial
+```
+
+After preflight, `all` can overlap up to two independent product stages under
+one release lock. Native and Wasm can start together; consumers wait for their
+authenticated inputs, and Java/Swing reserve exclusive Maven windows. The
+executing worker, including a container, determines CPU capacity. A one-CPU
+worker runs serially; overlapping stages each get at most half the worker's
+Cargo capacity, capped by `CARGO_BUILD_JOBS` if set. Progress on stderr identifies
+each active lane. After builds finish, independent proof and staged-copy checks
+can run up to the process's CPU capacity; shared-input checks and atomic
+publication still have barriers. `--serial` makes both build and verification
+sequential.
 
 ## Cleaning disposable build state
 
@@ -864,6 +994,12 @@ them or treating cleanup as renewed runtime/quality qualification.
 
 Prepare these inputs before selecting `desktop` or `all`; the build is not an
 administrator package installer or a corresponding-source downloader.
+
+Shared Python runtime authentication uses `LIBDIR` and `INSTSONAME` from the
+selected interpreter's `sysconfig` (`LDLIBRARY` only when `INSTSONAME` is absent).
+Ubuntu's versioned runtime, such as `libpython3.14.so.1.0`, does not require an
+unversioned development symlink. macOS framework runtimes retain their framework
+path; a missing configured runtime remains an error.
 
 Install Linux GUI OS dependencies explicitly before freezing, following
 [Qt's Linux requirements](https://doc.qt.io/qt-6/linux-requirements.html).
@@ -1034,15 +1170,7 @@ Choose the Rust control for the consuming **process ABI**, not the producer or
 physical CPU. Run it from `dist/rust/<platform>/`. The shared C control takes
 `--library ABSOLUTE_PATH` before its normal options; use the matching shared
 library under `dist/native/<platform>/`. Windows keeps its static archive
-separate from the import libraries. The Python GUI executable is
-`dist/desktop/barry-python-gui.app/Contents/MacOS/barry-python-gui` on macOS
-and `dist/desktop/barry-python-gui/barry-python-gui` on Linux. Launch Swing with
-`java -jar dist/java-gui/barry-java-gui.jar IMAGE`, retaining the sibling
-`dist/java-gui/lib/barry-all-<version>.jar` named by its manifest; add
-`--enable-native-access=ALL-UNNAMED` on applicable modern JDKs, never on Java8.
-Installing the independent `barry-python-gui`
-distribution also exposes `barry-python-gui IMAGE` and `python -m barry_gui IMAGE`, requiring a separately selected compatible host
-library. See the [root launch commands](../README.md#run-the-desktop-applications).
+separate from the import libraries.
 
 Schema 3 native manifests/receipts declare a fixed-order `target_scope` and seal
 the root and per-result guides with the products. Schema 5 Rust proofs record
@@ -1060,6 +1188,30 @@ records, not trusted publisher signatures or runtime qualification.
 Binary audits cover Mach-O/ELF/PE/static archives, Android API24 imports and16KiB LOAD/RELRO layout, exact XCFramework membership and byte-exact simulator-slice extraction. Apple floor/undefined-import checks cannot be waived because compilation succeeded. Every declared product is audited even when a consumer requires only a subset. Preserve the complete declared release.
 
 Windows static implementations may contain COFF references to allowlisted system DLLs. Those references must match the target machine, cannot satisfy Barry's required definitions, and never turn an import-only archive into a static implementation.
+
+### Run the desktop applications
+
+```sh
+# Frozen Qt app on macOS:
+dist/desktop/barry-python-gui.app/Contents/MacOS/barry-python-gui /absolute/image.png
+# Frozen Qt app on Linux:
+dist/desktop/barry-python-gui/barry-python-gui /absolute/image.png
+# Swing, with its manifest-selected barry-all JAR in the sibling lib/:
+"${JAVA_HOME:+$JAVA_HOME/bin/}java" --enable-native-access=ALL-UNNAMED \
+  -jar dist/java-gui/barry-java-gui.jar /absolute/image.png
+# Installed Qt GUI with the matching platform wheel:
+.venv/bin/barry-python-gui /absolute/image.png
+.venv/bin/python -m barry_gui /absolute/image.png
+```
+
+Only use `--enable-native-access=ALL-UNNAMED` on Java versions that support it;
+omit it on Java 8. Keep `dist/java-gui/lib/barry-all-<version>.jar` beside the
+Swing application as its manifest specifies. See the [Swing guide](java-samples.md#swing-gui)
+and [Python desktop guide](python-desktop.md#editable-development-and-the-optional-qt-desktop)
+for individual setup. Installed Qt use needs the separate GUI distribution and
+a compatible native library; it uses the matching wheel's library unless
+explicitly overridden with `BARRY_NATIVE_LIBRARY`. Opening an image does not
+run inference; click **Detect** or **Find Regions** explicitly.
 
 ## Consume matching artifacts
 
@@ -1094,7 +1246,7 @@ to a versioned directory under your deployment base; do not select only the
 entry module or mix worker/helper generations. See the [crate guide](../src/rust/README.md)
 and [browser deployment guide](browser-library.md).
 
-Add the static XCFramework to an iOS application with **Do Not Embed**, preserve `link-settings.json`, and `import Barry`. Use counted record bytes rather than NUL-terminated Swift conversion. Complete regression consumers and commands are in [iOS tooling](../tools/consumers/ios/README.md) and [Android tooling](../tools/consumers/android/README.md); independent image-picker applications are under [examples](../examples/README.md).
+Add the static XCFramework to an iOS application with **Do Not Embed**, preserve `link-settings.json`, and `import Barry`. Use counted record bytes rather than NUL-terminated Swift conversion. Complete regression consumers and commands are in [iOS tooling](../tools/consumers/ios/README.md) and [Android tooling](../tools/consumers/android/README.md); independent still-image and live-camera applications are under [examples](../examples/README.md).
 
 ### Independent teaching examples
 
@@ -1106,8 +1258,9 @@ release. Android's [picker](../examples/android/README.md) uses Gradle 8.9,
 AGP 8.7.3 and SDK 35. The [CameraX analyzer](../examples/android/camerax/)
 has its own Gradle 9.6.0 / AGP 9.5.1 project, JDK 17, SDK 36, build-tools
 36.0.0 and CameraX 1.6.2. The library's optional CameraX compile dependency
-is not the application's camera runtime. The [iOS picker](../examples/ios/README.md)
-needs Xcode and an authorized SDK, with device signing explicit.
+is not the application's camera runtime. The [iOS camera scanner](../examples/ios/README.md)
+needs Xcode and an authorized SDK; live capture requires a rear camera, user
+permission and an explicitly signed device build.
 
 The desktop file CLIs and local pickers demonstrate explicit scanning on a
 normalized image. The live examples additionally own admission, frame identity

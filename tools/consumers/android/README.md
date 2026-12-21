@@ -67,7 +67,7 @@ while the QR comparison is explicitly UTF-8 presentation, not original QR segmen
 ITF uses ID 19 and `itfSubtype` for independent fixture truth. C and Java check all three physical subtypes, exact digits and agreeing/tested scanline counts. On the named IATA `00123` fixture they exercise nondefault `[5,5]`, maximum 4 and 0, and restoration to no limit. The C ABI16 checks cover the ten-word selection, inverted bounds with ITF disabled, rejection of old IDs 8, 9 and 13, and geometry-only ITF localization with maximum 0.
 Han Xin uses ID 20 and carries exact `payloadHex`, optional strict text, and `han_xin_info` with version, level, mask, GS1 and ordered ECI byte offsets.
 
-Public `barry_testdata` generation and public numerical vectors provide independent input truth. The writer is authenticated zint-bindings 1.2.2 (Apache-2.0) with bundled libzint 2.15.0 (BSD-3-Clause), installed by the [public dev-extra wheel setup](../../../README.md#setup-and-complete-build). The ITF baseline is count 60, seed 0 and indices 0/40/50. This app does not build Barry, install a writer, derive truth from decoded output or read private data.
+Public `barry_testdata` generation and public numerical vectors provide independent input truth. The writer is authenticated zint-bindings 1.2.2 (Apache-2.0) with bundled libzint 2.15.0 (BSD-3-Clause), installed by the [public dev-extra wheel setup](../../../docs/native-build.md#setup-and-complete-build). The ITF baseline is count 60, seed 0 and indices 0/40/50. This app does not build Barry, install a writer, derive truth from decoded output or read private data.
 
 To prepare controls before inference, follow the runnable generator instructions in [`../ios/README.md`](../ios/README.md), which also documents the manifest schema.
 

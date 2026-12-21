@@ -12,7 +12,6 @@ import crypto from 'node:crypto';
 import childProcess from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {scanOptions, validateScanOptions} from '../src/wasm/js/symbology-selection.mjs';
-import {readme as productGuide} from '../tools/package_browser.mjs';
 import {parseRequest, protocolDTO, normalizeArguments, descendants,
   validateNodeVersion, validateHostReceipt, nodeFacts} from '../tools/browser_process_consumer.mjs';
 
@@ -320,30 +319,13 @@ async function fixture(action) {
   } finally { await fs.rm(directory, {recursive: true, force: true}); }
 }
 
-test('source and delivered guide examples submit the same Micro-only profile through the selector and raw11 parser', async () => {
-  const metadata = JSON.parse(await fs.readFile(new URL('../src/wasm/package.json', import.meta.url), 'utf8'));
-  const guides = [await fs.readFile(new URL('../docs/browser-library.md', import.meta.url), 'utf8'),
-    productGuide(metadata, metadata.files).toString('utf8')];
-  await fixture(async ({raw, quads, pixels}) => {
-    for (const guide of guides) {
-      const options = JSON.parse(/^```json\n([^`]+?)\n```$/mu.exec(guide)[1]);
-      validateScanOptions('scanGray', options);
-      const selection = scanOptions(options, false);
-      assert.equal(selection.symbologyMask, 2048);
-      assert.equal(selection.pdf417SubtypeMask, 2);
-      const fields = /^```text\n([^\n]+)\n```$/mu.exec(guide)[1].split('\t');
-      assert.equal(fields.pop(), 'RAW');
-      const request = await parseRequest([...fields, raw].join('\t'), 'scan');
-      assert.deepEqual(Buffer.from(request.pixels, 'base64'), pixels);
-      assert.deepEqual([request.width, request.height, request.stride, request.budgetMs, request.maxRegions], [2, 2, 4, 500, 32]);
-      assert.deepEqual(scanOptions({symbologies: request.symbologies}, false), selection);
-      assert.equal(request.requestOptions.protocol_version, 11);
-      assert.equal(request.requestOptions.options_contract, metadata.barry.optionsContractVersion);
-      fields[14] = '1'; // supplied field 15 is the proposal count, not a search cap
-      const supplied = await parseRequest([...fields, raw, quads].join('\t'), 'decode_regions');
-      assert.deepEqual(supplied.regions, [{corners: geometry.corners}]);
-    }
-  });
+test('the npm guide selects MicroPDF417 without enabling Full or Compact PDF417', async () => {
+  const guide = await fs.readFile(new URL('../src/wasm/README.md', import.meta.url), 'utf8');
+  const options = JSON.parse(/^```json\n([^`]+?)\n```$/mu.exec(guide)[1]);
+  validateScanOptions('scanGray', options);
+  const selection = scanOptions(options, false);
+  assert.equal(selection.symbologyMask, 2048);
+  assert.equal(selection.pdf417SubtypeMask, 2);
 });
 
 test('scan/localize transmit only raw minimal final-row bytes and options, not paths', async () => {

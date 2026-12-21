@@ -151,7 +151,7 @@ Do not subtract queue age from the budget or use zero for an expired request.
 For the thirteen parent names (`EAN_UPC`, `CODE_128`, `CODE_39`, `CODE_93`,
 `ITF`, `QR_CODE`, `DATA_MATRIX`, `PDF417`, `AZTEC`, `MAXICODE`,
 `GS1_DATABAR`, `DOTCODE`, `HAN_XIN`) and their child choices, see the
-[current family/subtype table](../README.md#formats). Query the open owner
+[format selection reference](barcode-formats.md#format-and-subtype-selection). Query the open owner
 via `scanner.supported_symbologies`. Omission means all thirteen; an explicit
 `SymbologySelection(())` searches none. For MicroPDF417 only, use
 `SymbologySelection(("PDF417",), pdf417_subtypes=("MICROPDF417",))`:
@@ -226,6 +226,7 @@ without processing an image; desktop readiness uses that query, never a warmup.
 python -m barry image.png --budget-ms 5000 --participants 2 --symbologies EAN_UPC QR_CODE --ean-upc-supplement READ_IF_FOUND
 python -m barry image.png --symbologies ITF --itf-subtypes IATA_2_OF_5 --itf-min-length 5 --itf-max-length 5
 python -m barry image.png --find-regions --symbologies  # explicit empty set
+python -m barry image.png --symbologies QR_CODE --qr-subtypes MICRO_QR
 python -m barry image.png --symbologies PDF417 --pdf417-subtypes MICROPDF417
 python -m barry image.png --symbologies GS1_DATABAR --no-databar-read-linked-component
 python -m barry_gui image-or-folder --participants 2
@@ -234,8 +235,12 @@ python -m barry_gui image-or-folder --participants 2
 CLI defaults are Unlimited/all thirteen supported families/Auto (`min(2, available CPUs)`).
 Both CLIs accept `--participants N` to explicitly request any count from 1 through
 the actual available CPU count. CLI `--budget-ms 0` translates to Python `None`;
-`--symbologies` without names requests none. A current installed CLI identifies
-its actual backend as `ctypes-abi16`, `options_contract: 6`, with execution metadata.
+`--symbologies` without names requests none. A subtype flag without names
+(for example `--qr-subtypes`) explicitly excludes that family's children;
+omitting the flag enables all of them. For a Micro QR input, see the
+[focused test controls](testing.md#focused-physical-family-controls).
+A current installed CLI identifies its actual backend as `ctypes-abi16`,
+`options_contract: 6`, with execution metadata.
 
 ## Frames, coordinates and two-stage decoding
 

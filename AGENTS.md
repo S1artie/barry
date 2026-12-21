@@ -8,6 +8,7 @@ Scope: this standalone public source tree. Start with [README.md](README.md) for
 - Use standard Python installation (editable for source development). Do not add `src/python/src` or the runtime package directory to `PYTHONPATH`; only the documented source-only helper roots may be exposed as needed. Do not add an import shim or a parent-workspace fallback. Keep generated output under this checkout's `build/` by default.
 - Preserve the byte-preserving Git attributes: no LFS or text normalization.
 - Put new public non-code files in `LICENSE-ASSETS.json`; keep the standalone sdist manifest in sync where applicable. Use the [source audit](docs/release-check.md#check-and-export) for changes to the export surface.
+- Add one concise, user-facing `- ` bullet per significant change under `## Next` in [CHANGELOG.md](CHANGELOG.md). Leave the release number to the maintainer.
 
 ## Build and tool custody
 
@@ -18,7 +19,7 @@ Scope: this standalone public source tree. Start with [README.md](README.md) for
   update the authority and its package metadata and lockfile mirrors together.
   Do not edit the mirrors independently. Verify with
   `python3 tools/release_version.py check`. A bump does not authorize tagging
-  or publishing. See [Library release version](README.md#library-release-version).
+  or publishing. See [Library release version](docs/native-build.md#library-release-version).
 - Keep `tools/browser_runtime_pins.json` as the portable schema 3 browser recipe
   and the Node floor in `tools/native-provision.json`. Only explicit browser
   provisioning may write the ignored `.tools/browser-runtime/receipt.json`

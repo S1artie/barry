@@ -127,7 +127,7 @@ def main():
     app = output / "DerivedData/Build/Products" / ("Debug-" + args.sdk) / "BarryExample.app"
     if not (app / "BarryExample").is_file():
         raise ValueError("xcodebuild did not produce the expected app executable")
-    record = {"schema_version": 1, "operation": "ios-image-example-build", "command": command,
+    record = {"schema_version": 1, "operation": "ios-camera-example-build", "command": command,
               "xcframework": str(framework), "inputs": identities, "sdk_path": sdk_path,
               "sdk_minimum_deployment_target": sdk_minimum,
               "app_deployment_targets": app_targets,

@@ -204,7 +204,7 @@ class BuildReceipt:
         else:
             mode = "threads" if target == "wasm-threads" else "serial"
             self.sources.update({f"src/rust/src/execution/{mode}.rs", "src/wasm/Cargo.toml",
-                                 "src/wasm/src/lib.rs", "src/wasm/js/index.mjs", "src/wasm/package.json",
+                                 "src/wasm/src/lib.rs", "src/wasm/js/index.mjs", "src/wasm/package.json", "src/wasm/README.md",
                                  "src/wasm/js/frame-input.mjs", "src/wasm/js/barry-error.mjs",
                                  "tools/package_browser.mjs", "tools/browser/package.json", "tools/browser/package-lock.json",
                                  "tools/browser_runtime.py", "tools/native-provision.json", "tools/browser_runtime_pins.json",

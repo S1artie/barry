@@ -13,7 +13,7 @@ serial/threaded Wasm worker/helper protocol 13. The 40-byte ten-word selection,
 40-byte QR detail and 42,632-byte record stride are checked before layout-dependent calls.
 
 This maintained regression harness lives under `tools/consumers/ios`. The
-independent teaching image-picker app is documented in
+independent teaching camera scanner is documented in
 [`../../../examples/ios/README.md`](../../../examples/ios/README.md).
 
 The example links a small **unsigned Swift executable** for arm64 iOS or either
@@ -25,7 +25,7 @@ provisioning profile, entitlements and signing.
 
 ## Prepare generated controls
 
-Run from the public project root with the [dev-extra wheel installation](../../../README.md#setup-and-complete-build).
+Run from the public project root with the [dev-extra wheel installation](../../../docs/native-build.md#setup-and-complete-build).
 The thirteen families use authenticated zint-bindings 1.2.2 (Apache-2.0), with bundled
 libzint2.15.0 (BSD-3-Clause); no separate Zint CLI, writer environment variables
 or Segno is required. Use the shared generator authority rather than an

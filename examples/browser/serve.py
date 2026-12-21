@@ -29,12 +29,9 @@ def main():
     example = Path(__file__).resolve().parent
 
     class Handler(BaseHTTPRequestHandler):
-        """Serve regular files only; isolation headers cover errors and modules too."""
+        """Serve regular files only over loopback."""
         def end_headers(self):
-            """Enable explicit shared-memory workers without cross-origin resources."""
-            self.send_header('Cross-Origin-Opener-Policy', 'same-origin')
-            self.send_header('Cross-Origin-Embedder-Policy', 'require-corp')
-            self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
+            """Prevent MIME sniffing and stale files during local development."""
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Cache-Control', 'no-store')
             super().end_headers()
