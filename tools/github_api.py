@@ -71,21 +71,14 @@ class GitHub:
 
     def pages(self, path: str) -> Iterator[dict]:
         """Iterate list endpoints; never send credentials to a server-supplied Link URL."""
-        separator = "&" if "?" in path else "?"
-        endpoint = path.partition("?")[0].rsplit("/", 1)[-1]
-        wrapped = endpoint in ("jobs", "artifacts")
-        number, count = 1, 0
+        number = 1
         while True:
-            data, more = self._json("GET", f"{path}{separator}per_page=100&page={number}")
-            values = _object(data).get(endpoint) if wrapped else data
+            values, more = self._json("GET", f"{path}?per_page=100&page={number}")
             if not isinstance(values, list):
                 raise ValueError("expected a GitHub list response")
-            count += len(values)
             for item in values:
                 yield _object(item)
             if not more:
-                if wrapped and data.get("total_count") != count:
-                    raise ValueError("incomplete GitHub list response")
                 return
             number += 1
 
@@ -140,6 +133,24 @@ def _id(item: dict) -> int:
     if type(value) is not int or value <= 0:
         raise ValueError("invalid GitHub object ID")
     return value
+
+
+def producer_run(api, repository, run_id):
+    run = _object(api.get(f"actions/runs/{run_id}"))
+    if (_id(run) != run_id or run["repository"]["full_name"] != repository
+            or run["path"] != ".github/workflows/docker-build.yml"
+            or type(run["run_attempt"]) is not int or run["run_attempt"] < 1
+            or not re.fullmatch("[a-f0-9]{40}", run["head_sha"])):
+        raise ValueError("Expected the selected Docker full build in this repository")
+    return run
+
+
+def require_tag(run, repository, tag, sha):
+    # The REST head_branch can be null for tags. Both callers also check the exact Actions ref.
+    if (run["event"] != "push" or run["head_repository"]["full_name"] != repository
+            or run["head_branch"] not in (None, tag) or run["head_sha"] != sha
+            or run["status"] not in ("waiting", "in_progress") or run["conclusion"] is not None):
+        raise ValueError("Expected the active tagged producer at the selected commit")
 
 
 def resolve_tag(api: GitHub, tag: str) -> str:

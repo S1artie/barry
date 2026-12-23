@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Barry contributors
 """Offline manual consumer selection and tagged deployment authorization."""
-import hashlib
 from pathlib import Path
 import sys
 import unittest
@@ -11,7 +10,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 
 from github_review import authorize, review_history
-from github_sdk_plan import plan, request_bytes
+from github_sdk_plan import plan
 
 
 REPOSITORY = 'owner/repo'
@@ -24,7 +23,7 @@ DISPATCH = dict(GITHUB_REPOSITORY=REPOSITORY, GITHUB_REF='refs/tags/' + TAG, GIT
 
 
 class Actions:
-    """Two same-commit runs, one waiting for review. Only read endpoints exist."""
+    """Only the Docker producer and deployment settings exist, with no SDK run."""
 
     def __init__(self):
         repo = dict(full_name=REPOSITORY)
@@ -35,9 +34,6 @@ class Actions:
 
     def get(self, path):
         return self.documents[path]
-
-    def pages(self, path):
-        return iter(self.documents[path])
 
 
 class ConsumerSelectionTests(unittest.TestCase):
@@ -95,9 +91,6 @@ class DeploymentTests(unittest.TestCase):
     def setUp(self):
         api = self.api = Actions()
         self.candidate = dict(repository=REPOSITORY, run_id=123, attempt=3, sha=SHA, version='1.1.3', tag=TAG, pin=PIN)
-        self.request = plan(api, DISPATCH)
-        self.sdk = dict(api.producer, id=246, run_attempt=1, event='workflow_dispatch', status='completed',
-                        conclusion='success', path='.github/workflows/sdk-acceptance.yml')
         self.required = dict(type='required_reviewers', prevent_self_review=True,
                              reviewers=[dict(type='User', reviewer=dict(id=9))])
         target = dict(id=567, name='github-release')
@@ -105,38 +98,24 @@ class DeploymentTests(unittest.TestCase):
                                 deployment_branch_policy=dict(protected_branches=False, custom_branch_policies=True))
         self.policies = dict(total_count=1, branch_policies=[dict(type='tag', name='v*.*.*')])
         self.review = dict(environments=[target], state='approved', user=dict(id=9, type='User'),
-                           comment='clearance=approved producer=123/3 sdk=246/1')
-        self.history = [dict(self.review, comment='clearance=approved producer=123/1 sdk=246/1'),
+                           comment='clearance=approved producer=123/3')
+        self.history = [dict(self.review, comment='clearance=approved producer=123/1'),
                         dict(self.review, state='rejected', comment='earlier attempt')]
-        consumers = ['acceptance-{host}-{hardware}-{route}'.format(**row) for row in self.request['targets']]
-        self.jobs = [dict(name=name, run_id=246, run_attempt=1, head_sha=SHA, status='completed', conclusion='success')
-                     for name in ['plan', 'gate', *consumers]]
-        self.artifacts = [self.evidence(self.request)] + [dict(name=name, expired=False, size_in_bytes=450)
-                                                        for name in consumers]
         api.documents.update({
             'actions/runs/123/approvals': self.history,
             'environments/github-release': self.environment,
             'environments/github-release/deployment-branch-policies': self.policies,
-            'actions/runs/246': self.sdk,
-            'actions/runs/246/attempts/1/jobs': self.jobs,
-            'actions/runs/246/artifacts': self.artifacts,
         })
         self.previous = review_history(api, 123)
         self.history.reverse()
         self.history.insert(1, self.review)
         api.producer['status'] = 'in_progress'
 
-    @staticmethod
-    def evidence(data):
-        raw = request_bytes(data)
-        return dict(name='requested.json', size_in_bytes=len(raw), expired=False,
-                    digest='sha256:' + hashlib.sha256(raw).hexdigest())
-
     def check_denied(self, record, **changes):
         with patch.dict(record, changes), self.assertRaises(ValueError):
             authorize(self.api, self.candidate, self.previous)
 
-    def test_must_add_just_one_new_review_regardless_of_history_order(self):
+    def test_one_fresh_approval_without_an_sdk_run_regardless_of_history_order(self):
         authorize(self.api, self.candidate, self.previous)
         stale = review_history(self.api, 123)
         with self.assertRaises(ValueError):
@@ -156,9 +135,9 @@ class DeploymentTests(unittest.TestCase):
         for state in ('pending', 'rejected', 'cancelled', 'expired', 'bypassed'):
             with self.subTest(state=state):
                 self.check_denied(self.review, state=state)
-        for comment in ('', 'approve', 'sdk=246/1', 'clearance=denied producer=123/3 sdk=246/1',
-                        'clearance=approved producer=123/2 sdk=246/1', 'clearance=approved producer=123/3 sdk=246/0',
-                        'clearance=approved producer=123/3 sdk=246/1\nnot cleared'):
+        for comment in ('', 'approve', 'sdk=246/1', 'clearance=denied producer=123/3',
+                        'clearance=approved producer=123/2', 'clearance=approved producer=124/3',
+                        'clearance=approved producer=123/3 sdk=246/1', 'clearance=approved producer=123/3\nnot cleared'):
             with self.subTest(comment=comment):
                 self.check_denied(self.review, comment=comment)
         self.check_denied(self.review, environments=[])
@@ -183,36 +162,10 @@ class DeploymentTests(unittest.TestCase):
         self.required['prevent_self_review'] = False
         authorize(self.api, self.candidate, self.previous)
 
-    def test_only_the_active_producer_and_current_successful_tag_dispatch_qualify(self):
-        for run in (self.api.producer, self.sdk):
-            for field, value in (('repository', dict(full_name='fork/repo')), ('head_repository', dict(full_name='fork/repo')),
-                                 ('head_sha', 'c' * 40), ('head_branch', 'main'), ('path', '.github/workflows/other.yml'),
-                                 ('id', 888), ('event', 'pull_request'), ('run_attempt', 2), ('status', 'waiting'),
-                                 ('conclusion', 'cancelled'), ('conclusion', 'timed_out'), ('conclusion', 'failure')):
-                with self.subTest(run=run['id'], field=field, value=value):
-                    self.check_denied(run, **{field: value})
-
-    def test_incomplete_gate_matrix_or_missing_independent_evidence_blocks_release(self):
-        for job in self.jobs[:3]:
-            with self.subTest(name=job['name']):
-                self.check_denied(job, conclusion='skipped')
-                self.check_denied(job, status='in_progress')
-                self.check_denied(job, run_attempt=2)
-                self.check_denied(job, name='unrelated')
-        for item in self.artifacts[:2]:
-            self.check_denied(item, expired=True)
-            self.check_denied(item, size_in_bytes=0)
-        for path, rows in (('actions/runs/246/attempts/1/jobs', self.jobs), ('actions/runs/246/artifacts', self.artifacts)):
-            for changed in (rows[1:], rows[:1] + rows[2:], rows[:-1], rows + rows[:1]):
-                with self.subTest(path=path, count=len(changed)):
-                    self.check_denied(self.api.documents, **{path: changed})
-
-    def test_request_must_attest_exact_producer_attempt_pin_and_downloads(self):
-        for field, value in (('producer_run_id', 124), ('producer_attempt', 2), ('producer_sha', 'c' * 40),
-                             ('release', '1.1.2'), ('release', '1.1.3-202612231345-aaaaaaa-testsFailed'),
-                             ('checksums_sha256', 'd' * 64), ('sdk_run_id', 245), ('sdk_attempt', 2),
-                             ('sdk_ref', 'refs/heads/' + TAG), ('targets', self.request['targets'][:-1])):
-            with self.subTest(field=field):
-                altered = dict(self.request, **{field: value})
-                self.check_denied(self.artifacts[0], **self.evidence(altered))
-        self.check_denied(self.artifacts[0], digest=None)
+    def test_only_the_active_tagged_producer_qualifies(self):
+        for field, value in (('repository', dict(full_name='fork/repo')), ('head_repository', dict(full_name='fork/repo')),
+                             ('head_sha', 'c' * 40), ('head_branch', 'main'), ('path', '.github/workflows/other.yml'),
+                             ('id', 888), ('event', 'pull_request'), ('run_attempt', 2), ('status', 'waiting'),
+                             ('conclusion', 'cancelled'), ('conclusion', 'timed_out'), ('conclusion', 'failure')):
+            with self.subTest(field=field, value=value):
+                self.check_denied(self.api.producer, **{field: value})

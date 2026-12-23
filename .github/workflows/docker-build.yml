@@ -181,7 +181,7 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ needs.build.outputs.commit }}
-      - name: Verify review, acceptance and original downloads before publishing
+      - name: Verify producer, release approval and original downloads before publishing
         env:
           GH_TOKEN: ${{ github.token }}
           BARRY_RELEASE_ENABLED: ${{ vars.BARRY_RELEASE_ENABLED }}

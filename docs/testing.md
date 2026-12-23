@@ -251,8 +251,8 @@ dispatch on a tag), or a green suite alone never authorizes publication.
 
 1. Protect release tags with rulesets. Restrict creation to authorized
    maintainers tagging reviewed commits; forbid updates, deletions and
-   bypass. Review the workflows and tools on those commits. Restrict access
-   to the disposable SDK runners and authorize their inputs separately.
+   bypass. Review the workflows and tools on those commits. The Docker build
+   and publisher use GitHub-hosted Linux x86_64 runners only.
 2. Pre-create the `github-release` environment. Under **Deployment branches
    and tags** select only one **Tag** rule, `v*.*.*`, and no branches.
    Configure **Required reviewers** with the individual maintainers allowed
@@ -278,42 +278,26 @@ dispatch on a tag), or a green suite alone never authorizes publication.
    original downloads, overview links and all 12 checksum entries. Verify
    the SHA-256 of `barry-distribution-X.Y.Z-SHA256SUMS` against the **build
    summary**, not a digest derived solely from the downloads.
-2. While the producer is waiting, manually dispatch [Detached SDK acceptance](#independent-final-download-acceptance)
-   on that exact protected tag. From this repository, with `PRODUCER_RUN`
-   and `PIN` set to the Docker run ID and trusted lowercase list digest,
-   for example:
-
-   ```sh
-   gh workflow run sdk-acceptance.yml --ref v1.1.3 -f run="$PRODUCER_RUN" -f release=1.1.3 -f pin="$PIN"
-   ```
-
-   Review that run's `requested.json`: check repository, producer ID,
-   attempt, commit, version, checksum pin and all targets. Require success
-   for every consumer, its retained evidence and the `gate` job on that
-   same SDK run and attempt. Check all separately required physical-device,
-   runtime, camera, IDE and other observations. Unexecuted targets, missing
-   evidence or unresolved failures are not passes.
-3. Complete the [source and release checks](release-check.md), product and
+2. Complete the [source and release checks](release-check.md), product and
    provenance review and redistribution clearance for these exact bytes,
    including third-party grants, notices and corresponding-source duties.
    In particular the Zig-bundled Apple `libSystem.tbd` grant remains
    unresolved unless independently cleared. A copied notice, a technical
    pass or the approval comment cannot resolve a hold. Stop and reject the
    deployment if any required decision is missing.
-4. Only after clearance, on the **Docker** run choose **Review deployments**
-   and select `github-release`. Enter exactly one line in the comment and
-   choose **Approve and deploy**. For producer run `123`, attempt `3`, and
-   SDK run `246`, attempt `1`, the comment is:
+3. Only after clearance, on the **Docker** run choose **Review deployments**
+   and select `github-release`. Copy the exact one-line comment from the
+   build summary and choose **Approve and deploy**. For Docker run ID `123`
+   (not the display number), attempt `3`, the comment is:
 
    ```text
-   clearance=approved producer=123/3 sdk=246/1
+   clearance=approved producer=123/3
    ```
 
-   Substitute the actual numeric run IDs (not display numbers) and
-   attempts. This records your affirmative release and rights decision.
-   The job checks a fresh review by a required reviewer and the matching
-   successful SDK evidence before creating any draft. Verify the resulting
-   release URL and the original files after publication.
+   This records your affirmative release and rights decision. The job
+   verifies a fresh review by a required reviewer for the active attempt
+   before creating any draft. Verify the resulting release URL and the
+   original files after publication.
 
 To stop promotion, disable `BARRY_RELEASE_ENABLED` and cancel pending runs.
 Never bypass a missing review or rerun only the publisher. A different
@@ -325,6 +309,10 @@ Do not retry uncertain writes, replace a release, repair a draft by publishing
 partial files, delete evidence, retag or substitute another run.
 
 ## Independent final-download acceptance
+
+This optional check tests the delivered SDKs on consumer machines. It
+neither blocks nor authorizes GitHub publication. A passing Docker build
+does not prove an untested device, IDE, camera or runtime works.
 
 Use [sdk_acceptance.py](../tools/sdk_acceptance.py) **after** delivery, not
 `tools/test.py`, a product-tree test, an editable installation or a second
@@ -424,21 +412,30 @@ Acceptance never edits the release or creates a new report download.
 
 The manual [Detached SDK acceptance workflow](../.github/workflows/sdk-acceptance.yml)
 takes an authorized Docker workflow run ID, exact release and trusted list
-digest. For [a waiting tag](#reviewing-a-tagged-docker-build) use the plain
-version without `v` on the tag itself. For snapshot inspection keep the UTC
-timestamp, commit prefix and any `-testsFailed` suffix; the request remains
-in the `acceptance-request` ZIP. The planner records the selected producer
-attempt. Use only a reviewed revision on disposable `sdk-consumer`
+digest. For a [waiting tag](#reviewing-a-tagged-docker-build), dispatch on
+the protected tag with the plain version and the SHA-256 of `SHA256SUMS`
+from the Docker build summary. For example:
+
+```sh
+gh workflow run sdk-acceptance.yml --ref v1.2.0 -f run="$PRODUCER_RUN" -f release=1.2.0 -f pin="$PIN"
+```
+
+For snapshot inspection keep the UTC timestamp, commit prefix and any
+`-testsFailed` suffix; the request remains in the `acceptance-request` ZIP.
+Check `requested.json` against the producer ID, attempt, commit, version,
+checksum pin and targets. Restrict access to these self-hosted machines and
+authorize their inputs separately. Use only a reviewed revision on disposable `sdk-consumer`
 runners labelled by host and hardware as in the matrix. Set runner variables
 `SDK_DEVICE`, `SDK_STUDIO`, `SDK_BROWSER_TOOLS`, `SDK_CHROMIUM` and
 `SDK_LAUNCHER` where applicable (an actual isolation launcher is needed for
 connected Windows runners). Studio rows are attended. Each job downloads
 only its exact file and checksum list as raw files, including the unopened
 SwiftPM ZIP. The request inventory starts every
-row as unexecuted: a missing runner, missing evidence or nonzero outcome
-blocks promotion. Keep the separately uploaded diagnostics and require
-the matrix gate **in addition to** the original suite verdict, rights review
-and any separately required physical-device, camera or GUI observations.
+row as unexecuted. Require all consumers, their retained evidence and the
+`gate` job on that same attempt before reporting SDK acceptance. A missing
+runner, missing evidence or nonzero outcome is not a pass. Keep the
+separately uploaded diagnostics and distinguish controlled tests from
+physical-device, camera and GUI observations.
 
 ## Suite runner
 

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 
+from github_api import GitHub, producer_run, require_tag
 from release_version import validate_version
 from sdk_acceptance_routes import package
 
@@ -39,25 +40,6 @@ def _targets(release):
     add('macos-arm64', 'flutter-ios', 'simulator')
     add('linux-x86_64', 'wasm flutter-web-js flutter-web-wasm', 'browser')
     return jobs
-
-
-def producer_run(api, repository, run_id):
-    run = api.get(f'actions/runs/{run_id}')
-    if (run['id'] != run_id or run['repository']['full_name'] != repository
-            or run['path'] != '.github/workflows/docker-build.yml'
-            or type(run['run_attempt']) is not int or run['run_attempt'] < 1
-            or not re.fullmatch('[a-f0-9]{40}', run['head_sha'])):
-        raise ValueError('Expected the selected Docker full build in this repository')
-    return run
-
-
-def require_tag(run, repository, tag, sha):
-    # The REST head_branch can be null for tags. The Actions ref itself must be
-    # refs/tags/<tag> in both the manual plan and the publisher.
-    if (run['event'] != 'push' or run['head_repository']['full_name'] != repository
-            or run['head_branch'] not in (None, tag) or run['head_sha'] != sha
-            or run['status'] not in ('waiting', 'in_progress') or run['conclusion'] is not None):
-        raise ValueError('Expected the active tagged producer at the dispatch commit')
 
 
 def request(repository, producer, release, pin, ref, sdk_id, sdk_attempt):
@@ -95,8 +77,6 @@ def plan(api, env):
 
 
 if __name__ == '__main__':
-    from github_api import GitHub
-
     data = plan(GitHub(os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_TOKEN']), os.environ)
     Path('requested.json').write_bytes(request_bytes(data))
     with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:

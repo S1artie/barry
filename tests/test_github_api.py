@@ -98,16 +98,15 @@ class TransportTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "truncated"):
             self.api.download("actions/artifacts/9/zip", self.dest)
 
-    def test_actions_pages_keep_the_query_and_reject_incomplete_evidence(self):
-        path = "actions/runs/42/attempts/1/jobs?filter=latest"
-        self.replies.extend([response({"total_count": 2, "jobs": [{"id": 7}]}, Link=NEXT),
-                             response({"total_count": 2, "jobs": [{"id": 9}]}),
-                             response({"total_count": 2, "artifacts": [{"id": 3}]})])
+    def test_asset_pages_stay_on_github_and_reject_malformed_inventory(self):
+        path = "releases/42/assets"
+        self.replies.extend([response([{"id": 7}], Link=NEXT), response([{"id": 9}]),
+                             response({"error": "inventory unavailable"})])
         self.assertEqual(list(self.api.pages(path)), [{"id": 7}, {"id": 9}])
-        self.assertEqual(self.requests[-1][0], f"/repos/{REPO}/{path}&per_page=100&page=2")
+        self.assertEqual(self.requests[-1][0], f"/repos/{REPO}/{path}?per_page=100&page=2")
         self.assertEqual(self.requests[-1][1]["Host"], "api.github.com")
-        with self.assertRaisesRegex(ValueError, "incomplete"):
-            list(self.api.pages("actions/runs/42/artifacts"))
+        with self.assertRaisesRegex(ValueError, "list response"):
+            list(self.api.pages(path))
 
     def test_annotated_tag_chain_and_invalid_targets(self):
         first, second = "a" * 40, "b" * 40

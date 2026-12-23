@@ -109,12 +109,18 @@ The following is an operator procedure, not part of local builds or source expor
    release downloads. Success provides nine SDK tarballs, one SwiftPM ZIP,
    the overview, SHA-256 list and report as 13 individual Actions artifacts.
    The names use the version alone, e.g. `barry-rust-1.1.3.tar.zst`.
-4. Follow [the approval and acceptance procedure](testing.md#docker-functional-builds).
-   Do not approve while redistribution rights, including the Apple hold above,
-   or required platform checks are unresolved. **Approve and deploy** authorizes
-   only that reviewed candidate. The job checks the same bytes and existing tag,
-   verifies a draft before publishing, and reports the release URL. It never
-   rebuilds, signs or deploys to registries.
+4. Follow [the tagged build review procedure](testing.md#reviewing-a-tagged-docker-build).
+   Check the original downloads and confirm redistribution rights, including
+   the Apple hold above. Only then copy the approval comment from the build
+   summary into **Review deployments** and choose **Approve and deploy**.
+   The job checks the same bytes and existing tag, verifies a draft before
+   publishing, and reports the release URL. It never rebuilds, signs or deploys
+   to registries.
+
+The build and publication jobs run on GitHub-hosted Linux x86_64 runners.
+[Detached SDK testing](testing.md#independent-final-download-acceptance) is
+optional. It neither blocks nor authorizes publication. A cross-build alone
+does not establish runtime compatibility.
 
 For a partial upload, an existing draft/release or a missing acknowledgement,
 inspect the reported ID, remote asset inventory, hashes and tag before taking
