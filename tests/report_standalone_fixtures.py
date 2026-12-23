@@ -163,7 +163,8 @@ class StandaloneReportTestsMixin:
             for name in ('cargo', 'rustc'):
                 (bin_dir / name).touch()
             proofs = {target: root / f'{target}-proof.json' for target in test_cli.REQUIRED_PRODUCTS}
-            selection = SimpleNamespace(identity={'sha256': 'fixture'}, proofs=proofs)
+            selection = SimpleNamespace(identity={'sha256': 'fixture'}, proofs=proofs,
+                                        products={'rust': {'rust_build_info': {'scope': 'desktop'}}})
             prepared = {'rust': {'product_artifacts': {'c_shared': str(root / 'libfixture.so')}}}
             with (patch.object(test_cli, '_python_prerequisites'),
                   patch.object(browser_runtime, 'resolve_node', return_value=bin_dir / 'node'),

@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import posixpath
 import re
 import shlex
 import subprocess
@@ -100,12 +101,22 @@ def _driver_command(effective, intermediate):
 
 def _final_command(zig, streams, intermediate, output):
     commands = []
+    # Zig 0.14.1 prints raw path operands, not shell-escaped argv. The
+    # provisioned tools, Cargo inputs, Zig cache and output share the same
+    # producer root. Protect that exact prefix, never guess which adjacent
+    # words are files (receipt replay must also work away from the producer).
+    root = posixpath.commonpath((zig, intermediate)).rstrip("/") + "/"
+    prefix = None
+    if shlex.quote(root) != root:
+        prefix = re.compile(r"(?<!\S)(-L|--version-script=)?" + re.escape(root))
     # Zig renders the final command on a separate line; identify it by the
     # private output, not by guessing its libraries or scraping partial flags.
     for stream in streams:
         for line in stream.splitlines():
             if not line.startswith("ld.lld "):
                 continue
+            if prefix:
+                line = prefix.sub(lambda m: (m[1] or "") + shlex.quote(root), line)
             command = _arguments(shlex.split(line))
             index = _operand(command, "-o")
             if os.path.normpath(command[index]) == os.path.normpath(intermediate):

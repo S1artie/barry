@@ -4,6 +4,9 @@
 /**
  * @file
  * Synchronous ABI16 transport for the native thirteen-family scanner.
+ * Include with the default 64-bit platform packing (C11 or C++17). End any
+ * reduced packing scope first; do not use /Zp4, -fpack-struct or equivalent.
+ * This header checks the layout without changing the caller's packing state.
  * Records contain values, never borrowed pointers. The shared processing contract
  * below defines pointer validity, original-deadline accounting and error clearing;
  * it applies equally to scan, localization and supplied-region decoding.
@@ -335,6 +338,118 @@ typedef struct BarrySymbologySelection {
     uint32_t databar_read_linked_component; /**< 1 reads linked payloads; 0 keeps the primary only. */
 } BarrySymbologySelection;
 
+/* Independent ABI16 constants, not sizes inferred from the current declarations.
+ * The runtime probes cannot tell if a caller allocated an undersized array. */
+#ifdef __cplusplus
+#define BARRY_LAYOUT_ASSERT static_assert
+#define BARRY_ALIGNOF alignof
+#else
+#define BARRY_LAYOUT_ASSERT _Static_assert
+#define BARRY_ALIGNOF _Alignof
+#endif
+#define BARRY_LAYOUT(type, bytes, alignment) \
+    BARRY_LAYOUT_ASSERT(sizeof(type) == (bytes) && BARRY_ALIGNOF(type) == (alignment), \
+                        "Barry ABI16 layout: " #type " requires default 64-bit packing")
+#define BARRY_OFFSET(type, member, bytes) \
+    BARRY_LAYOUT_ASSERT(offsetof(type, member) == (bytes), \
+                        "Barry ABI16 layout: wrong offset of " #type "." #member)
+
+BARRY_LAYOUT_ASSERT(sizeof(void *) == 8, "Barry ABI16 requires a 64-bit process");
+BARRY_LAYOUT(BarryQRInfo, 40, 4);
+BARRY_OFFSET(BarryQRInfo, sequence_parity, 32);
+BARRY_OFFSET(BarryQRInfo, subtype, 36);
+BARRY_LAYOUT(BarryDataMatrixInfo, 52, 4);
+BARRY_OFFSET(BarryDataMatrixInfo, has_text, 0);
+BARRY_OFFSET(BarryDataMatrixInfo, application_indicator, 48);
+BARRY_LAYOUT(BarryPdf417ECI, 12, 4);
+BARRY_OFFSET(BarryPdf417ECI, assignment, 8);
+BARRY_LAYOUT(BarryPdf417Info, 19936, 4);
+BARRY_OFFSET(BarryPdf417Info, payload, 36);
+BARRY_OFFSET(BarryPdf417Info, payload_length, 4132);
+BARRY_OFFSET(BarryPdf417Info, eci_controls, 4136);
+BARRY_OFFSET(BarryPdf417Info, eci_control_count, 15272);
+BARRY_OFFSET(BarryPdf417Info, macro_file_id, 15284);
+BARRY_OFFSET(BarryPdf417Info, macro_file_id_length, 18072);
+BARRY_OFFSET(BarryPdf417Info, macro_optional_fields, 18076);
+BARRY_OFFSET(BarryPdf417Info, macro_optional_count, 19932);
+BARRY_LAYOUT(BarryAztecECI, 8, 4);
+BARRY_OFFSET(BarryAztecECI, assignment, 4);
+BARRY_LAYOUT(BarryAztecInfo, 21556, 4);
+BARRY_OFFSET(BarryAztecInfo, payload_length, 8192);
+BARRY_OFFSET(BarryAztecInfo, sequence_id_length, 8196);
+BARRY_OFFSET(BarryAztecInfo, has_text, 8200);
+BARRY_OFFSET(BarryAztecInfo, eci_controls, 8244);
+BARRY_LAYOUT(BarryMaxiCodeECI, 8, 4);
+BARRY_OFFSET(BarryMaxiCodeECI, assignment, 4);
+BARRY_LAYOUT(BarryMaxiCodeInfo, 1348, 4);
+BARRY_OFFSET(BarryMaxiCodeInfo, payload_length, 144);
+BARRY_OFFSET(BarryMaxiCodeInfo, postal_code, 160);
+BARRY_OFFSET(BarryMaxiCodeInfo, primary_corrected_codewords, 176);
+BARRY_OFFSET(BarryMaxiCodeInfo, eci_controls, 196);
+BARRY_LAYOUT(BarryDataBarPacketSpan, 6, 2);
+BARRY_OFFSET(BarryDataBarPacketSpan, identifier, 4);
+BARRY_LAYOUT(BarryDataBarInfo, 720, 2);
+BARRY_OFFSET(BarryDataBarInfo, packets, 12);
+BARRY_OFFSET(BarryDataBarInfo, packet_bytes, 336);
+BARRY_LAYOUT(BarryDotCodeECI, 8, 4);
+BARRY_OFFSET(BarryDotCodeECI, assignment, 4);
+BARRY_LAYOUT(BarryDotCodeInfo, 9612, 4);
+BARRY_OFFSET(BarryDotCodeInfo, macro_format, 3685);
+BARRY_OFFSET(BarryDotCodeInfo, payload_length, 3688);
+BARRY_OFFSET(BarryDotCodeInfo, eci_controls, 3732);
+BARRY_LAYOUT(BarryEanUpcInfo, 2, 1);
+BARRY_OFFSET(BarryEanUpcInfo, supplement_length, 1);
+BARRY_LAYOUT(BarryItfInfo, 1, 1);
+BARRY_OFFSET(BarryItfInfo, subtype, 0);
+BARRY_LAYOUT(BarryHanXinECI, 8, 4);
+BARRY_OFFSET(BarryHanXinECI, assignment, 4);
+BARRY_LAYOUT(BarryHanXinInfo, 25268, 4);
+BARRY_OFFSET(BarryHanXinInfo, payload_length, 7828);
+BARRY_OFFSET(BarryHanXinInfo, eci_controls, 7860);
+
+BARRY_LAYOUT(BarryBarcode, 42632, 8);
+BARRY_OFFSET(BarryBarcode, text, 0);
+BARRY_OFFSET(BarryBarcode, text_length, 13060);
+BARRY_OFFSET(BarryBarcode, symbology, 13064);
+BARRY_OFFSET(BarryBarcode, left, 13068);
+BARRY_OFFSET(BarryBarcode, bottom, 13080);
+BARRY_OFFSET(BarryBarcode, corners, 13088);
+BARRY_OFFSET(BarryBarcode, votes, 13152);
+BARRY_OFFSET(BarryBarcode, fit_error, 13160);
+BARRY_OFFSET(BarryBarcode, qr_info, 13168);
+BARRY_OFFSET(BarryBarcode, dm_payload, 13208);
+BARRY_OFFSET(BarryBarcode, dm_payload_length, 17304);
+BARRY_OFFSET(BarryBarcode, dm_info, 17308);
+BARRY_OFFSET(BarryBarcode, pdf417_info, 17360);
+BARRY_OFFSET(BarryBarcode, aztec_info, 17360);
+BARRY_OFFSET(BarryBarcode, maxicode_info, 17360);
+BARRY_OFFSET(BarryBarcode, data_bar_info, 17360);
+BARRY_OFFSET(BarryBarcode, dotcode_info, 17360);
+BARRY_OFFSET(BarryBarcode, ean_upc_info, 17360);
+BARRY_OFFSET(BarryBarcode, itf_info, 17360);
+BARRY_OFFSET(BarryBarcode, han_xin_info, 17360);
+BARRY_LAYOUT(BarryRegion, 80, 8);
+BARRY_OFFSET(BarryRegion, corners, 16);
+BARRY_LAYOUT(BarryExecutionInfo, 20, 4);
+BARRY_OFFSET(BarryExecutionInfo, participants_used, 12);
+BARRY_OFFSET(BarryExecutionInfo, peak_participants, 16);
+BARRY_LAYOUT(BarrySymbologySelection, 40, 4);
+BARRY_OFFSET(BarrySymbologySelection, enabled, 0);
+BARRY_OFFSET(BarrySymbologySelection, ean_upc_subtypes, 4);
+BARRY_OFFSET(BarrySymbologySelection, supplement_policy, 8);
+BARRY_OFFSET(BarrySymbologySelection, itf_subtypes, 12);
+BARRY_OFFSET(BarrySymbologySelection, itf_min_length, 16);
+BARRY_OFFSET(BarrySymbologySelection, itf_max_length, 20);
+BARRY_OFFSET(BarrySymbologySelection, qr_subtypes, 24);
+BARRY_OFFSET(BarrySymbologySelection, pdf417_subtypes, 28);
+BARRY_OFFSET(BarrySymbologySelection, databar_subtypes, 32);
+BARRY_OFFSET(BarrySymbologySelection, databar_read_linked_component, 36);
+
+#undef BARRY_OFFSET
+#undef BARRY_LAYOUT
+#undef BARRY_ALIGNOF
+#undef BARRY_LAYOUT_ASSERT
+
 /** All thirteen families and their subtypes; read linked components; no supplement search or digit bounds. */
 static inline BarrySymbologySelection barry_symbology_selection_default(void) {
     const BarrySymbologySelection selection = {0xfee70u, 0xfu, BARRY_EAN_UPC_IGNORE, 0x7u, 0, -1, 0x7u, 0x3u, 0x7fu, 1u};
@@ -350,9 +465,13 @@ const BarryHanXinInfo *barry_barcode_han_xin(const BarryBarcode *record);
 static inline const BarryPdf417Info *barry_barcode_pdf417(const BarryBarcode *record) {
     return record != NULL && record->symbology == BARRY_PDF417 ? &record->pdf417_info : NULL;
 }
-/** Typed selection for consumers that cannot address anonymous union members. */
+/** Borrow the active Aztec detail, or return NULL for NULL or another family.
+ * Pass a readable result after verifying the runtime probes. This selects by tag,
+ * not by validating payloads. Keep the record alive and unchanged while borrowing;
+ * the pointer survives scanner closure but not result-buffer reuse.
+ */
 static inline const BarryAztecInfo *barry_barcode_aztec(const BarryBarcode *record) {
-    return record->symbology == BARRY_AZTEC ? &record->aztec_info : NULL;
+    return record != NULL && record->symbology == BARRY_AZTEC ? &record->aztec_info : NULL;
 }
 
 /** Return the active counted MaxiCode evidence, or NULL for a foreign tag or invalid record.

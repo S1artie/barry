@@ -36,16 +36,28 @@ final class ImageInput {
             this.preview = preview;
         }
 
-        /** @return normalized width in pixels */
+        /**
+         * Width after applying image orientation.
+         * @return normalized width in pixels
+         */
         int getWidth() { return width; }
 
-        /** @return normalized height in pixels */
+        /**
+         * Height after applying image orientation.
+         * @return normalized height in pixels
+         */
         int getHeight() { return height; }
 
-        /** @return call-confined borrowed input, never retained by the scanner */
+        /**
+         * Borrow the grayscale raster for the synchronous scan.
+         * @return call-confined borrowed input, never retained by the scanner
+         */
         byte[] getPixels() { return pixels; }
 
-        /** @return independent display preview; the UI retains it while displayed */
+        /**
+         * Keep the exact analyzed image paired with its results.
+         * @return independent display preview; the UI retains it while displayed
+         */
         Bitmap getPreview() { return preview; }
     }
 
@@ -157,7 +169,7 @@ final class ImageInput {
             if (png) {
                 if (in.readLong() != 0x89504e470d0a1a0aL) throw new IOException("Invalid PNG header.");
                 while (true) {
-                    final long length = Integer.toUnsignedLong(in.readInt());
+                    final long length = in.readInt() & 0xffffffffL;
                     final int type = in.readInt();
                     if (length > Integer.MAX_VALUE) throw new IOException("Invalid PNG metadata length.");
                     if (type == 0x65584966) return exif(in, length);
@@ -208,7 +220,7 @@ final class ImageInput {
         final ByteOrder byteOrder = order == 0x4949 ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN;
         data.order(byteOrder);
         if ((data.getShort() & 65535) != 42) throw new IOException("Expected classic TIFF EXIF.");
-        final long offset = Integer.toUnsignedLong(data.getInt());
+        final long offset = data.getInt() & 0xffffffffL;
         if (offset < 8 || offset + 2 > length) throw new IOException("Invalid EXIF directory offset.");
         skip(in, offset - 8);
         final byte[] countBytes = new byte[2];
@@ -223,7 +235,7 @@ final class ImageInput {
             field.position(0);
             final int tag = field.getShort() & 65535;
             final int type = field.getShort() & 65535;
-            final long size = Integer.toUnsignedLong(field.getInt());
+            final long size = field.getInt() & 0xffffffffL;
             if (tag == 0x112) {
                 final int value = field.getShort() & 65535;
                 if (type != 3 || size != 1 || value < 1 || value > 8) {

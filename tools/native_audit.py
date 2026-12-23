@@ -151,11 +151,17 @@ def elf(data):
         if item[1] != 7:
             continue
         offset, end = item[4], item[4] + item[5]
+        # ELF64 Qt plugin notes use eight-byte alignment. GNU build IDs and
+        # Android identifiers conventionally use four, even within ELF64.
+        alignment = max(item[8], 4)
+        if alignment not in (4, 8) or end > len(data):
+            raise ValueError("invalid ELF note section")
+        mask = alignment - 1
         while offset < end:
             namesz, descsz, typ = unpack(data, "<III", offset)
             name_at = offset + 12
-            desc_at = name_at + ((namesz + 3) & ~3)
-            next_offset = desc_at + ((descsz + 3) & ~3)
+            desc_at = offset + ((12 + namesz + mask) & ~mask)
+            next_offset = desc_at + ((descsz + mask) & ~mask)
             if next_offset > end:
                 raise ValueError("truncated ELF note")
             if data[name_at:name_at + namesz].rstrip(b"\0") == b"Android" and typ == 1:

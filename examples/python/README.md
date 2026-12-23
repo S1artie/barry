@@ -9,21 +9,30 @@ retain separate licenses and notices for bundled components.
 
 Use the `barry-scanner` wheel (import name `barry`) for your 64-bit Python 3.12+
 process, not just the CPU in your machine. It includes the matching native
-library and notices. Linux requires glibc 2.17+ (not musl). No checkout, Qt,
-Pillow, ML runtime or editable install is needed to run the raw-frame example.
+library and notices. Use macOS 11+, Windows 10+ with UCRT, or Linux glibc 2.17+
+(not musl). No checkout, Pillow, ML runtime or editable install is needed to run
+the raw-frame example.
 
-Set `WHEEL` and `SAMPLES` to absolute paths to the local wheel and directory
-containing these sample scripts. From a fresh directory:
+Set `WHEELS` to the extracted Python SDK's `python/` directory (one release)
+and `SAMPLES` to this sample script directory, both absolute paths. From a
+fresh directory:
 
 ```sh
+unset PYTHONPATH BARRY_NATIVE_LIBRARY
 python3.12 -m venv .venv
 . .venv/bin/activate
-python -m pip install --no-index --no-deps "$WHEEL"
+python -m pip install --no-index --only-binary=:all: --no-deps --find-links "$WHEELS" barry-scanner
 barry-backend-info
+python "$SAMPLES/scan_gray.py" "$WHEELS/../examples/barry.gray"
 python "$SAMPLES/live_frames.py" --mode batch
 ```
 
-`--library` on the sample, like `NativeScanner(path=...)`, overrides the
+[scan_gray.py](scan_gray.py) checks for one Code 39 `BARRY` read only after
+scanning the supplied grayscale bytes (405 × 100, stride 405). For the
+SDK alone, use the copy under its `examples/` directory; the stream and
+file scripts here are also included in the developer sdist.
+
+`--library` on `live_frames.py`, like `NativeScanner(path=...)`, overrides the
 environment. An invalid explicit selection fails, without trying another
 library or loading a camera. The backend diagnostic checks the absolute path,
 process key, ABI 16, options 6 and mask `0xfee70`, without allocating a scanner.
@@ -69,18 +78,33 @@ table and an installed typing client.
 
 ## Scan one PNG or JPEG
 
-`scan_image.py` needs the optional `images` extra. For an offline install,
-provision a checked wheelhouse on a separate authorized acquisition host first.
-Include compatible Pillow and, for the optional checker, `mypy==1.19.1` and
-all compatible dependencies; see the [pinned/hash-checked provisioning
-procedure](../../docs/python-desktop.md#optional-codecs-and-installed-typing).
-The install/verification host only consumes those local wheels:
+The file examples use Pillow (the `images` extra). Install only the codec
+with `python -m pip install --only-binary=:all: Pillow==13.0.0` on a connected
+host, or use the [wheel hash lock](pillow.txt) as follows. Prepare on an
+authorized host matching the destination interpreter, OS and architecture,
+then transfer the fresh `wheelhouse` and install against the original lock.
+See the [Python guide](../../docs/python-desktop.md#optional-codecs-and-installed-typing)
+for supported interpreter tags, PowerShell and optional typing tools.
 
 ```sh
-python -m pip install --no-index --only-binary=:all: --find-links "$WHEELHOUSE" "$WHEEL[images]"
+# Connected preparation:
+python -m pip download --only-binary=:all: --require-hashes -r "$SAMPLES/pillow.txt" --dest wheelhouse
+# Offline:
+python -m pip install --no-index --only-binary=:all: --require-hashes --force-reinstall --find-links wheelhouse -r "$SAMPLES/pillow.txt"
+barry "$WHEELS/../examples/barry.png" > scan.json
+python -m json.tool scan.json
 python "$SAMPLES/scan_image.py" /absolute/image.jpg
+python "$SAMPLES/scan_files.py" --family PDF417 --budget-ms 500 /absolute/image.jpg /absolute/micro.png
 barry /absolute/micro.png --symbologies PDF417 --pdf417-subtypes MICROPDF417
 ```
+
+[scan_files.py](scan_files.py) is also supplied in both SDKs. Give it one or
+more paths. It emits one JSON line per file, reusing one scanner. Omit
+`--family` for all formats or repeat it for a subset. Its 1000 ms default
+budget starts before loading each file; 0 means unlimited. Use `index` and
+`path` to associate results with the analyzed frame. The CLI writes one
+ASCII-escaped JSON document, so even legacy redirected output round-trips
+Unicode and embedded NULs. Parse it as JSON and check the command status.
 
 In Python, that child-only request is
 `SymbologySelection(("PDF417",), pdf417_subtypes=("MICROPDF417",))`.
@@ -97,13 +121,19 @@ normalized frame. Codec color management is not cross-language bit parity.
 
 ## Develop from a source checkout instead
 
-From the public project root, install the optional codec dependency explicitly:
+Use native macOS arm64 or glibc Linux x86_64/arm64. Windows and Intel macOS
+users should install platform wheels, not attempt a producer build. From the
+public project or extracted sdist root, first provision the optional codec and
+host toolchain with authorized network access:
 
 ```sh
+unset PYTHONPATH BARRY_NATIVE_LIBRARY BARRY_NATIVE_RELEASE
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -e '.[images]'
-.venv/bin/python tools/provision_native.py --scope rust
-.venv/bin/python tools/build.py --target rust
+.venv/bin/python tools/provision_native.py --scope rust-host-only
+# Offline from here
+.venv/bin/python tools/build.py --target rust --rust-host-only
+.venv/bin/barry-backend-info
 .venv/bin/python examples/python/scan_image.py '/absolute/image with spaces.png'
 ```
 
@@ -112,9 +142,11 @@ without setting `PYTHONPATH`.
 With Pillow and packaging tools already provisioned, the equivalent explicit
 offline setup is
 `.venv/bin/python -m pip install --no-index --no-deps --no-build-isolation -e '.[images]'`.
-The separate Qt app is not needed by this scanner example.
 
-Only the host `rust` product is needed, never `all`. See
+Only the host `rust` product is needed. A plain source install or a pure
+setuptools wheel alone has no native library. To produce six platform-specific
+wheel layouts instead, use the separate `--scope python` and `--target python`
+[source recipe](../../src/python/README.md#build-from-source). See
 [native build prerequisites](../../docs/native-build.md). Installed Barry can be
 used from another working directory; pass the script's absolute path. Library
 selection uses the normal installed lookup or an explicit environment setting:

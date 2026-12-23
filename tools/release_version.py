@@ -20,7 +20,6 @@ from xml.parsers import expat
 ROOT = Path(__file__).resolve().parents[1]
 CARGO = "Cargo.toml"
 CHANGELOG = "CHANGELOG.md"
-GUI_PYTHON = "apps/barry-python-gui/pyproject.toml"
 PYTHON_DISTRIBUTION = "barry-scanner"
 PYTHON_ARCHIVE_STEM = PYTHON_DISTRIBUTION.replace("-", "_")
 NPM = "src/wasm/package.json"
@@ -35,7 +34,6 @@ CARGO_MEMBERS = {
 JAVA_POMS = {
     "src/java/pom.xml": "barry-all",
     "tools/consumers/java/pom.xml": "barry-consumers",
-    "apps/barry-java-gui/pom.xml": "barry-java-gui",
     "examples/java/pom.xml": "barry-examples",
 }
 FLUTTER_LOCKS = tuple(f"apps/barry-flutter-{name}/pubspec.lock" for name in ("common", "gui", "mobile"))
@@ -324,34 +322,14 @@ def _projections(root, version, target, cargo, authority_span):
             actual = entry.get("version")
             direct(name, actual, _toml_string(text, section, "version", actual, field), f"package.{package}.version")
 
-    for name, package in (("pyproject.toml", PYTHON_DISTRIBUTION), (GUI_PYTHON, "barry-python-gui")):
-        text, value = read(name, tomllib.loads)
-        field = f"{name}: project"
-        section = _toml_region(text, "[project]", field)
-        project = _mapping(value.get("project"), field)
-        _equal(project.get("name"), package, field + ".name")
-        actual = project.get("version")
-        direct(name, actual, _toml_string(text, section, "version", actual, field + ".version"), "project.version")
-        if name == GUI_PYTHON:
-            dependency = f"{PYTHON_DISTRIBUTION}=={version}"
-            field += f".dependencies.{PYTHON_DISTRIBUTION}"
-            dependencies = project.get("dependencies")
-            if not isinstance(dependencies, list) or any(not isinstance(item, str) for item in dependencies):
-                raise ValueError(f"{field}: expected a list of dependency strings")
-            normalized_name = re.escape(PYTHON_DISTRIBUTION).replace(r"\-", r"[-_.]+")
-            pin = _one((item for item in dependencies if re.match(rf"(?i)^{normalized_name}\b", item)), field)
-            _equal(pin, dependency, field)
-            start, end = section
-            match = _one(re.compile(r"(?m)^[ \t]*dependencies[ \t]*=[ \t]*\[").finditer(text, start, end), field)
-            # A string or comment elsewhere in the table is not a dependency.
-            token = re.compile(r"#[^\r\n]*|\"[^\"\r\n]*\"|'[^'\r\n]*'|\]")
-            matches = []
-            for item in token.finditer(text, match.end(), end):
-                if item[0] == "]":
-                    break
-                if item[0][0] in "\"'" and item[0][1:-1] == dependency:
-                    matches.append((item.start() + 1, item.end() - 1))
-            edit(name, _one(matches, field), f"{PYTHON_DISTRIBUTION}=={target}")
+    name = "pyproject.toml"
+    text, value = read(name, tomllib.loads)
+    field = f"{name}: project"
+    section = _toml_region(text, "[project]", field)
+    project = _mapping(value.get("project"), field)
+    _equal(project.get("name"), PYTHON_DISTRIBUTION, field + ".name")
+    actual = project.get("version")
+    direct(name, actual, _toml_string(text, section, "version", actual, field + ".version"), "project.version")
 
     for name, package in JAVA_POMS.items():
         _, fields = read(name, lambda text: _pom_fields(text, name))

@@ -22,7 +22,6 @@ import barry
 from barry.errors import BackendError, BackendResponseError, OwnerError, RequestError, RequestTypeError
 from barry.native import BackendInfo, NativeScanner, _ExecutionInfo, _execution_info, inspect_backend
 from barry.results import result_to_dict
-from barry_gui.model import Settings
 
 
 def store(pointer, kind, value):
@@ -187,12 +186,11 @@ class PythonOptionsTests(unittest.TestCase):
         names = ["ITF_14", "STANDARD", "ITF_14"]
         nested = barry.ItfOptions(names, max_length=(1 << 31) - 1)
         selected = barry.SymbologySelection(("QR_CODE",), itf=nested)
-        settings = Settings(symbologies=selected)
         names.clear()
         self.assertEqual(nested.subtypes, ("STANDARD", "ITF_14"))
         self.assertIsNone(nested.min_length)
         self.assertEqual(nested.max_length, 2147483647)
-        self.assertNotEqual(settings, Settings(symbologies=barry.SymbologySelection(selected.enabled)))
+        self.assertNotEqual(selected, barry.SymbologySelection(selected.enabled))
         with self.assertRaises(FrozenInstanceError):
             nested.max_length = 0
         self.assertEqual(self.calls, [])
@@ -265,6 +263,56 @@ class PythonOptionsTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 2)
         self.assertIn("ITF maximum digits must be at least the minimum digits", stderr.getvalue())
         load.assert_not_called()
+
+    def test_redirected_cli_round_trips_unicode_binary_and_stops(self):
+        from barry.__main__ import main
+        from PIL import Image
+
+        text = "東京 Δ\0line\n\x1d"
+        payload = text.encode("utf-8")
+        info = barry.DataMatrixInfo(payload, True, 20, 20, 26, False, 0, 0, -1, 0, -1, False, 0, -1)
+        record = barry.DecodedBarcode(text, "DATA_MATRIX", 0, 0, 20, 20,
+                                      (0., 0., 20., 0., 20., 20., 0., 20.), 1, 0, 0., data_matrix_info=info)
+        binary = barry.DataMatrixInfo(b"\0\xff", False, 10, 10, -1, False, 0, 0, -1, 0, -1, False, 0, -1)
+        opaque = barry.DecodedBarcode("", "DATA_MATRIX", 20, 0, 30, 10,
+                                      (20., 0., 30., 0., 30., 10., 20., 10.), 1, 0, 0., data_matrix_info=binary)
+        with (patch("barry.images.load_gray") as load, patch("barry.native.NativeScanner") as native):
+            scanner = native.return_value.__enter__.return_value
+            scanner.backend_info = self.info
+            for encoding in ("cp1252", "utf-8"):
+                for records, stop in (((record, opaque), "deadline"), ((), "complete"), ((), "deadline")):
+                    with (self.subTest(encoding=encoding, stop=stop, records=len(records)),
+                          io.TextIOWrapper(io.BytesIO(), encoding=encoding, errors="strict") as output,
+                          redirect_stdout(output)):
+                        load.return_value.__enter__.return_value = Image.new("L", (30, 20))
+                        scanner.scan_gray.return_value = barry.DecodingResult(records, stop == "complete", stop, .1, .02)
+                        self.assertEqual(main(["input.png"]), 0)
+                        doc = json.loads(output.buffer.getvalue().decode("ascii"))
+                        self.assertEqual((doc["complete"], doc["stop_reason"]), (stop == "complete", stop))
+                        if records:
+                            item, raw = doc["barcodes"]
+                            self.assertEqual(item["text"], text)
+                            self.assertEqual(bytes(item["data_matrix_info"]["payload_bytes"]), payload)
+                            self.assertFalse(raw["data_matrix_info"]["has_text"])
+                            self.assertEqual(raw["data_matrix_info"]["payload_bytes"], [0, 255])
+                        else:
+                            self.assertEqual(doc["barcodes"], [])
+
+    def test_cli_reports_a_broken_output_pipe(self):
+        from barry.__main__ import main
+        from PIL import Image
+
+        reader, writer = os.pipe()
+        os.close(reader)
+        with (os.fdopen(writer, "wb", buffering=0) as pipe, io.TextIOWrapper(pipe, encoding="cp1252") as stream,
+              redirect_stdout(stream), redirect_stderr(io.StringIO()) as errors,
+              patch("barry.images.load_gray") as load, patch("barry.native.NativeScanner") as native):
+            load.return_value.__enter__.return_value = Image.new("L", (1, 1))
+            scanner = native.return_value.__enter__.return_value
+            scanner.backend_info = self.info
+            scanner.scan_gray.return_value = barry.DecodingResult((), True, "complete", .1, .02)
+            self.assertEqual(main(["input.png"]), 1)
+            self.assertIn("barry:", errors.getvalue())
 
     def test_empty_selection_still_validates_image_and_supplied_geometry(self):
         with self.assertRaisesRegex(ValueError, "image buffer too small"):
@@ -452,20 +500,16 @@ class PythonOptionsTests(unittest.TestCase):
             _ = self.scanner.execution_info
         self.assertEqual((caught.exception.code, caught.exception.operation), ("invalid_response", "execution_info"))
 
-    def test_settings_copy_selection_and_identity_include_budget_and_set(self):
+    def test_selection_copies_inputs_and_identity_includes_subtypes(self):
         source = ["EAN_UPC", "QR_CODE"]
         subtypes = ["UPC_E", "EAN_13"]
         selection = barry.SymbologySelection(source, barry.EanUpcOptions(subtypes, "READ_IF_FOUND"))
-        settings = Settings("detect", 5000, 32, selection)
         source.clear()
         subtypes.clear()
-        self.assertEqual(settings.symbologies.enabled, ("QR_CODE", "EAN_UPC"))
-        self.assertEqual(settings.symbologies.ean_upc.subtypes, ("EAN_13", "UPC_E"))
-        self.assertNotEqual(settings, Settings("detect", 5001, 32, selection))
-        self.assertNotEqual(settings, Settings("detect", 5000, 32, barry.SymbologySelection(())))
-        self.assertNotEqual(settings, Settings("detect", 5000, 32, barry.SymbologySelection(selection.enabled)))
-        self.assertEqual(settings, Settings("detect", 5000, 32,
-            barry.SymbologySelection(reversed(selection.enabled), selection.ean_upc)))
+        self.assertEqual(selection.enabled, ("QR_CODE", "EAN_UPC"))
+        self.assertEqual(selection.ean_upc.subtypes, ("EAN_13", "UPC_E"))
+        self.assertNotEqual(selection, barry.SymbologySelection(selection.enabled))
+        self.assertEqual(selection, barry.SymbologySelection(reversed(selection.enabled), selection.ean_upc))
         with self.assertRaises(FrozenInstanceError):
             selection.ean_upc.supplement = "IGNORE"
 

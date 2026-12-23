@@ -87,15 +87,14 @@ Use Python 3.12+ and install the desired extras explicitly into that interpreter
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install --only-binary=zint-bindings -e '.[dev]' -e ./apps/barry-python-gui
+.venv/bin/python -m pip install --only-binary=zint-bindings -e '.[dev]'
 ```
 
 With dependencies and packaging tools already present, the explicit offline
 refresh (not a build/test action) is:
 
 ```sh
-.venv/bin/python -m pip install --no-index --no-deps --no-build-isolation \
-  -e . -e ./apps/barry-python-gui
+.venv/bin/python -m pip install --no-index --no-deps --no-build-isolation -e .
 ```
 
 Except for the Rust-only suite, the runner requires `barry` to resolve exactly
@@ -124,15 +123,11 @@ PDF417 datasets as new mixed cohorts. QR recipes bind subtype, version,
 error-correction class and mask as well as independently rendered geometry and
 payload. Linear recipes retain authenticated runs, not reconstructed codewords.
 
-The unit lane needs the independent `barry-python-gui` distribution's dependencies
-for Qt boundary/state tests and stable Node 20.0.0+ for the worker, process,
+The unit lane needs stable Node 20.0.0+ for the worker, process,
 options and error-boundary contracts. These tests do not load a Barry Wasm
 product. Node is ordinarily found on PATH; optional
 `BARRY_NODE` takes precedence and an invalid override fails without fallback.
-These complete-test requirements do not add Node or Qt to unrelated product
-builds. Automated GUI-state tests are not evidence of actual display,
-frozen GUI, camera or asynchronous user-workflow execution. Desktop freezing
-additionally requires the exact [Python/Qt/codec/source closure](native-build.md#desktop-os-notice-and-source-inputs).
+These complete-test requirements do not add Node to unrelated product builds.
 
 On macOS the dev extra includes **psutil7.2.2 (BSD-3-Clause)** for PID/parent/birth
 observation without executing setuid `/bin/ps`. It must retain exited, unreaped
@@ -197,12 +192,13 @@ and Unix IPC remain available. The source state is checked again after tests.
 The `Docker full build` workflow on native x86_64 `ubuntu-26.04` runs
 `tools/build.py --docker --suite all-small --snapshot-output DIR`: unit,
 generated-data, and integration tests with reduced decoder smoke. PRs,
-pushes to any branch except `gh-pages`, and manual dispatch upload the fresh
-archive on either a passing or failed suite. Both filenames include
-`YYYYMMDDHHMM` (UTC) followed by the seven-character commit prefix. Failed
-archives end in `-testsFailed.tar.zst`; the original verdict still determines job status.
-An incomplete suite uploads diagnostics only. Manual direct-host and
-Apple-consumption checks and their authorized inputs are separate.
+pushes to any branch except `gh-pages`, and manual dispatch upload nine SDK
+tarballs, the SwiftPM ZIP, overview, checksum list and HTML report individually after a passing or completed
+failed suite. Every filename includes `YYYYMMDDHHMM` (UTC) followed by the
+seven-character commit prefix, and `-testsFailed` for a failed suite. The
+original verdict still determines job status. An incomplete suite uploads
+diagnostics only. Manual direct-host and Apple-consumption checks and their
+authorized inputs are separate.
 
 The checkout build commands stream the runner's output to stdout, followed by
 the suite verdict and report location. Start with `dist/tests/<run-id>/test-results.html`
@@ -211,32 +207,147 @@ offline without its siblings. The installer preserves the authoritative
 `attempt.json`, `runner.log`, and any native result JSON and outcome journals
 beside it. Early runner errors may have a log but no native report.
 Reports are not a replay workspace; there are no test images, prepared commands,
-live browser receipts, binaries or caches. On pass (exit 0) the reports are
-installed with the validated release; on a failed suite (exit 1) or runner
-error (exit 2) only diagnostics are installed, leaving the previous release
-untouched. A passing suite also puts `test-results.html` at the root of the consumer
-archive, with no raw test evidence alongside it. Build-only runs add no report.
-The raw archive contains no test reports. Infrastructure failures are not test
-results, and functional success is not platform qualification or legal clearance.
+live browser receipts, binaries or caches. A verified passing suite includes
+a standalone HTML report next to the downloads, with no raw test evidence in
+the package set. Build-only runs add no report. The internal raw transport
+contains no test reports. Infrastructure failures are not test results, and
+functional success is not platform qualification or legal clearance.
+
+| Verdict | Verified checkout install | Detached snapshot |
+| --- | --- | --- |
+| Build only | Products and `dist/packages/`, no new report | Requires a suite |
+| Pass (0) | Products, `dist/packages/` and a new test run | `DIR/packages/` and diagnostics |
+| Failed suite (1) | Diagnostics only; prior products and downloads unchanged | `DIR/packages/` marked `-testsFailed`, and diagnostics |
+| Error/incomplete (2) | Diagnostics only; prior products and downloads unchanged | Diagnostics only |
 
 For the same detached delivery locally, select `--snapshot-output DIR` on
 either container engine with a suite. `DIR` must not exist, must be outside
-the checkout, and must have an existing parent. The wrapper writes diagnostics
-under `DIR/tests/<run-id>/` and adds a verified consumer archive on exit 0 or 1
-only. It does not install products or change the exit code. A build or
-verification error cannot produce a snapshot, and Maven's packaging tests
-remain mandatory.
-Add `--snapshot-commit SHA` to include the first seven characters of a full
-Git SHA-1 in the filename, immediately after the UTC timestamp.
+the checkout, and must have an existing parent. Diagnostic evidence is under
+`DIR/tests/<run-id>/`. This route does not install products or change the exit code.
+A build or verification error cannot produce a snapshot, and Maven's packaging
+tests remain mandatory. Add `--snapshot-commit SHA` to include the first seven
+characters of a full Git SHA-1 in every download filename, immediately after
+the UTC timestamp.
 
-Direct Buildx `--target artifacts` exports only the release pair and fails
-when a requested suite prevents release export. Use `--target delivery` to
-export detached diagnostics even if tests fail. The latter's transport status
-alone does not tell you the suite verdict. The wrapper checks the product
-inventory, full scope, versions, eight native platforms, three iOS slices and
-bundled Linux GUI notices before retaining a package. Installation checks do not run
-Linux products on the host; actual Ubuntu26 runtime, namespace teardown and
-displayed-GUI acceptance require separate observations.
+Direct Buildx `--target artifacts` exports the downloadable files at the output
+root, without proof or diagnostics, and fails when a requested suite prevents
+release export. Use `--target delivery` for diagnostics and internal verification
+transport; transport status alone is not the suite verdict. For consumption,
+choose a platform file from the standalone overview, [extract it into an empty
+directory](native-build.md#tests-artifacts-and-consumption), and read its root guide.
+Installation checks do not run Linux products on the host; actual Ubuntu26
+runtime and namespace teardown require separate observations.
+
+## Independent final-download acceptance
+
+Use [sdk_acceptance.py](../tools/sdk_acceptance.py) **after** delivery, not
+`tools/test.py`, a product-tree test, an editable installation or a second
+build of the release. Run one route per disposable, native consumer machine
+with only the declared toolchain on PATH. Do not mount a development checkout,
+other kits or publisher caches. Copy `tools/sdk_acceptance.py`,
+`tools/sdk_acceptance_routes.py` and `tools/sdk_fixture.py` together to a
+separate driver directory, preserving the `tools/` layout. For SwiftPM also
+copy `tools/consumers/ios/{build-smoke.sh,BarrySmoke.swift}`; for browsers
+copy `tests/browser_sdk_smoke.mjs` and `tools/sdk_acceptance_flutter.mjs`.
+These are test drivers, not replacement examples. Use 64-bit Python 3.12+
+with pip and venv, and `zstd` for tarballs. Prepare licensed development
+tools, browser binaries, IDEs, simulator runtimes and device access first.
+
+Place **one original archive** and its exact `SHA256SUMS` in `downloads/`.
+Obtain the SHA-256 of that list independently from a trusted source; the
+digest of a list fetched alongside an untrusted archive is not authentication.
+For example, from the driver directory, with `RELEASE` set to the exact
+version including any snapshot suffix and `PIN` to the trusted lowercase
+list digest, run:
+
+```sh
+python3 -I tools/sdk_acceptance.py --route native --host linux-x86_64 \
+  --archive "downloads/barry-native-$RELEASE.tar.zst" \
+  --checksums "downloads/barry-distribution-$RELEASE-SHA256SUMS" \
+  --pin "$PIN" --evidence native-linux-x86_64.json
+```
+
+Use `python.exe` on Windows. The evidence filename must be new and outside
+the download directory. The driver checks the exact row and bytes before
+extraction, then checks the inventory and release identity before running
+examples. It starts with a fresh spaced working path, home and package caches,
+not your user or checkout configuration. Executables, compiler prerequisites
+and the installed Rust toolchain are not package caches. Use an unmodified
+tool installation and a clean, absolute PATH. Do not install Barry globally,
+pass source or loader overrides, or rely on IDE settings from a previous run.
+
+`--prepare` explicitly authorizes connected **non-Barry** preparation only
+where required below. Each attempt starts empty; no cache is exported.
+Consumption runs in a separate process with index access disabled and an
+external network fence. Linux requires `unshare` with user/network namespaces
+and `ip` (loopback only); macOS uses `sandbox-exec`. On Windows use a
+disconnected disposable VM or a supervised isolation launcher. To replace the
+default fence, pass `--launcher ABSOLUTE_EXECUTABLE`: it must start the given
+command with its argument list, environment, cwd, stdin and exit status intact
+in a network-isolated context. This is a trusted **machine prerequisite**,
+not a script from the download. For example, a device lab can keep USB and
+loopback available while blocking external traffic. Disconnect the device
+and its companion services too. The worker requires immediate no-route or
+policy denial for IPv4 and IPv6 TEST-NET; timeouts or an in-progress connection
+are not proof. A probe checks the fence, it does not create one. Run without
+credentials; retain logs privately.
+
+Choose `--host` from `linux`, `macos` or `windows` followed by `-x86_64` or
+`-arm64` for the **consumer process**. Follow the extracted guide's exact
+tool requirements. Select the corresponding filename, not a build directory:
+
+| `--route` | Download and additional setup |
+| --- | --- |
+| `native`, `rust`, `java` | Matching tarball. CMake + Ninja (both library forms; Windows Developer shell and LLVM-MinGW), preinstalled documented rustup release plus native linker, or JDK 17+ respectively. Rust starts with empty `CARGO_HOME`. |
+| `python` | Runtime tarball, `--prepare` for the hash-locked Pillow wheelhouse. |
+| `python-source-host`, `python-source-wheels` | `python-source` tarball, `--prepare` for the producer tools in the inner sdist; native Linux or Apple silicon only. Run separately. Six wheels built does not mean six platforms executed. |
+| `android`, `android-kotlin`, `android-prefab`, `android-camera`, `android-studio` | Android tarball; `--prepare --device SERIAL`, JDK 17, verified local Gradle 9.6.0, authorized Android SDK and `adb`. Use one connected target. CameraX uses controlled frames, not a physical lens. |
+| `java-android`, `java-private`, `java-studio` | Java tarball; same Android setup. Packaged JAR by default, private only in the explicit private job. |
+| `ios` | iOS tarball; `--device UDID` of a booted simulator matching selected Xcode and architecture. Exercises actual Swift, Objective-C and Xcode scheme builds, launches the simulator app. `xcodebuild` is not a GUI observation. |
+| `xcframework` | `barry-xcframework-$RELEASE.zip` alone. Full Xcode, SwiftPM checksum and ordered simulator/device links only; no fixture app ships in this ZIP. |
+| `wasm` | Wasm tarball and browser tools below. Runs the shipped JS/TypeScript direct and worker demos, including negative controls. |
+| `flutter-desktop`, `flutter-android`, `flutter-ios` | Flutter tarball and `--prepare`. Use the host desktop, `--device SERIAL` for Android arm64 (set `GRADLE_HOME` to verified 9.5.0), or `--device UDID` for an arm64 iOS simulator. |
+| `flutter-web-js`, `flutter-web-wasm` | Flutter tarball, `--prepare`, browser tools and free loopback port 8080. Both serial and isolated threading, missing terms, isolation failure and first opening of legal views after server shutdown. |
+
+For an ART job add `--art-target arm64-v8a-16384` (or `x86_64` and/or
+`4096` in the same pattern) to require a specific ABI and page size.
+An APK alignment check alone does not establish that runtime result.
+
+For browser routes supply `--browser-tools ABSOLUTE_DIRECTORY` containing
+`node_modules` with Playwright 1.64.1 and TypeScript 7.0.2, Node on PATH and
+`--chromium ABSOLUTE_EXECUTABLE` for compatible Chromium. Install these
+prerequisites outside the kit before starting. Browser camera probes use
+controlled tracks, not a physical camera.
+
+Studio jobs require a supervised graphical session. Pass `--studio` with
+the absolute Android Studio launcher that waits for the IDE to close.
+Use only the fresh profile it opens, trust the verified project, select
+the documented local Gradle and JDK, sync and run the default project
+**without** route or sample flags, enable Gradle offline mode and close Studio.
+At the second launch sync again disconnected, then close Studio. The
+driver checks the project and both sync logs before launching and exercising
+the app on ART. CLI builds alone do not count as IDE imports.
+
+Exit 0 applies only to the selected route. Exit 1 indicates a failed check;
+2 means a missing prerequisite or unexecuted runner. Preserve the JSON
+including the original publication and suite identity, command outputs,
+tool versions, cache and isolation state, expected cases, failures and limits.
+Never retry to erase a failure. No runtime, signing, camera, qualification,
+redistribution or original suite pass follows from a compile or link.
+Acceptance never edits the release or creates a new report download.
+
+The manual [Detached SDK acceptance workflow](../.github/workflows/sdk-acceptance.yml)
+takes an authorized Docker workflow run ID, exact suffixed release and trusted
+list digest. Use only a reviewed revision on disposable `sdk-consumer`
+runners labelled by host and hardware as in the matrix. Set runner variables
+`SDK_DEVICE`, `SDK_STUDIO`, `SDK_BROWSER_TOOLS`, `SDK_CHROMIUM` and
+`SDK_LAUNCHER` where applicable (an actual isolation launcher is needed for
+connected Windows runners). Studio rows are attended. Each job downloads
+only its exact file and checksum list. The request inventory starts every
+row as unexecuted: a missing runner, missing evidence or nonzero outcome
+blocks promotion. Keep the separately uploaded diagnostics and require
+the matrix gate **in addition to** the original suite verdict, rights review
+and any separately required physical-device, camera or GUI observations.
 
 ## Suite runner
 
@@ -246,7 +357,7 @@ and product builds. CPU quota, caches and worker count can make a large differen
 | `--suite` | What it tests | Expected duration |
 | --- | --- | --- |
 | `rust` | Rust library tests, single-threaded. No generated decoder smoke. | Around 40 minutes on a CI-class runner, including test compilation. |
-| `unit` | Python APIs and records, build and packaging contracts, Qt state, and Node protocol tests. No built scanner required. | Several minutes. |
+| `unit` | Python APIs and records, build and packaging contracts, and Node protocol tests. No built scanner required. | Several minutes. |
 | `generated` | Barcode writers and test-data generation: determinism, independent fixture truth, and cache validation. No cross-runtime decoder smoke. | Several minutes, depending on rendering and filesystem speed. |
 | `integration-small` | All Rust and Python integration tests, plus one positive and one negative Scan per barcode family on every backend. Keeps the IATA cross-operation checks, both Wasm modes and the C++ ABI witness. | Allow tens of minutes; Rust tests and starting the consumers still take time. |
 | `integration` | All Rust and Python integration tests, plus full generated decoder smoke and named cases across Rust, C/C++, Python, Java, and both Wasm modes. | Allow several hours; full decoder smoke is the main variable. |
@@ -290,7 +401,7 @@ Mixed modules use class/method IDs so that each public case has one lane:
 - **rust:** the unfiltered Rust library libtest harness, single-threaded, with
   the provisioned Rust toolchain and offline Cargo dependencies. No generated
   smoke, Python test dependencies, Node, or prebuilt publication is required.
-- **unit:** public records/options/geometry, loader/build contracts, GUI state,
+- **unit:** public records/options/geometry, loader/build contracts
   and Node protocol/value tests using controlled peers; no actual Barry product or ML.
 - **generated:** real public generator/writer cases, including deterministic
   serial/spawn output, seed independence, strict cache reuse, corrupt destination
@@ -303,7 +414,7 @@ Mixed modules use class/method IDs so that each public case has one lane:
 - **developer:** optional verification of generated QR codes using an independent
   reader, never part of `all`.
 - **quality:** opt-in current generated Rust percentage regression, outside the
-  unittest inventory. It uses no Cargo, Node, browser, ML or GUI runtime.
+  unittest inventory. It uses no Cargo, Node, browser or ML runtime.
 
 `all` is unit + generated + integration; `all-small` substitutes
 `integration-small`. Neither includes developer or quality. After prerequisite
@@ -328,8 +439,7 @@ neutral files in separate processes and runs real process observers and
 worker lifecycle tests alone. Product execution is selected
 with `BARRY_TEST_BACKEND=rust`, `BARRY_BUILD_PROOF`, and both `BARRY_NATIVE_LIB`
 and `BARRY_NATIVE_LIBRARY` pointing at the authenticated host shared library.
-The runner replaces inherited `PYTHONPATH` with this tree's `tools` and `tests`,
-plus `apps/barry-python-gui/src` in unit/all.
+The runner replaces inherited `PYTHONPATH` with this tree's `tools` and `tests`.
 Runtime `barry` imports use the selected interpreter's standard editable mapping;
 the runner does not expose runtime source paths or reuse parent-workspace test support.
 
@@ -385,8 +495,7 @@ A missing runtime is an unexecuted gate, not a pass.
   the exported API with its sealed signature and reject a changed protected
   signature under unchanged identity. Inspect all JAR variants and the AAR;
   run the [standalone file example](../examples/java/README.md) on a lossless
-  rendering of the public EAN fixture (expected `4004282542797`). A shown Swing
-  workflow, including stale-result clearing and close, needs a real display.
+  rendering of the public EAN fixture (expected `4004282542797`).
 * **Android.** Use the authenticated AAR in an independent Gradle project, not
   the desktop JAR or a source classpath. The [picker](../examples/android/README.md)
   and [ART smoke](../tools/consumers/android/README.md) use their own Gradle 8.9
@@ -447,9 +556,8 @@ A missing runtime is an unexecuted gate, not a pass.
   Python package README as their Markdown description.
 
   The wheelhouse must contain compatible Pillow, `mypy==1.19.1` and its
-  transitive dependencies. No editable mapping, Qt, ML or codec is needed
-  for the headless test. Exercise a **shown** Qt workflow separately from
-  worker tests, including same-frame invalidation and stop during a call.
+  transitive dependencies. No editable mapping, ML runtime or codec is needed
+  for the headless test.
 * **Browser.** Use Node 20+, npm, the provisioned TypeScript 7.0.2,
   esbuild 0.28.2 and pinned Playwright/browser closure on this host:
 
@@ -553,7 +661,7 @@ Regions must return the same geometry with either setting, ignoring timings.
 Use `--special-only --symbology GS1_DATABAR` with fresh, matched build proofs
 in the [product smoke command](#explicit-product-smoke-and-retained-failures).
 
-For the CLI and desktop recheck, generate the named GS1 DataBar PNGs:
+For the CLI recheck, generate the named GS1 DataBar PNGs:
 
 ```sh
 run=$(mktemp -d)
@@ -564,14 +672,10 @@ lib=/absolute/current/libbarry.dylib
 .venv/bin/python -m barry "$image" --library "$lib" --symbologies GS1_DATABAR
 .venv/bin/python -m barry "$image" --library "$lib" --symbologies GS1_DATABAR \
   --no-databar-read-linked-component
-BARRY_NATIVE_LIBRARY="$lib" .venv/bin/python -m barry_gui "$image"
 ```
 
 Expect `01123456789012312D-data` and CC-A offset 16 by default, versus
-`0112345678901231` and `LINKED_UNREAD` with the preference off. In the GUI on a
-real display, Detect with **Read linked component** checked, uncheck it and
-Detect again, then re-enable it and Detect. The text and overlay must switch to
-primary only and back, without displaying a result from the earlier selection.
+`0112345678901231` and `LINKED_UNREAD` with the preference off.
 
 For a reusable image rather than a raw plane, generate the named Micro QR M1
 control and pass its PNG to the CLI with a matching ABI16 host library:
@@ -588,7 +692,7 @@ PYTHONPATH="$PWD/tests" .venv/bin/python -m barry_testdata \
 
 Use `libbarry.so` on Linux. The image's independent truth is text `12345`,
 subtype `MICRO_QR`, version 1 and `DETECTION_ONLY`. The PNG is also input for
-the [desktop applications](native-build.md#run-the-desktop-applications) and
+the [Java file example](../examples/java/README.md) and
 [browser example](../examples/browser/README.md). For focused checks against
 selected current products, add `--special-only --symbology QR_CODE PDF417
 GS1_DATABAR` to the [generated smoke command](#explicit-product-smoke-and-retained-failures).
@@ -1061,5 +1165,5 @@ transport, authentication and close failures also make the run fail. A failed ru
 exits nonzero and remains available for diagnosis. Existing output directories
 are refused. Timings are recorded as returned API facts, not promoted to
 performance/quality claims. Real mobile runtime, cross-host SDK-free compilation,
-GUI display and photographic-workflow acceptance require their separate observed
+and photographic-workflow acceptance require their separate observed
 checks; shipping these scripts does not claim any such execution.

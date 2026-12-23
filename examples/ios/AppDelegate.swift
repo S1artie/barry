@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Barry contributors
 import AVFoundation
+import Barry
 import UIKit
 
 @UIApplicationMain
@@ -29,96 +30,141 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 }
 
 final class CameraViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate {
-    private let session = AVCaptureSession()
     private let captureQueue = DispatchQueue(label: "de.firehead.barry.example.capture")
-    private lazy var preview = AVCaptureVideoPreviewLayer(session: session)
-    private let label = UILabel()
-    private lazy var scan = NativeScan(unavailable: { [weak self] epoch in
-        self?.show("Barry scanner unavailable.", epoch: epoch)
-    }, deliver: { [weak self] epoch, text in
-        self?.show(text, epoch: epoch)
-    })
+    private let preview = UIImageView()
+    private let result = UITextView()
+    private let freeze = UIButton(type: .system)
+    private lazy var scan = NativeScan { [weak self] epoch, image, message in
+        guard let self = self, self.live.accepts(epoch), self.live.orientation == self.orientation else { return }
+        self.preview.image = image.map { UIImage(cgImage: $0) }
+        self.result.text = message
+        self.view.setNeedsLayout()
+        if image == nil { self.stop() }
+    }
 
-    // Main-thread state.
-    private var nextEpoch: UInt64 = 0
-    private var activeEpoch: UInt64?
+    // Main-thread state. A paused snapshot is refitted, never replaced by late callbacks.
+    private var live = PreviewSession<AVCaptureVideoOrientation>()
+    private var active = false
+    private var paused = false
     private var permissionPending = false
-    private var captureRequested = false
 
-    // Capture-queue state, including the callback's activation identity.
-    private var configured = false
-    private var captureEpoch: UInt64?
+    // Capture-queue state. An old callback cannot acquire a new activation's token.
+    private var capture: (session: AVCaptureSession, output: AVCaptureVideoDataOutput, epoch: UInt64)?
 
     deinit { scan.close() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        preview.videoGravity = .resizeAspectFill
-        view.layer.addSublayer(preview)
+        view.addSubview(preview)
+        result.backgroundColor = .black
+        result.textColor = .white
+        result.font = .preferredFont(forTextStyle: .body)
+        result.adjustsFontForContentSizeCategory = true
+        result.isEditable = false
+        view.addSubview(result)
+        #if !targetEnvironment(simulator)
+        freeze.setTitle("Pause", for: .normal)
+        freeze.addTarget(self, action: #selector(togglePause), for: .touchUpInside)
+        view.addSubview(freeze)
+        #endif
+    }
 
-        label.translatesAutoresizingMaskIntoConstraints = false
-        label.backgroundColor = .black
-        label.textColor = .white
-        label.font = .preferredFont(forTextStyle: .title2)
-        label.adjustsFontForContentSizeCategory = true
-        label.textAlignment = .center
-        label.numberOfLines = 0
-        view.addSubview(label)
-        let safe = view.safeAreaLayoutGuide
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 16),
-            label.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -16),
-            label.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -16),
-            label.topAnchor.constraint(greaterThanOrEqualTo: safe.topAnchor)
-        ])
+    private var orientation: AVCaptureVideoOrientation {
+        switch view.window?.windowScene?.interfaceOrientation {
+        case .portraitUpsideDown: return .portraitUpsideDown
+        case .landscapeLeft: return .landscapeLeft
+        case .landscapeRight: return .landscapeRight
+        default: return .portrait
+        }
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        preview.frame = view.bounds
-        guard let connection = preview.connection, connection.isVideoOrientationSupported,
-              let orientation = view.window?.windowScene?.interfaceOrientation else { return }
-        switch orientation {
-        case .portrait: connection.videoOrientation = .portrait
-        case .portraitUpsideDown: connection.videoOrientation = .portraitUpsideDown
-        case .landscapeLeft: connection.videoOrientation = .landscapeLeft
-        case .landscapeRight: connection.videoOrientation = .landscapeRight
-        default: break
+        let safe = view.safeAreaLayoutGuide.layoutFrame
+        #if targetEnvironment(simulator)
+        result.frame = safe
+        #else
+        if active, !paused, let current = live.orientation, current != orientation { start() }
+        let (imageArea, panel) = safe.divided(atDistance: safe.height * 0.6, from: .minYEdge)
+        if let image = preview.image { preview.frame = previewRect(image.size, in: imageArea) }
+        (freeze.frame, result.frame) = panel.divided(atDistance: 44, from: .minYEdge)
+        #endif
+    }
+
+    @objc private func togglePause() {
+        paused.toggle()
+        freeze.setTitle(paused ? "Resume" : "Pause", for: .normal)
+        if paused { stop() } else { start() }
+    }
+
+    func setActive(_ value: Bool) {
+        guard active != value else { return }
+        active = value
+        paused = false
+        freeze.setTitle("Pause", for: .normal)
+        if active {
+            start()
+        } else {
+            stop()
+            preview.image = nil
+            result.text = nil
         }
     }
 
-    func setActive(_ active: Bool) {
-        if active {
-            guard activeEpoch == nil else { return }
-            nextEpoch += 1
-            activeEpoch = nextEpoch
-            scan.activate(nextEpoch)
-            prepareCamera(epoch: nextEpoch)
-        } else {
-            guard activeEpoch != nil else { return }
-            activeEpoch = nil
-            captureRequested = false
-            scan.activate(nil)
-            label.text = nil
-            captureQueue.async {
-                self.captureEpoch = nil
-                self.session.stopRunning()
-            }
+    private func stop() {
+        live.stop()
+        scan.activate(nil)
+        captureQueue.async {
+            self.capture?.output.setSampleBufferDelegate(nil, queue: nil)
+            self.capture?.session.stopRunning()
+            self.capture = nil
         }
+    }
+
+    private func start() {
+        if live.epoch != nil { stop() }
+        let epoch = live.activate(orientation)
+        preview.image = nil
+        #if targetEnvironment(simulator)
+        result.text = "Scanning bundled fixture…"
+        Thread { [weak self] in
+            let message = Self.scanFixture()
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, self.live.accepts(epoch) else { return }
+                self.result.text = message
+                print(message)
+                fflush(stdout)
+            }
+        }.start()
+        #else
+        scan.activate(epoch)
+        result.text = "Starting camera…"
+        prepareCamera(epoch: epoch)
+        #endif
+    }
+
+    private nonisolated static func scanFixture() -> String {
+        guard let url = Bundle.main.url(forResource: "barry", withExtension: "gray"),
+              let data = try? Data(contentsOf: url), data.count == 405 * 100 else {
+            return "Missing or invalid barry.gray"
+        }
+        do {
+            let report = try ScanOwner().scan(data, width: 405, height: 100, budget: 0, submitted: 0)
+            for record in report.records where (record["symbology"] as? UInt32) == UInt32(BARRY_CODE_39) {
+                if let text = record["text"] as? String, text.utf8.elementsEqual("BARRY".utf8) {
+                    return "Code 39: \(text)\n\(report.summary)"
+                }
+            }
+            return "Fixture mismatch · \(report.summary)"
+        } catch { return "Fixture scan failed: \(error)" }
     }
 
     private func prepareCamera(epoch: UInt64) {
-        guard activeEpoch == epoch, !captureRequested else { return }
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else {
-            label.text = "No rear camera available."
-            return
-        }
+        guard live.accepts(epoch), let direction = live.orientation else { return }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
-            captureRequested = true
-            label.text = "Point the camera at a barcode."
-            captureQueue.async { self.startCamera(device: device, epoch: epoch) }
+            captureQueue.async { self.startCamera(direction: direction, epoch: epoch) }
         case .notDetermined:
             guard !permissionPending else { return }
             permissionPending = true
@@ -126,77 +172,48 @@ final class CameraViewController: UIViewController, AVCaptureVideoDataOutputSamp
                 DispatchQueue.main.async {
                     guard let self = self else { return }
                     self.permissionPending = false
-                    if let current = self.activeEpoch { self.prepareCamera(epoch: current) }
+                    if let current = self.live.epoch { self.prepareCamera(epoch: current) }
                 }
             }
         default:
-            label.text = "Camera access is off. Enable it in Settings."
+            result.text = "Camera access is off. Enable it in Settings."
         }
     }
 
-    private func startCamera(device: AVCaptureDevice, epoch: UInt64) {
+    private func startCamera(direction: AVCaptureVideoOrientation, epoch: UInt64) {
         guard scan.isActive(epoch) else { return }
-        let ready = configured || configureCamera(device: device)
-        guard scan.isActive(epoch) else { return }
-        if ready {
-            session.startRunning()
-            if session.isRunning {
-                captureEpoch = epoch
-                DispatchQueue.main.async { [weak self] in
-                    guard let self = self, self.activeEpoch == epoch else { return }
-                    self.view.setNeedsLayout()
-                }
-                return
-            }
-        }
-        show("Could not start the camera.", epoch: epoch)
-    }
-
-    private func configureCamera(device: AVCaptureDevice) -> Bool {
-        guard let input = try? AVCaptureDeviceInput(device: device) else { return false }
+        let session = AVCaptureSession()
         let output = AVCaptureVideoDataOutput()
-        session.beginConfiguration()
-        let originalPreset = session.sessionPreset
         defer {
-            if !configured {
-                if session.sessionPreset != originalPreset { session.sessionPreset = originalPreset }
-                for output in session.outputs { session.removeOutput(output) }
-                for input in session.inputs { session.removeInput(input) }
+            if capture == nil {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self, self.live.accepts(epoch) else { return }
+                    self.result.text = "Could not start the rear camera."
+                }
             }
-            session.commitConfiguration()
         }
-        guard session.canAddInput(input) else { return false }
+        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+              let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else { return }
         session.addInput(input)
         if session.canSetSessionPreset(.hd1280x720) { session.sessionPreset = .hd1280x720 }
-        guard session.canAddOutput(output) else { return false }
+        guard session.canAddOutput(output) else { return }
         session.addOutput(output)
-
-        let formats = output.availableVideoPixelFormatTypes
-        let format: OSType
-        if formats.contains(kCVPixelFormatType_420YpCbCr8BiPlanarFullRange) {
-            format = kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
-        } else if formats.contains(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange) {
-            format = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-        } else {
-            return false
-        }
+        guard let connection = output.connection(with: .video), connection.isVideoOrientationSupported else { return }
+        connection.videoOrientation = direction
+        let supported = output.availableVideoPixelFormatTypes
+        let formats = [kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange]
+        guard let format = formats.first(where: { supported.contains($0) }), scan.isActive(epoch) else { return }
         output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: format]
         output.alwaysDiscardsLateVideoFrames = true
         output.setSampleBufferDelegate(self, queue: captureQueue)
-        configured = true
-        return true
+        session.startRunning()
+        if session.isRunning { capture = (session, output, epoch) }
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
-        guard let epoch = captureEpoch, let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        scan.submit(pixels, epoch: epoch)
-    }
-
-    private func show(_ text: String, epoch: UInt64) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self, self.activeEpoch == epoch else { return }
-            self.label.text = text
-        }
+        guard let capture = capture, capture.output === output,
+              let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        scan.submit(pixels, epoch: capture.epoch)
     }
 }

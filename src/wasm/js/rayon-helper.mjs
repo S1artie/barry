@@ -3,7 +3,7 @@
 // Copyright (c) 2026 Barry contributors
 /* Adapted from wasm-bindgen-rayon 1.3.0 workerHelpers.no-bundler.js.
  * Copyright 2022 Google Inc. Licensed under the Apache License, Version 2.0.
- * See notices/wasm-bindgen-rayon/ in the distributed package.
+ * See the accompanying third-party notices for the complete terms.
  */
 /**
  * Persistent helper entrypoint, not a user-callable scanner. Accept one

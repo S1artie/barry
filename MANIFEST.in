@@ -19,9 +19,9 @@ recursive-include src/java/src *.java *.properties *.gray.gz *.json
 recursive-include bindings *.h
 recursive-include tools *.py *.mjs *.json *.rs *.c *.h *.cpp *.java *.swift *.sh *.gradle *.properties *.pro *.xml *.txt *.md *.dart *.yaml Cargo.toml Cargo.lock
 include tools/consumers/flutter/bindings/generator.lock
+recursive-include tools/sdk_rust_crates *.crate
 recursive-include tests *.py *.mjs *.mts *.json *.rs *.avif Cargo.toml LICENSE-* NOTICE-*
-recursive-include examples *.rs *.c *.cpp *.h *.java *.swift *.py *.sh *.mjs *.ts *.html *.css *.json *.gradle *.properties *.pro *.xml *.txt *.md *.cmake *.pbxproj *.xcworkspacedata *.xcscheme *.plist *.xcconfig Cargo.toml Cargo.lock
-recursive-include apps *.java *.xml *.md *.py *.toml
+recursive-include examples *.rs *.c *.cpp *.h *.java *.kt *.kts *.swift *.py *.sh *.mjs *.ts *.html *.css *.json *.gradle *.properties *.pro *.xml *.txt *.md *.cmake *.pbxproj *.xcworkspacedata *.xcscheme *.plist *.xcconfig Cargo.toml Cargo.lock
 recursive-include apps/barry-flutter-common *.dart *.yaml *.png pubspec.lock LICENSE-* NOTICE-*
 recursive-include apps/barry-flutter-mobile *.dart *.yaml *.kt *.kts *.properties *.swift *.h *.plist *.storyboard *.xml *.pbxproj *.xcscheme *.xcsettings *.xcworkspacedata *.xcconfig *.png *.json *.md .gitignore .metadata pubspec.lock
 recursive-include apps/barry-flutter-gui *.dart *.yaml *.c *.cc *.cpp *.h *.swift *.plist *.entitlements *.xcconfig *.xib *.pbxproj *.xcscheme *.xcworkspacedata *.html *.json *.png *.ico *.rc *.manifest *.md CMakeLists.txt .gitignore .metadata pubspec.lock
@@ -63,7 +63,6 @@ exclude apps/barry-flutter-gui/assets/offline_notices.json apps/barry-flutter-mo
 exclude apps/barry-flutter-gui/assets/offline-notice-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].txt
 exclude apps/barry-flutter-mobile/assets/offline-notice-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].txt
 global-exclude *.iml .flutter-plugins-dependencies
-include apps/barry-python-gui/LICENSE
 recursive-include .github/workflows *.yml *.yaml
 
 # Historical research is checkout-only.
@@ -85,9 +84,6 @@ prune native
 prune src/rust/target
 prune src/wasm/target
 prune src/java/target
-prune apps/barry-java-gui/target
-prune apps/barry-python-gui/build
-prune apps/barry-python-gui/dist
 prune examples/java/target
 prune examples/rust/target
 prune tools/consumers/rust/target

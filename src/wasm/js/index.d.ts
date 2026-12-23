@@ -97,8 +97,8 @@ export interface SymbologySelection {
   readonly dataBar?: {
     /** Either compatible subtype admits genuinely ambiguous single-row or stacked evidence. */
     readonly subtypes?: readonly DataBarSubtype[];
-    /** Omitted: true. False reads only the primary. Validated even when GS1_DATABAR is disabled; ignored for localization. */
-    readonly readLinkedComponent?: boolean;
+    /** Omitted or undefined: true. False reads only the primary. Validated even when GS1_DATABAR is disabled; ignored for localization. */
+    readonly readLinkedComponent?: boolean | undefined;
   };
 }
 /** Runtime options handshake version; mixed product generations are rejected. */
@@ -631,7 +631,9 @@ export function createWorkerRegionDecoder(options?: ExecutionOptions): Promise<W
  * @returns Ready owner; initialization errors reject without a serial fallback.
  */
 export function createWorkerScanner(options?: ExecutionOptions): Promise<WorkerScanner>;
-/** Shut down the module-wide threaded Worker stack after all direct owners close.
- * Idempotent; the module cannot subsequently reopen. Does not close direct owners.
+/** Permanently shut down the direct module, even before init. Pending init rejects
+ * with CLOSED without waiting for imports or helper readiness. Unabortable startup
+ * work is discarded on completion. Close all direct owners first; this does not
+ * close them. Repeated shutdown is harmless. Use a fresh realm to start again.
  */
 export function closeThreadPool(): void;

@@ -8,8 +8,10 @@ import android.Manifest;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import androidx.activity.ComponentActivity;
 import androidx.activity.result.ActivityResultLauncher;
@@ -25,7 +27,9 @@ import androidx.camera.view.PreviewView;
 import androidx.core.content.ContextCompat;
 import com.google.common.util.concurrent.ListenableFuture;
 import de.firehead.barry.input.ScanOptions;
+import de.firehead.barry.input.symbologies.Code39Options;
 import de.firehead.barry.output.Barcode;
+import de.firehead.barry.output.ExactPayloadDetails;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -33,7 +37,7 @@ import java.util.concurrent.Executors;
 /** Start only on explicit request. All binding, generation changes and UI delivery are on main. */
 public final class CameraActivity extends ComponentActivity implements CameraRun.Display {
     final ExecutorService lane = Executors.newSingleThreadExecutor();
-    private final ScanOptions options = ScanOptions.builder().budgetMs(250).build();
+    private CheckBox code39;
     private final ActivityResultLauncher<String> permission = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), this::permissionResult);
     private FrameLayout stage;
@@ -67,11 +71,16 @@ public final class CameraActivity extends ComponentActivity implements CameraRun
             lens.setText(front ? "Lens: front" : "Lens: back");
             if (restart) startCamera();
         });
+        code39 = new CheckBox(this);
+        code39.setText("Code 39 only");
+        code39.setOnCheckedChangeListener((box, checked) -> stopCapture("Selection changed; press Start"));
+        page.addView(code39);
         status = new TextView(this);
-        status.setLines(3); // changing text must not resize the camera viewport
         status.setText("Press Start for camera access");
         status.setTag("status");
-        page.addView(status);
+        final ScrollView details = new ScrollView(this);
+        details.addView(status);
+        page.addView(details, new LinearLayout.LayoutParams(-1, status.getLineHeight() * 3));
         stage = new FrameLayout(this);
         page.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
         analyzed = new AnalyzedView(this);
@@ -148,7 +157,9 @@ public final class CameraActivity extends ComponentActivity implements CameraRun
         stage.addView(preview, 0, new FrameLayout.LayoutParams(-1, -1));
         rotation = stage.getDisplay().getRotation();
         preview.getPreviewStreamState().observe(this, stream -> refreshTransform());
-        openRun(options, () -> {
+        final ScanOptions.Builder options = ScanOptions.builder().budgetMs(250);
+        if (code39.isChecked()) options.symbologies(Code39Options.defaults());
+        openRun(options.build(), () -> {
             final ListenableFuture<ProcessCameraProvider> future;
             try {
                 future = ProcessCameraProvider.getInstance(this);
@@ -218,14 +229,22 @@ public final class CameraActivity extends ComponentActivity implements CameraRun
 
     @Override public void show(final CameraRun.Frame frame) {
         analyzed.show(frame);
-        final StringBuilder text = new StringBuilder("Frame ").append(frame.timestamp);
-        for (final Barcode barcode : frame.result.getBarcodes()) {
-            text.append(" · ").append(barcode.getSymbology()).append(": ")
-                    .append(barcode.getText().orElse("(text unavailable)"));
-        }
-        text.append(frame.result.isComplete() ? " · complete" : " · partial")
+        final StringBuilder text = new StringBuilder("Frame ").append(frame.timestamp)
+                .append(frame.result.isComplete() ? " · complete" : " · partial")
                 .append(" · ").append(frame.result.getBarcodes().size()).append(" read(s)");
         frame.result.getStopReason().ifPresent(reason -> text.append(" · ").append(reason));
+        for (final Barcode barcode : frame.result.getBarcodes()) {
+            text.append('\n').append(barcode.getSymbology()).append(": ")
+                    .append(barcode.getText().map(org.json.JSONObject::quote).orElse("(text unavailable)"));
+            if (barcode.getDetails() instanceof ExactPayloadDetails) {
+                final byte[] bytes = ((ExactPayloadDetails) barcode.getDetails()).getPayloadBytes();
+                text.append(" · ").append(bytes.length).append(" bytes:");
+                for (final byte b : bytes) {
+                    text.append(' ').append(Character.forDigit((b & 255) >>> 4, 16))
+                            .append(Character.forDigit(b & 15, 16));
+                }
+            }
+        }
         status.setText(text);
     }
 

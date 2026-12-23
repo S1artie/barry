@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 from release_version import validate_version
+import sdk_contract as contract
 
 
 TARGETS = {
@@ -21,8 +22,6 @@ TARGETS = {
     "wasm": "Browser ESM with serial and threaded Wasm",
     "flutter": "One Flutter path package with bundled native code assets and the serial/threaded web worker",
     "python": "Six desktop Python wheels with bundled native runtimes, plus a local source archive",
-    "desktop": "Frozen Python/Qt desktop sample for the producer host",
-    "java-gui": "Swing desktop sample with its sibling Java runtime",
 }
 JAVA_RUNTIME_ROLES = ("java_jar", "java_android_jar", "java_linux_jar", "java_macos_jar", "java_windows_jar")
 PRODUCERS = "macOS arm64, Linux x86_64 and Linux arm64"
@@ -30,23 +29,54 @@ UNSIGNED = (
     "Receipts bind bytes and build inputs; they are not publisher signatures, runtime "
     "qualification, quality acceptance or permission to redistribute."
 )
-APPLE_HOLD = "Resolve the Apple declaration rights before distribution; build success is not a grant."
-DESKTOP_HOLD = (
-    "Redistribution requires exact corresponding source and build provenance for the shipped "
-    "Qt/PySide/FFmpeg and other covered components, and preservation of applicable LGPL "
-    "replacement/relinking and reverse-engineering rights. Notices alone do not clear these holds."
+APPLE_HOLD = (
+    "**Redistribution blocked for Apple-targeted binaries.** No clearance is supplied. Obtain independent, documented "
+    "clearance for the exact Apple declaration inputs (including Zig's `libSystem.tbd` and "
+    "cargo-zigbuild's iconv/charset declarations where used) and their use in these builds. "
+    "Retain the decision with input versions and digests; notices and build success are not a grant."
 )
-C_SAMPLE = """# Run in a scratch copy of the result, not the receipt-bound original.
-cat > check-barry.c <<'EOF'
-#include "barry.h"
-int main(void) {
-    const BarrySymbologySelection selection = barry_symbology_selection_default();
-    return barry_abi_version() != 16 || barry_options_contract_version() != 6
-        || barry_supported_symbologies() != 0xfee70 || sizeof(selection) != 40
-        || selection.enabled != 0xfee70 || selection.qr_subtypes != 7 || selection.pdf417_subtypes != 3
-        || selection.databar_subtypes != 127 || selection.databar_read_linked_component != 1;
+_C_PROBE = f"""#include "barry.h"
+static int incompatible(void) {{
+    return barry_abi_version() != {contract.ABI}
+        || barry_options_contract_version() != {contract.OPTIONS}
+        || barry_supported_symbologies() != {contract.MASK:#x}
+        || barry_symbology_selection_default().enabled != {contract.MASK:#x};
+}}
+"""
+_IOS_SCAN = r"""
+#include <stdio.h>
+#include <stdlib.h>
+
+int scan_frame(const uint8_t *gray, size_t len, uint32_t width, uint32_t height, size_t stride) {
+    enum { capacity = 32 };
+    if (incompatible()) return -1;
+    BarryScanner *scanner = barry_scanner_new(0);
+    if (!scanner) return -1;
+    BarryBarcode *out = malloc(capacity * sizeof *out);
+    if (!out) { barry_scanner_free(scanner); return -1; }
+    size_t count;
+    uint8_t complete;
+    uint32_t stop;
+    double elapsed, localization;
+    BarryExecutionInfo execution;
+    int status = barry_scan_gray(scanner, gray, len, width, height, stride,
+        0, barry_symbology_selection_default(), 0, capacity, out, capacity,
+        &count, &complete, &stop, &elapsed, &localization, &execution);
+    barry_scanner_free(scanner);
+    if (status == BARRY_OK) {
+        if (!complete) printf("partial (stop=%u)\n", stop);
+        if (!count) puts("no committed records");
+        for (size_t i = 0; i < count; ++i) {
+            printf("family %u: ", out[i].symbology);
+            fwrite(out[i].text, 1, out[i].text_length, stdout);
+            putchar('\n');
+        }
+    }
+    free(out);
+    return status;
 }
-EOF"""
+"""
+_C_MAIN = "int main(void) { return incompatible(); }"
 NATIVE_ACCESS = (
     "On JDK 24+ add `--enable-native-access=ALL-UNNAMED` before `-jar` or `-cp` "
     "for classpath apps. For a named module grant access to the module that defines Barry. "
@@ -68,6 +98,11 @@ def _link(path: str) -> str:
 
 def _code(language: str, commands: str) -> str:
     return f"```{language}\n{commands}\n```"
+
+
+def _c_sample(*, ios: bool = False) -> str:
+    program = _C_PROBE + (_IOS_SCAN if ios else "") + _C_MAIN
+    return "cat > check-barry.c <<'EOF'\n" + program + "\nEOF"
 
 
 def _json(path: Path) -> dict:
@@ -98,29 +133,80 @@ def _c_guide(target: str, header: str, static: str, shared: str, flags: str, *,
     ordered = shlex.join(shlex.split(flags))
     if target.startswith("windows-"):
         arch = target.removeprefix("windows-").replace("arm64", "aarch64")
-        commands = _code("sh", C_SAMPLE + f"\n{arch}-w64-mingw32-clang -I. check-barry.c ./{static} {ordered} -o check-static.exe")
+        commands = ("Save the following as `check-barry.c`:\n\n" + _code("c", _C_PROBE + _C_MAIN)
+                    + "\n\nIn PowerShell with the matching LLVM-MinGW UCRT toolchain on PATH:\n\n"
+                    + _code("powershell", f"{arch}-w64-mingw32-clang -std=c11 -I. check-barry.c ./{static} {ordered} -o check-static.exe\n"
+                            "if ($LASTEXITCODE -eq 0) { .\\check-static.exe }"))
         imports = f" Use {_link('libbarry.dll.a')} with GNU-compatible drivers when using that import format." if gnu_import else ""
         loading = (
             f"For DLL linking use {_link('barry.lib')} (the C-only COFF import library) with the matching "
-            "Windows target, e.g. `clang-cl check-barry.c barry.lib /Fe:check-shared.exe` in the matching "
-            f"MSVC/Windows SDK environment. Put `{shared}` beside the executable. {_link(static)} contains "
+            "Windows target. Run `cl /std:c11 check-barry.c barry.lib /Fe:check-shared.exe` in the matching "
+            f"MSVC/Windows SDK developer shell. Put `{shared}` beside `check-shared.exe` before running it. {_link(static)} contains "
             "the static implementation; it is not interchangeable with the import library." + imports
         )
     elif target.startswith("android-"):
         driver = f"{triple}{abi_minimum}-clang"
-        commands = _code("sh", C_SAMPLE + f"\n# Select your NDK's {driver} on PATH.\n"
-                         f"{driver} -I. check-barry.c ./{static} {ordered} -o check-static\n"
-                         f"{driver} -I. check-barry.c ./{shared} -o check-shared")
-        loading = (f"Run only on the matching Android architecture. Put `{shared}` in the app's "
-                   "matching JNI ABI directory; ordinary desktop library search rules do not apply. "
-                   "Use the Android AAR guide for Prefab and packaged JNI loading.")
+        abi = {"android-arm64": "arm64-v8a", "android-x86_64": "x86_64"}[target]
+        commands = _code("sh", _c_sample() + f"""
+# Bash on macOS/Linux. Select the authorized device from adb devices -l.
+(
+set -eu
+: "${{ANDROID_HOME:?Set the Android SDK path}}" "${{ANDROID_SERIAL:?Select one device}}"
+case $(uname -s) in
+  Darwin) host=darwin-x86_64 ;;
+  Linux) host=linux-x86_64 ;;
+  *) exit 1 ;;
+esac
+cc="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/$host/bin/{driver}"
+device() {{ "$ANDROID_HOME/platform-tools/adb" -s "$ANDROID_SERIAL" "$@"; }}
+api=$(device shell -T getprop ro.build.version.sdk)
+abi=$(device shell -T getprop ro.product.cpu.abi)
+[ "$api" -ge {abi_minimum} ] && [ "$abi" = {abi} ] || {{
+  echo "Need API {abi_minimum}+ {abi}; selected API $api $abi. Choose the matching directory or device." >&2
+  exit 1
+}}
+flags=(-std=c11 -I. -fPIE -pie -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384)
+"$cc" "${{flags[@]}}" check-barry.c ./{static} {ordered} -o check-static
+"$cc" "${{flags[@]}}" check-barry.c -L. -lbarry -o check-shared
+remote=$(device shell -T 'mktemp -d /data/local/tmp/barry.XXXXXXXX')
+[[ "$remote" =~ ^/data/local/tmp/barry\\.[a-zA-Z0-9]{{8}}$ ]] || exit 1
+cleanup() {{
+  status=$?
+  trap - EXIT
+  device shell -T "rm -f $remote/check-static $remote/check-shared $remote/{shared} && rmdir $remote" || status=1
+  exit "$status"
+}}
+trap cleanup EXIT
+device push check-static check-shared "$remote/"
+device shell -T "chmod 700 $remote/check-static $remote/check-shared"
+device shell -T "$remote/check-static"
+# Negative control: fail if this executable can load some other copy.
+if missing=$(device shell -T "LD_LIBRARY_PATH=$remote $remote/check-shared" 2>&1); then
+  echo "Unexpected shared success without {shared}" >&2
+  exit 1
+fi
+case "$missing" in
+  *"{shared}"*"not found"*) ;;
+  *) echo "Unexpected loader failure: $missing" >&2; exit 1 ;;
+esac
+device push {shared} "$remote/{shared}"
+device shell -T "LD_LIBRARY_PATH=$remote $remote/check-shared"
+)""")
+        loading = (f"Use NDK 27.2.12479018 and current platform-tools. `adb shell -T` must propagate "
+                   "remote exit status (shell v2; never use `-x`). A nonzero probe or cleanup status "
+                   "fails the check. For `Exec format error` verify ABI and compiler; for `CANNOT LINK "
+                   f"EXECUTABLE` check that `{shared}` was pushed from this directory and that the "
+                   "one-command search path points at the fresh directory. Do not rely on an installed "
+                   "app's JNI directory. The explicit 16 KiB linker flags are not runtime evidence: "
+                   "check `adb -s \"$ANDROID_SERIAL\" shell getconf PAGE_SIZE` and separately run on "
+                   "4096- and 16384-byte Android systems. For application loading see the AAR guide.")
     else:
         compiler, rpath = "cc", "$ORIGIN"
         if target.startswith("macos-"):
             compiler += " -arch " + target.removeprefix("macos-")
             rpath = "@loader_path"
-        commands = _code("sh", C_SAMPLE + f"\n{compiler} -std=c11 -I. check-barry.c ./{static} {ordered} -o check-static\n"
-                         f"{compiler} -std=c11 -I. check-barry.c ./{shared} '-Wl,-rpath,{rpath}' -o check-shared\n"
+        commands = _code("sh", _c_sample() + f"\n{compiler} -std=c11 -I. check-barry.c ./{static} {ordered} -o check-static\n"
+                         f"{compiler} -std=c11 -I. check-barry.c -L. -lbarry '-Wl,-rpath,{rpath}' -o check-shared\n"
                          "./check-static && ./check-shared")
         loading = (f"Keep `{shared}` beside the example executable or configure your application's loader "
                    f"search path. The example embeds `{rpath}` with the literal spelling shown. "
@@ -129,13 +215,17 @@ def _c_guide(target: str, header: str, static: str, shared: str, flags: str, *,
         f"Include {_link(header)}. Choose {_link(static)} for static linking or {_link(shared)} for "
         "shared loading; do not combine them. The archive must precede its compiler-reported system "
         "link arguments, in order. See [link-settings.json](link-settings.json) for the exact record. "
-        "Use a matching target toolchain/sysroot, not the compiler for an unrelated host.\n\n"
+        "Use a matching target toolchain/sysroot, not the compiler for an unrelated host. Run in a "
+        "scratch copy of this directory. The probes should exit zero with no output.\n\n"
         f"{commands}\n\n{loading}"
     )
 
 
 def _rust(host: str, roles: dict[str, str]) -> str:
     from native_tools import DESKTOP_PLATFORMS, targets
+    from raw_protocol import PROTOCOL_VERSION
+    from rust_build_proof import STABLE
+    from sdk_native import EAN_FIXTURE
 
     keys = tuple(key for key in DESKTOP_PLATFORMS if f"{key}/rust_rlib" in roles)
     rows = []
@@ -149,30 +239,66 @@ def _rust(host: str, roles: dict[str, str]) -> str:
                     f"{_floor(key, definition['minimum'])} | {rlib} | {runners} |")
     table = "\n".join(rows)
     scope = "Explicit host-only development build." if len(keys) == 1 else "Full six-variant desktop build."
+    sample = next((key for key in keys if recipes[key]["triple"] == host), keys[0])
+    windows = next((key for key in keys if key.startswith("windows-")), None)
+    windows_commands = ""
+    if windows:
+        windows_commands = "\n\nPowerShell, for example on " + windows + ":\n\n" + _code(
+            "powershell", f"""py -3.12 make-ean.py
+.\\{roles[f'{windows}/c_static_consumer']} --self-test
+.\\{roles[f'{windows}/cpp_smoke']} 640 480 640 ean-independent.gray
+$library = (Resolve-Path '../native/{windows}/barry.dll').Path
+.\\{roles[f'{windows}/c_shared_consumer']} --library $library --self-test""")
+    hold = APPLE_HOLD if any(key.startswith("macos-") for key in keys) else ""
     return f"""# Barry desktop Rust libraries and controls
 
 Producer: `{host}`. {scope} Select the row for the **consuming process**,
 including when it runs under OS translation. The executables do not require a
 Rust toolchain. Run the matching `barry-consumer` (`.exe` on Windows)
-with `--self-test` to check raw protocol 10 and the supported formats.
+with `--self-test` to check raw process protocol {PROTOCOL_VERSION} and the supported formats.
 
 | Process ABI / C SDK | Rust triple | Minimum | Standalone Rust library | Runtime controls |
 | --- | --- | --- | --- | --- |
 {table}
 
-For your own Rust application, prefer Cargo using the source crate or an unpacked
-`.crate`, with `default-features = false`. For direct linking, use the exact
-recorded `rustc`, the row's `--target TRIPLE` and
+For your own Rust application, prefer Cargo. Extract the
+{_link(roles["rust_source_crate"])} source crate and use a `path` dependency
+on the extracted directory with `default-features = false`.
+For direct linking, use `rustc {STABLE}`, the row's `--target TRIPLE` and
 `--extern barry=/absolute/path/to/libbarry.rlib`. The rlib is compiler/target
 specific; it is not a C archive or a stable ABI.
 
-C ABI 15 / options contract 6 libraries, headers, and static linker settings
-are in the matching [native group](../native/README.md), not copied here.
+{contract.native_label()} libraries, headers, and static linker settings
+are in the matching [native group](../native/README.md), not copied here. {contract.FFI}
 The C static and C++ controls link Barry statically. The C shared control requires
 `--library ABSOLUTE_PATH` before its normal options: use the matching native
 manifest's `.dylib`, `.so` or `barry.dll` from this generation. No loader path
 search is used to locate Barry. In a staged proof tree, use the sibling native
 product in the same release rather than the installed links shown here.
+
+## Standalone controls
+
+In a scratch copy of this directory, save the following as `make-ean.py`.
+It creates `ean-independent.gray` once: 640 × 480 unsigned grayscale, stride 640,
+307200 bytes. This EAN-13 regression input is separate from the SDK first scan.
+
+{_code("python", EAN_FIXTURE)}
+
+Use Python 3.12+ and a fresh output path. Substitute the process row above for
+**every** platform directory and shared library. POSIX example for `{sample}`:
+
+```sh
+python3 make-ean.py
+./{roles[f'{sample}/c_static_consumer']} --self-test
+./{roles[f'{sample}/cpp_smoke']} 640 480 640 ean-independent.gray
+./{roles[f'{sample}/c_shared_consumer']} --library "$(cd ../native/{sample} && pwd -P)/{recipes[sample]['output']}" --self-test
+```{windows_commands}
+
+Each command should exit zero. The C self-tests report `{{"self_test":true}}`.
+Look for `"typed_payload":"EAN_UPC:4006381333931"`, subtype `EAN_13`,
+`"full_scan":true` and `"owned_after_close":true` in the C++ JSON.
+Missing input, a loader error or a nonzero exit is not an empty scan.
+Preserve the MIT grant and applicable notices with redistributed binaries. {hold}
 
 [MIT license](LICENSE) · [Third-party notices](notices/). {UNSIGNED}
 """
@@ -195,24 +321,28 @@ def write_native_platform(directory: Path, *, host: str, target: str, definition
 Produced on `{host}` for `{settings['triple']}` / `{definition['architecture']}`.
 Compatibility floor: {_floor(target, definition['minimum'])}. Match the process ABI and keep the
 matching system runtime libraries available. This is a native target library, not a portable binary
-for every machine. C ABI 15, JNI 11 and options contract 6 are included; C clients do not need a JVM.
+for every machine. {contract.native_label(jni=True)}. C clients do not need a JVM.
+{contract.FFI}
 Use the Java runtime JARs or Android AAR instead of replacing their authenticated JNI payloads.
 
 {guide}
 
-[Build receipt](build.json) · [MIT license](LICENSE) · [Third-party notices](notices/).
-The receipt records compiler/link/binary inspection. It records no runtime execution for this
-product; check separate evidence for an actual matching consumer run. {UNSIGNED}
+Retain the [MIT license](LICENSE) and [third-party notices](notices/) with redistributed bytes.
+The standalone product's `build.json` receipt records compiler/link/binary inspection, not
+execution; it is not part of the SDK. Check separate evidence for an actual consumer run. {UNSIGNED}
 """, version=version)
 
 
 def write_native(directory: Path, *, host: str, definitions: Mapping[str, dict], version: str) -> None:
     """List only the finished native platforms immediately before writing the manifest."""
     rows = []
+    has_apple = False
     for key, recipe in definitions.items():
         if not key.startswith("ios-") and (directory / key / "README.md").is_file():
+            has_apple |= key.startswith("macos-")
             rows.append(f"| [{key}]({key}/README.md) | `{recipe['triple']}` | {_floor(key, recipe['minimum'])} |")
     if (directory / "ios/README.md").is_file():
+        has_apple = True
         rows.append("| [iOS static package](ios/README.md) | device arm64; simulator arm64/x86_64 | see slice floors in the iOS guide |")
     _write(directory, "\n".join([
         "# Barry native target libraries", "",
@@ -225,6 +355,7 @@ def write_native(directory: Path, *, host: str, definitions: Mapping[str, dict],
         "exact selected product/receipt paths here, run `python3 -m json.tool native-manifest.json`.",
         "Barry source code and binaries are MIT-licensed. Each result carries the grant and separate",
         "native dependency and toolchain notices.", "",
+        *([APPLE_HOLD, ""] if has_apple else []),
         "[Native manifest](native-manifest.json) · [Distribution overview](../README.md).",
         "Binary audits and cross-builds do not demonstrate runtime execution. Check separately supplied",
         "consumer evidence for any platform on which you need runtime qualification.", UNSIGNED,
@@ -252,14 +383,15 @@ def write_ios(directory: Path, *, host: str, framework: Path, version: str) -> N
         slice_settings = _json(slice_dir / "link-settings.json")
         (archive,) = sorted(slice_dir.glob("*.a"))
         command = _apple_command(f"./{archive.name}", ".", key, minimum, link_flags[key])
-        smoke = _code("sh", C_SAMPLE + "\n" + command)
+        smoke = _code("sh", _c_sample() + "\n" + command)
         slice_rows.append(f"| [{key}](slices/{key}/README.md) | `{slice_settings['triple']}` | iOS {minimum} |")
         _write(slice_dir, f"""# Barry original static slice — {key}
 
 Produced on `{host}`. Target `{slice_settings['triple']}`, deployment floor iOS {minimum}.
-Use an authorized Xcode/SDK for final linkage; this is the static C ABI 15 / options 6 library,
+Use an authorized Xcode/SDK for final linkage. This is static C only ({contract.native_label()}),
 not a JNI runtime or a separately launchable program. Link {_link(archive.name)} after
 compiling with [barry.h](barry.h), then keep the recorded system-link settings in order.
+{contract.FFI} Run the link check in a scratch copy of the slice directory.
 
 {smoke}
 
@@ -270,6 +402,7 @@ simulator environment to prove runtime behavior. {APPLE_HOLD}
 · [iOS product and receipt](../../README.md).
 """, version=version)
     framework_rows = []
+    commands = []
     for entry in entries:
         identifier = entry["LibraryIdentifier"]
         archive_path = f"{identifier}/{entry['LibraryPath']}"
@@ -279,38 +412,51 @@ simulator environment to prove runtime behavior. {APPLE_HOLD}
             f"| {platform} ({', '.join(entry['SupportedArchitectures'])}) | {_link(archive_path)} | "
             f"{_link(header_dir + '/barry.h')}, {_link(header_dir + '/module.modulemap')} |"
         )
-    simulator = next(entry for entry in entries if entry.get("SupportedPlatformVariant") == "simulator")
-    example = "ios-simulator-arm64"
-    simulator_path = simulator["LibraryIdentifier"] + "/" + simulator["LibraryPath"]
-    simulator_headers = simulator["LibraryIdentifier"] + "/" + simulator["HeadersPath"]
-    command = _apple_command(simulator_path, simulator_headers, example, slices[example], link_flags[example])
+        for arch in entry["SupportedArchitectures"]:
+            key = f"ios-{platform}-{arch}"
+            commands.append(_apple_command(archive_path, header_dir, key, slices[key], link_flags[key])
+                            + f"-{platform}-{arch}")
     _write(framework, "\n".join([
         "# Barry static XCFramework", "",
+        f"{contract.native_label()}. No JNI or Java runtime. {contract.FFI}", "",
         f"Produced on `{host}`. [Info.plist](Info.plist) declares these two entries:", "",
         "| Platform | Archive | C header and Swift module |", "| --- | --- | --- |", *framework_rows, "",
         "Add this XCFramework to the Xcode target's link frameworks as **Do Not Embed** (static).",
         "In Swift use `import Barry`; in C include `barry.h`. Use an authorized Xcode and matching SDK.",
+        "For SwiftPM use the distribution overview's Package.swift recipe and the exact SHA-256",
+        "of the unchanged single-root ZIP. Supply an authorized immutable HTTPS artifact URL,",
+        "not a repository URL or a tarball. The checksum cannot live inside the ZIP it identifies.",
+        "The separate iOS SDK supports Add Local without hosting. Link Barry only once.", "",
         "Set the consumer's deployment target to at least its slice floor:",
-        *(f"- `{key}`: iOS {minimum}" for key, minimum in sorted(slices.items())), "",
-        "Apply the ordered system libraries/frameworks from [link-settings.json](link-settings.json)",
-        "to the final application link; keep the order recorded for the active slice. Example C",
-        "link-only check for the arm64 simulator from this directory:", "",
-        _code("sh", C_SAMPLE + "\n" + command), "",
+        *(f"- `{key}`: iOS {minimum}; `OTHER_LDFLAGS = $(inherited) {link_flags[key]}`"
+          for key, minimum in sorted(slices.items())), "",
+        "Apply [link-settings.json](link-settings.json) in order on the final app target, after",
+        "the static archive. Keep the module map beside its header. Do not mix the two arm64",
+        "platforms. With Xcode selected, run these link checks in a scratch copy of this directory:", "",
+        _code("sh", "\n".join([_c_sample(ios=True), *commands])), "",
+        "`main` probes compatibility only. In your app call `scan_frame` (omit `main`) on a worker",
+        "with immutable unsigned luminance through return, stride ≥ width and at least",
+        "`(height - 1) * stride + width` bytes. The sample uses unlimited time and allocates",
+        "all 32 large records on the heap. For streams reuse the scanner on its creating thread,",
+        "then drain and free it there. Never restart a deadline or rescan to grow the buffer.",
+        "Check status first. On success retain every committed record even on a partial stop;",
+        "empty is not proof of absence. Count UTF-8 bytes, including NUL. Inspect family-specific",
+        "text availability and exact binary fields separately; unavailable is not empty text.", "",
         "The package is unsigned and is not a runnable app. Sign the final application separately",
         "with the destination-appropriate identity/provisioning. No device or simulator runtime",
         "execution is implied by packaging or by a successful link. " + APPLE_HOLD, "",
-        "[MIT license](LICENSE) · [Third-party notices](notices/).",
+        "Retain the [MIT license](LICENSE) and [third-party notices](notices/) with redistributed bytes.",
     ]), version=version)
     archive = f"{framework.name}.tar.gz"
     _write(directory, "\n".join([
         "# Barry for iOS", "",
-        f"Produced on `{host}`. The C-only ABI 15 / options 6 product is not a Java runtime.",
+        f"Produced on `{host}`. This static library ({contract.native_label()}) is not a Java runtime.",
         f"Use the [two-entry XCFramework]({framework.name}/README.md) directly, or start with {_link(archive)}:", "",
         _code("sh", f'scratch=$(mktemp -d)\ntar -tzf {archive}\ntar -xzf {archive} -C "$scratch"'), "",
         "It contains the device arm64 archive and a single universal simulator archive built from",
         f"the two original simulator slices (also delivered together as {_link('libbarry-simulator.a')}).", "",
         "| Original slice | Rust target | Floor |", "| --- | --- | --- |", *slice_rows, "",
-        "Use the framework guide for C/Swift integration, required system linkage and final app",
+        contract.FFI, "Use the framework guide for C/Swift integration, required system linkage and final app",
         "linking/signing. Neither compilation nor the unsigned static package proves runtime execution.",
         APPLE_HOLD, "",
         f"[Build receipt](build.json) · [MIT license]({framework.name}/LICENSE) · [Third-party notices]({framework.name}/notices/).",
@@ -318,14 +464,40 @@ simulator environment to prove runtime behavior. {APPLE_HOLD}
 
 
 def _android_loading(*, runtime_jar: str | None = None, aar: str | None = None) -> str:
-    guide = """The Java still-image route needs no CameraX, NDK, Prefab or camera permission.
-Choose the loading route before constructing an owner. For an extracted APK native library
-(required for the AAR), configure the app module:
+    guide = "The Java still-image route needs no CameraX, NDK, Prefab or camera permission.\n"
+    if runtime_jar:
+        guide += f"""
+Choose **one** of routes A and B before constructing an owner. No fallback.
+Keep this JAR as your only Barry dependency. Copy `META-INF/LICENSE` to
+`app/src/main/assets/barry/LICENSE` and `META-INF/barry/notices/` to
+`app/src/main/assets/barry/notices/`, preserving the tree. Expose both in
+your app's accessible licenses and verify the delivered APK/splits. AGP reads
+`META-INF/proguard/barry.pro`; apply it explicitly with other shrinkers.
+
+### A. APK native packaging
+
+From this variant directory, before building, point `app` at the application module:
+
+```sh
+set -e
+app=/absolute/path/to/app
+mkdir -p "$app/src/main/jniLibs/arm64-v8a" "$app/src/main/jniLibs/x86_64"
+unzip -p {shlex.quote(runtime_jar)} META-INF/barry/native/android-arm64/libbarry.so > "$app/src/main/jniLibs/arm64-v8a/libbarry.so"
+unzip -p {shlex.quote(runtime_jar)} META-INF/barry/native/android-x86_64/libbarry.so > "$app/src/main/jniLibs/x86_64/libbarry.so"
+```
+"""
+    guide += """
+For packaged loading (mandatory for the AAR), configure the app module (Groovy, AGP 9.5.1):
 
 ```groovy
 android {
-    defaultConfig { minSdk 24; ndk { abiFilters 'arm64-v8a', 'x86_64' } }
+    defaultConfig { minSdk """ + contract.ANDROID_API + """; ndk { abiFilters 'arm64-v8a', 'x86_64' } }
     packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += ['**/libbarry.so'] } }
+}
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.packaging.jniLibs.useLegacyPackagingFromBundle.set(true)
+    }
 }
 """ + (f"dependencies {{ implementation files('/absolute/path/to/{aar}') }}\n" if aar else "") + """```
 
@@ -352,43 +524,61 @@ try (final Scanner scanner = new Scanner()) {
 ```
 
 Keep the selected ABI's library bytes intact: no stripping, rewrites or substitutions. The explicit
-file must be canonical and not group/world writable. Size/hash, ABI 15, JNI 11, options contract 6
-and the twelve-family mask are verified before use; no search or fallback. Test final APK page
+file must be canonical and not group/world writable. Size/hash and the native contract
+(""" + contract.native_label(jni=True) + """) are verified before use; no search or fallback. Test final APK page
 alignment and actual ART separately from ELF build checks. Consume committed records even on
 a deadline; incomplete empty is inconclusive. Reuse the owner for a stream, then drain and close.
 
-For live preview only, supply CameraX. The independent analyzer recipe uses 1.6.2; the optional
-library compile API is `androidx.camera:camera-core:1.3.4`. `ScannerAndroid.findRegions` and
+For live preview only, supply CameraX, for example
+`implementation 'androidx.camera:camera-core:1.6.2'` plus matching camera2, lifecycle
+and view artifacts for a preview. The optional library compile API is
+`androidx.camera:camera-core:1.3.4`. `ScannerAndroid.findRegions` and
 `RegionDecoderAndroid.decodeRegions` use full raw `ImageProxy` coordinates. Release each delivered
 proxy in `finally` after synchronous use. Android framework and CameraX classes are not bundled.
 Keep the shipped R8 rules: preserve JNI callback names as well as native method declarations."""
     if runtime_jar is not None:
         guide += """
 
-Alternatively keep the embedded Android JNI resources and supply existing, canonical, executable,
-owner-private app storage (mode 0700; no shared/external path):
+### B. Private JAR extraction
+
+Only where executable app-writable storage is permitted, keep the embedded JNI
+resources instead of creating `jniLibs`. Android Gradle Plugin 9.5.1 drops
+`.so` Java resources during merging. The Java SDK's `examples/android` private
+route restores the two checked JAR entries in `MERGED_JAVA_RES` before packaging.
+Do not use plain `implementation files(...)` alone: verify both classloader
+resource paths and bytes in the finished APK. Before the first owner, **replace**
+the `loadPackaged` call above with this code. Propagate `IOException` and
+`android.system.ErrnoException`; never fall back to another location:
 
 ```java
-final File directory = new File(context.getCodeCacheDir(), "barry");
-if (!directory.isDirectory() && !directory.mkdir()) {
-    throw new java.io.IOException("Cannot create Barry private directory");
+final File directory = new File(context.getCodeCacheDir().getCanonicalFile(), "barry");
+try {
+    android.system.Os.mkdir(directory.getPath(), 0700);
+} catch (final android.system.ErrnoException error) {
+    if (error.errno != android.system.OsConstants.EEXIST) throw error;
 }
-NativeLibrary.initialize(directory.getCanonicalFile());
+if (!directory.equals(directory.getCanonicalFile())) {
+    throw new java.io.IOException("Noncanonical Barry private directory");
+}
+final String path = directory.getPath();
+final android.system.StructStat before = android.system.Os.lstat(path);
+if (!android.system.OsConstants.S_ISDIR(before.st_mode) || before.st_uid != android.os.Process.myUid()) {
+    throw new java.io.IOException("Not an app-owned directory");
+}
+android.system.Os.chmod(path, 0700);
+final android.system.StructStat after = android.system.Os.lstat(path);
+if (!android.system.OsConstants.S_ISDIR(after.st_mode) || after.st_uid != android.os.Process.myUid()
+        || before.st_dev != after.st_dev || before.st_ino != after.st_ino || (after.st_mode & 07777) != 0700) {
+    throw new java.io.IOException("Unsafe Barry private directory");
+}
+NativeLibrary.initialize(directory);
 ```
 
-For APK JNI packaging from this runtime JAR, extract both resources into the conventional
-Android app directories. From the variant directory, set `app` to your Gradle application module:
-
-```sh
-app=/absolute/path/to/app
-mkdir -p "$app/src/main/jniLibs/arm64-v8a" "$app/src/main/jniLibs/x86_64"
-unzip -p RUNTIME_JAR META-INF/barry/native/android-arm64/libbarry.so > "$app/src/main/jniLibs/arm64-v8a/libbarry.so"
-unzip -p RUNTIME_JAR META-INF/barry/native/android-x86_64/libbarry.so > "$app/src/main/jniLibs/x86_64/libbarry.so"
-```
-
-Do not use private extraction when platform policy forbids executable app-writable storage. Prefer
-AAR/Prefab for new Android applications. The JAR's R8 rules are `META-INF/proguard/barry.pro`.""".replace(
-            "RUNTIME_JAR", shlex.quote(runtime_jar))
+Now construct, use and close the scanner as above. Prefer packaged JNI for new apps.
+Each defining loader extracts a fresh verified copy under a process-lifetime exclusive
+lease. Later private loads reclaim only recognized abandoned partial and published
+copies, not live, uncertain or legacy files. For legacy cleanup stop all app processes
+first and use Android's app cache management; never sweep an active code cache."""
     return guide
 
 
@@ -396,11 +586,11 @@ def _aar(host: str, roles: dict[str, str]) -> str:
     aar, native = roles["android_aar"], roles["android_native_package"]
     return f"""# Barry Android AAR and Prefab
 
-Packaged on `{host}`. Android API 24+, `arm64-v8a` and `x86_64`; the shipped ELF segments
+Packaged on `{host}`. Android API {contract.ANDROID_API}+, `arm64-v8a` and `x86_64`; the shipped ELF segments
 support 16 KiB pages. {_link(aar)} contains Java 8 bytecode, Android adapter, two
-`jni/<abi>/libbarry.so` libraries, C ABI 15 / options 6 header and shared libraries in Prefab,
-`consumer-rules.pro` and notices. The separate raw native products and receipts are under
-{_link(native)}. Use the AAR or one Android-capable runtime JAR, not both.
+`jni/<abi>/libbarry.so` libraries, matching C header and shared libraries in Prefab,
+`consumer-rules.pro` and notices. The separate raw native products are under
+{_link(native)}. Use the AAR or one Android-capable runtime JAR, not both. {contract.FFI}
 
 {_android_loading(aar=aar)}
 
@@ -414,8 +604,17 @@ target_link_libraries(your_target PRIVATE barry::barry)
 
 The AAR's `classes.jar` is not a self-contained runtime JAR and cannot perform private JNI
 extraction. Barry code and binaries are MIT-licensed; see `LICENSE` in the AAR.
-Bundled components retain their own terms; keep `notices/README.md`, its notices and the
-native receipt notices with redistributed bytes. {UNSIGNED}
+Bundled components retain their own terms. Before building, copy the AAR grant and
+notice tree to accessible app assets (replace `app` with the app module), for example
+`unzip {aar} LICENSE 'notices/*' -d app/src/main/assets/barry/`.
+In `notices/index.json`, resolve **both** `documents[].path` and `origins[].document`:
+`META-INF/LICENSE` → `LICENSE`; replace the prefix `META-INF/barry/notices/` with
+`notices/`, leaving the suffix untouched. These are AAR entries and paths relative
+to APK `assets/barry/`. `original_path` identifies a source, not a packaged file.
+Check every size and SHA-256, including the grant, against the verified product.
+The Android SDK includes a runnable resolver and APK/split inspector in
+`examples/android/check_android.py`. Packaging does not guarantee retention.
+Keep native notices with any reused raw libraries. {UNSIGNED}
 """
 
 
@@ -425,6 +624,8 @@ def _pom(path: Path) -> tuple[str, str, str]:
 
 
 def _java(directory: Path, host: str, roles: dict[str, str]) -> str:
+    from raw_protocol import PROTOCOL_VERSION
+
     sources, javadoc = roles["java_sources_jar"], roles["java_javadoc_jar"]
     common = (directory / sources).parent
     rows = []
@@ -433,9 +634,8 @@ def _java(directory: Path, host: str, roles: dict[str, str]) -> str:
         group, artifact, version = _pom(jar.parent / "pom.xml")
         with ZipFile(jar) as bundle:
             entries = bundle.namelist()
-            metadata = bundle.read("META-INF/barry/native.properties").decode("ascii")
-        keys = next(line.removeprefix("platforms=").split(",") for line in metadata.splitlines()
-                    if line.startswith("platforms="))
+            metadata = contract.java_properties(bundle)
+        keys = metadata["platforms"].split(",")
         adapters = [suffix for suffix in ("AWT", "Android")
                     if all(f"de/firehead/barry/{owner}{suffix}.class" in entries
                            for owner in ("Scanner", "RegionDecoder"))]
@@ -446,7 +646,12 @@ def _java(directory: Path, host: str, roles: dict[str, str]) -> str:
         android = ("\n\n## Android runtime setup\n\n" + _android_loading(runtime_jar=jar.name)) if "Android" in adapters else ""
         manual = []
         if "AWT" in adapters:
-            manual.append(f"For a manual desktop classpath use `java -cp '{jar.name}:/path/to/app.jar' your.Main` (`;` on Windows).")
+            manual.append("For a thin `app.jar` in this directory, replace `your.Main` with its entry point:")
+            if any(key.startswith(("linux-", "macos-")) for key in keys):
+                manual.append(f'- POSIX: `java -cp "app.jar:{jar.name}" your.Main`.')
+            if any(key.startswith("windows-") for key in keys):
+                manual.append(f'- Windows PowerShell: `java -cp "app.jar;{jar.name}" your.Main`.')
+            manual.append("")
             manual.append(NATIVE_ACCESS)
         if "Android" in adapters:
             manual.append(f"For a local Android Gradle file use `implementation files('/absolute/path/to/{jar.name}')`.")
@@ -480,8 +685,10 @@ For Gradle after local Maven installation, add `mavenLocal()` to repositories an
 Barry code and binaries are MIT-licensed; see `META-INF/LICENSE` in this JAR.
 Bundled components retain their own terms under `META-INF/barry/notices/`. The
 [common notice copy](../common/notices/README.md) is for inspection.
+Preserve both grant and notices with redistributed bytes.
+{APPLE_HOLD if any(key.startswith("macos-") for key in keys) else ""}
 {android}
-""")
+""", version=version)
     _write(common, f"""# Barry Java shared sources, API documentation and notices
 
 - {_link(Path(sources).name)}: authored Java source attachments for IDEs and debugging, not a runtime.
@@ -494,7 +701,7 @@ Barry's Java code is MIT-licensed. Find the grant at `META-INF/LICENSE` in the s
 JAR and `resources/LICENSE` in the Javadoc JAR. Neither includes native dependency notices.
 The reference covers every adapter; your variant may omit one. Choose exactly one runtime
 from the [Java guide](../README.md). Building Java sources requires JDK 17+, targeting Java 8.
-""")
+""", version=version)
     consumer = roles["java_consumer_jar"]
     sample_library = roles["java_consumer_library"]
     all_jar = Path(roles["java_jar"])
@@ -502,7 +709,7 @@ from the [Java guide](../README.md). Building Java sources requires JDK 17+, tar
     group, artifact, version = _pom(directory / all_pom)
     return "\n".join([
         "# Barry Java runtime distributions", "",
-        f"Packaged on `{host}`. Java 8 API/bytecode (JDK 17+ for build), JNI 11, C ABI 15 and options 6.",
+        f"Packaged on `{host}`. Java 8 API/bytecode (JDK 17+ for build). {contract.native_label(jni=True)}.",
         "Process OS and architecture determine selection; a 64-bit CPU does not imply a matching JVM.", "",
         "## Desktop: install one local runtime", "",
         "Install **one** supplied runtime and its matching POM, not a second native JAR. From this directory:", "",
@@ -511,8 +718,12 @@ from the [Java guide](../README.md). Building Java sources requires JDK 17+, tar
               f"  -Dsources={sources} -Djavadoc={javadoc}"), "",
         f"Use the same local repository in your application and depend on `{group}:{artifact}:{version}`.",
         "Offline installation assumes the install plugin is already available. No Barry producer toolchain,",
-        "model download or Central release is required. Java 8: `java -jar your-app.jar`; JDK 24+ classpath:",
-        "`java --enable-native-access=ALL-UNNAMED -jar your-app.jar`. JDK 17+ is the producer requirement.", "",
+        "model download or Central release is required. Maven installation does not set the runtime",
+        "classpath. For a thin `app.jar` with entry point `your.Main` run:", "",
+        _code("sh", f'java -cp "app.jar:{all_jar}" your.Main'), "",
+        _code("powershell", f'java -cp "app.jar;{all_jar}" your.Main'), "",
+        "Use `java -jar` only with an executable manifest that also resolves Barry, or a self-contained app.",
+        NATIVE_ACCESS, "",
         "For an already oriented `BufferedImage image`, run off the UI thread:", "",
         _code("java", """import de.firehead.barry.ScannerAWT;
 import de.firehead.barry.output.Barcode;
@@ -530,7 +741,7 @@ try (final ScannerAWT scanner = new ScannerAWT()) {
         "For exact bytes use `ExactPayloadDetails`; never re-encode QR or concatenate DataBar packets.",
         "Reuse an owner across a stream; fix `IllegalArgumentException` input, retire a failed/closed owner",
         "on `IllegalStateException`, and fix deployment and restart after `UnsatisfiedLinkError`. Do not replay.", "",
-        "The thirteen family/detail pairings are:", "",
+        f"The {contract.MASK.bit_count()} family/detail pairings are:", "",
         "| Family | Java details |", "| --- | --- |",
         "| `CODE_39`, `CODE_93`, `CODE_128` | `LinearDetails` |",
         "| `EAN_UPC` | `EanUpcDetails` |", "| `ITF` | `ItfDetails` |",
@@ -542,10 +753,11 @@ try (final ScannerAWT scanner = new ScannerAWT()) {
         "| Maven artifactId | Included native keys | Adapters |", "| --- | --- | --- |", *rows, "",
         "Select **one** variant per classpath or OSGi runtime; never mix variants as split-package",
         "bundles. The platform-specific guides give exact Maven, Gradle and manual install commands.",
-        "Minimum targets: glibc 2.17 on Linux (not musl); macOS 11; Windows 10 with UCRT; Android API 24",
+        f"Minimum targets: {contract.desktop_floors()}; Android API {contract.ANDROID_API}",
         "with 16 KiB-aligned native libraries. Android-capable JARs require an explicit loading route.",
         "See [shared sources, API reference and notices](common/README.md).", "",
-        "## Run the raw protocol 11 consumer", "",
+        f"## Run the raw process protocol {PROTOCOL_VERSION} consumer", "",
+        "This process protocol is independent of JNI. Expect exit zero from the self-test.",
         f"Keep {_link(sample_library)} beside {_link(consumer)} as shown.",
         f"From here run `java -jar {consumer} --self-test`. This is a protocol control, not a GUI.", NATIVE_ACCESS, "",
         "## Loading and lifecycle", "",
@@ -561,12 +773,13 @@ try (final ScannerAWT scanner = new ScannerAWT()) {
         "Barry code and binaries are MIT-licensed; see `META-INF/LICENSE` in each runtime JAR.",
         "Bundled components retain their own terms and notices under `META-INF/barry/notices/`.", "",
         "No publisher or signing material is included. Registry publication requires namespace rights",
-        "and legal review. " + APPLE_HOLD + " " + DESKTOP_HOLD,
+        "and legal review. Only `barry-all`, `barry-macos` and copies of those runtimes here include macOS binaries.",
+        APPLE_HOLD,
         UNSIGNED,
     ])
 
 
-def _python(host: str, roles: dict[str, str]) -> str:
+def _python(host: str, roles: dict[str, str], version: str) -> str:
     sdist = roles["python_sdist"]
     wheels = "\n".join(f"- `{role.removeprefix('python_wheel_')}`: {_link(name)}"
                        for role, name in roles.items() if role.startswith("python_wheel_"))
@@ -576,22 +789,27 @@ Packaged on `{host}`. Select the wheel for your 64-bit Python 3.12+ process:
 
 {wheels}
 
-Each wheel installs the ctypes API, CLI, matching C ABI 15/options 6 library
+Each wheel installs the ctypes API, CLI, matching native library ({contract.native_label()})
 and notices; no separate native download, compiler, Qt or ML runtime is needed.
-{_link(sdist)} is the audited source archive for development, not an installable
-native fallback on PyPI.
-
-Set `WHEEL` to the matching wheel path:
+{_link(sdist)} is contributor source: ordinary pip/setuptools output lacks the native backend.
+It is not a wheel fallback. For a working installation let pip select locally from this directory.
+Use a fresh environment without a native library override:
 
 ```sh
 venv=$(mktemp -d)
 python3 -m venv "$venv"
-"$venv/bin/python" -m pip install --no-index --no-deps "$WHEEL"
+"$venv/bin/python" -m pip install --no-index --find-links . --only-binary=:all: barry-scanner=={version}
 "$venv/bin/barry-backend-info"
 ```
 
-Check the absolute path, platform key, ABI 16, options contract 6 and capability mask 1044080
-(`0xfee70`) before opening the scanner. Select the library for the 64-bit **Python process**,
+```powershell
+py -3.12 -m venv .venv
+.\\.venv\\Scripts\\python.exe -m pip install --no-index --find-links . --only-binary=:all: barry-scanner=={version}
+.\\.venv\\Scripts\\barry-backend-info.exe
+```
+
+Check the absolute path, platform key, ABI {contract.ABI}, options contract {contract.OPTIONS} and capability mask
+{contract.MASK} (`{contract.MASK:#x}`) before opening the scanner. {contract.FFI} Select for the 64-bit **Python process**,
 not just its machine. An explicit `path=` takes precedence over the environment; a bad explicit
 choice fails instead of falling back. Fix mismatched products before submitting pixels.
 
@@ -609,89 +827,24 @@ with NativeScanner() as scanner:
 
 Keep committed records on a deadline. Empty is not proof of absence; unavailable text
 differs from an available empty string. Reuse one owner on its thread, then close it.
-Only the image CLI/adapter needs Pillow. With a local Pillow wheelhouse:
+Only the image CLI/adapter needs Pillow. Set `WHEELHOUSE` to a local directory with compatible Pillow wheels:
 
 ```sh
-"$venv/bin/python" -m pip install --no-index --find-links "$WHEELHOUSE" "$WHEEL[images]"
-"$venv/bin/barry" /absolute/image.png --symbologies PDF417 --pdf417-subtypes MICROPDF417
+"$venv/bin/python" -m pip install --no-index --find-links . --find-links "$WHEELHOUSE" --only-binary=:all: 'barry-scanner[images]=={version}'
+"$venv/bin/barry" /absolute/image.png
 ```
 
-macOS wheels target 11+, and Windows wheels need Windows 10+ with the Universal
-CRT. Linux wheels require glibc 2.17 or newer, not musl. Raw grayscale input
+```powershell
+.\\.venv\\Scripts\\python.exe -m pip install --no-index --find-links . --find-links "$env:WHEELHOUSE" --only-binary=:all: 'barry-scanner[images]=={version}'
+.\\.venv\\Scripts\\barry.exe C:\\images\\example.png
+```
+
+Minimum targets: {contract.desktop_floors()}. Raw grayscale input
 needs no Pillow. The `typecheck` extra is for checker tooling only; the wheel includes
 inline types. Barry code and binaries are MIT-licensed. The wheel carries the grant at
-`barry_scanner-<version>.dist-info/licenses/LICENSE`; bundled components retain their own terms.
-Preserve the entire licenses directory.
-{APPLE_HOLD}
+`barry_scanner-{version}.dist-info/licenses/LICENSE`; bundled components retain their own terms.
+Preserve the entire licenses directory. For macOS wheels: {APPLE_HOLD}
 {UNSIGNED}
-"""
-
-
-def _desktop(directory: Path, host: str, roles: dict[str, str]) -> str:
-    bundle, binary = roles["desktop_bundle"], roles["desktop_binary"]
-    macos = bundle.endswith(".app")
-    resources = f"{bundle}/Contents/Resources" if macos else f"{bundle}/_internal"
-    notice_path = f"{resources}/notices"
-    native_dir = directory / bundle / ("Contents/Frameworks/native" if macos else "_internal/native")
-    native = sorted(path.relative_to(directory).as_posix() for path in native_dir.glob("*/*") if path.suffix in (".dylib", ".so"))
-    native_text = ", ".join(_link(name) for name in native)
-    versions = _json(directory / "dependency-notices.json")
-    python_version = versions["upstream_notices"]["installed_versions"]["python"]
-    wheels = ", ".join(f"`{name} {fact['version']}`" for name, fact in sorted(versions["wheels"].items()))
-    if macos:
-        delivery = (f"Use `open ./{bundle}` or the direct executable below. The outer app is ad-hoc signed; "
-                    "it is not Developer ID signed or notarized. Match the native producer architecture. "
-                    "The embedded core targets macOS 11+, but the frozen runtime and Qt also set their own minimums.")
-    else:
-        archive = roles["desktop_archive"]
-        delivery = (f"Start with {_link(bundle)} or unpack {_link(archive)} into a fresh directory "
-                    f"using `scratch=$(mktemp -d); tar -xzpf {archive} -C \"$scratch\"; cd \"$scratch\"`. "
-                    "Keep the entire onedir tree. Match the producer architecture and a compatible glibc host; "
-                    "the frozen Python/Qt closure does not inherit the core's glibc 2.17 minimum. You need "
-                    "a graphical session with Qt's X11/XCB and desktop OpenGL system libraries.")
-    return f"""# Barry frozen Python/Qt desktop sample
-
-Produced on `{host}`. {delivery}
-
-```sh
-./{binary} /absolute/image.png
-```
-
-The app carries Python {python_version}, Qt and its associated wheel dependencies ({wheels}),
-image codecs and the matching native scanner {native_text}. Keep the whole bundle with its
-libraries and plugins. It requires no system Python or JNI.
-Opening an image is not inference: click Detect or Find Regions. A display is required.
-Permit camera access in OS privacy settings only when using live capture.
-
-Barry's sample code and scanner binary are MIT-licensed; see
-[Barry's MIT license]({notice_path}/LICENSE-Barry-MIT). Retain the separate
-[dependency and source notices]({notice_path}/) and native receipt in the bundle.
-See [exact runtime component custody](dependency-notices.json),
-[Qt/FFmpeg audit](qt-module-audit.json), and the bundled
-[source and replacement guide]({notice_path}/GUI-SOURCE-AND-REPLACEMENT.md).
-{DESKTOP_HOLD} {UNSIGNED}
-"""
-
-
-def _java_gui(host: str, roles: dict[str, str]) -> str:
-    gui, library = roles["java_gui_jar"], roles["java_gui_library"]
-    return f"""# Barry Swing sample
-
-Packaged on `{host}`. Keep {_link(gui)} with {_link(library)} in its sibling `lib/`
-directory; the executable JAR manifest selects that exact runtime. Java 8+ with Swing/AWT,
-a supported desktop JNI process (macOS 11+, Linux/glibc 2.17+, Windows 10/UCRT, matching
-64-bit architecture) and a graphical display are required. Use an executable local `java.io.tmpdir`.
-
-```sh
-java -jar {gui} /absolute/image.png
-java -cp '{gui}:{library}' de.firehead.barry.gui.BarryGui /absolute/image.png
-```
-
-Use `;` for the Windows classpath. {NATIVE_ACCESS} Do not add another Barry runtime JAR.
-Open an image, then select Detect or Find Regions. This is an interactive integration sample;
-it is not the line-protocol consumer in the Java distribution. The Barry sample and
-runtime are MIT-licensed; see `META-INF/LICENSE` in the sibling runtime JAR.
-Bundled components retain their terms and notices under `META-INF/barry/notices/`. {UNSIGNED}
 """
 
 
@@ -705,14 +858,10 @@ def write_target(target: str, directory: Path, *, host: str, roles: Mapping[str,
     elif target == "android":
         text = _aar(host, paths)
     elif target == "python":
-        text = _python(host, paths)
-    elif target == "desktop":
-        text = _desktop(directory, host, paths)
-    elif target == "java-gui":
-        text = _java_gui(host, paths)
+        text = _python(host, paths, version)
     else:
         raise ValueError(f"not a direct target guide: {target}")
-    _write(directory, text, version=version if target == "rust" else None)
+    _write(directory, text, version=version)
 
 
 def render_overview(proofs: Mapping[str, dict], *, links: Mapping[str, str] | None = None) -> str:
@@ -774,10 +923,9 @@ def render_overview(proofs: Mapping[str, dict], *, links: Mapping[str, str] | No
     lines += ["", UNSIGNED]
     native_keys = proofs["native"]["target_scope"] if "native" in proofs else ()
     has_apple = any(key.startswith("macos-") or key == "ios" for key in native_keys)
-    if has_apple or "flutter" in proofs or "rust" in proofs and any(host.endswith("-apple-darwin") for host in hosts):
+    if (has_apple or {"java", "flutter", "python"} & proofs.keys()
+            or "rust" in proofs and any(key.startswith("macos-") for key in proofs["rust"]["rust_build_info"]["targets"])):
         lines.append(APPLE_HOLD)
-    if "desktop" in proofs:
-        lines.append(DESKTOP_HOLD)
     lines.append("")
     return "\n".join(lines)
 

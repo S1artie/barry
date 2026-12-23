@@ -12,6 +12,11 @@ import init, {
 export const protocol: 13 = workerProtocolVersion;
 export const deadline: 1 = LocalizationStop.DEADLINE;
 
+function linkedOptions(readLinkedComponent?: boolean): ScanOptions {
+  const settings = {readLinkedComponent};
+  return {symbologies: {enabled: ['GS1_DATABAR'], dataBar: {...settings}}};
+}
+
 export function describe(record: Barcode): string {
   if (isBarcodeOf(record, 'PDF417')) {
     const family: 'PDF417' = record.symbology;
@@ -49,7 +54,9 @@ export async function consume(bytes: Uint8Array, width: number, height: number, 
   try {
     const scanner = await createWorkerScanner({execution: 'serial'});
     try {
-      const found = await scanner.findRegionsGray(...arg);
+      const found = await scanner.findRegionsGray(...arg, linkedOptions(undefined));
+      direct.decodeRegionsGray(...arg, found.regions, linkedOptions(false));
+      await scanner.scanGray(...arg, linkedOptions(true));
       const a: DecodingResult = direct.decodeRegionsGray(...arg, found.regions, options);
       direct.decodeRegionsGray(...arg, external, options);
       const decoder = await createWorkerRegionDecoder({execution: 'serial'});

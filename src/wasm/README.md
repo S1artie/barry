@@ -48,6 +48,16 @@ WebAssembly SIMD (`simd128`). Use HTTPS or loopback HTTP, not `file://`. The
 camera example also needs `getUserMedia`, a camera, and user permission. Node
 and npm are installation tools, not the browser runtime.
 
+**Extracted SDK:** start with the supplied `examples/README.md` beside the
+`wasm/` directory. It serves the included image, camera and TypeScript examples
+without downloading a package. Its **Restart scanner** button replaces a
+failed worker in the same mode. It never replays the failed frame or resumes
+camera access automatically. To run the snippets below instead, create
+`public/barry/` and copy **the contents of `wasm/`** into it, then use the
+same Python server command below.
+
+**npm installation** (when not using the extracted SDK):
+
 ```sh
 npm install @slartie/barry
 mkdir -p public/barry
@@ -157,7 +167,7 @@ Save this as `camera.html` beside `pixels.mjs` and `results.mjs`. Open
 for permission; `facingMode: {ideal: 'environment'}` prefers a rear camera
 without requiring one. The example scans at most one frame at a time, skips
 repeated frames, and scales its analysis image to at most 1280 pixels on the
-long side. It keeps the last reads visible through empty frames.
+long side. Every result replaces the previous frame, even when empty.
 
 ```html
 <!doctype html>
@@ -245,7 +255,7 @@ async function start() {
           grayPixels(ctx, width, height, gray);
           const result = await scanner.scanGray(gray, width, height, width, {budgetMs: 200});
           if (session !== current) return;
-          renderResult(result, status, reads, {keepLast: true});
+          renderResult(result, status, reads);
         }
         current.ticket = requestAnimationFrame(tick);
       } catch (error) {
@@ -290,17 +300,17 @@ const stopNames = {
   [LocalizationStop.WORK_LIMIT]: 'work limit',
 };
 
-export function renderResult(result, status, reads, {keepLast = false} = {}) {
+export function renderResult(result, status, reads) {
   const lines = result.barcodes.map(barcode => {
     const exact = barcode.dataMatrixInfo ?? barcode.pdf417Info ?? barcode.aztecInfo ??
       barcode.maxicodeInfo ?? barcode.dotcodeInfo ?? barcode.hanXinInfo;
-    if (exact?.hasText === false) {
-      const hex = Array.from(exact.payloadBytes, byte => byte.toString(16).padStart(2, '0')).join(' ');
-      return `${barcode.symbology}: ${hex ? `hex ${hex}` : '(empty byte payload)'}`;
-    }
-    return `${barcode.symbology}: ${JSON.stringify(barcode.text)}`;
+    return JSON.stringify({symbology: barcode.symbology,
+      text: exact?.hasText === false ? null : barcode.text,
+      payloadBytes: exact ? Array.from(exact.payloadBytes) : null,
+      extraPackets: barcode.dataBarInfo?.extraPackets ?? [], corners: barcode.corners,
+      left: barcode.left, right: barcode.right, top: barcode.top, bottom: barcode.bottom});
   });
-  if (lines.length || !keepLast) reads.textContent = lines.join('\n');
+  reads.textContent = lines.join('\n');
   status.textContent = `${result.barcodes.length} read(s) — ${stopNames[result.stopReason]}`;
 }
 ```
@@ -365,7 +375,9 @@ the fifth argument to `scanGray` to search only MicroPDF417:
 `REQUIRE_5`, or `REQUIRE_2_OR_5` for attached supplements. `itf.minLength`
 and `itf.maxLength` are inclusive digit bounds (default unrestricted;
 `maxLength: 0` excludes ITF reads). `dataBar.readLinkedComponent` defaults
-to `true`; set it to `false` for primary-only reads. Supplement policy, ITF digit
+to `true` when omitted or `undefined`; set it to `false` for primary-only reads.
+`null`, numbers and strings are invalid even when the family is disabled.
+Supplement policy, ITF digit
 bounds, and linked-component reading do not restrict geometry-only results. For external settings, call
 `validateScanOptions('scanGray', options)` with the actual method name to catch
 unknown keys as well as invalid values; invalid child options are rejected even
@@ -447,7 +459,7 @@ execution never falls back to serial. Measure before increasing participants.
 For an execution realm you already own, use the direct synchronous API:
 
 ```js
-import init, {Scanner} from './barry/index.mjs';
+import init, {Scanner, closeThreadPool} from './barry/index.mjs';
 
 await init({execution: 'serial'});
 const scanner = new Scanner();
@@ -456,6 +468,7 @@ try {
   console.log(result.barcodes);
 } finally {
   scanner.close();
+  closeThreadPool(); // Only when finished with every direct owner in this realm.
 }
 ```
 
@@ -467,8 +480,13 @@ cause and use a fresh realm. Prefer the async worker factory for threads.
 Direct threaded initialization needs a dedicated owner Worker and a
 parent-serviced `fatalPort`: listen on each transferred `barry-helper-port`,
 terminate the owner/helper subtree on `barry-helper-fatal`, and close all ports.
-Close all direct owners before `closeThreadPool()`. See `index.d.ts` for the
-advanced initialization contract.
+Close all direct owners before `closeThreadPool()`. Shutdown is idempotent and
+permanent for that direct module, even before `init()` and in serial mode.
+Calling it while initialization is pending rejects `init()` with `CLOSED`
+without waiting for imports, Wasm compilation or helpers. Late completion
+cannot reopen the module. Use a fresh realm to start over. This does not close
+workers created by the async factories; await their own `close()` instead.
+See `index.d.ts` for the advanced initialization contract.
 
 ## More examples and license
 

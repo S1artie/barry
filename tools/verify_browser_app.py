@@ -118,7 +118,8 @@ def main() -> None:
         detached = ROOT / 'tests/fixtures/detached/browser'
         for filename in ('consumer.mts', 'options.mjs'):
             shutil.copyfile(detached / filename, app / filename)
-        subprocess.run([TOOLS / '.bin/tsc', '--ignoreConfig', '--strict', '--noEmit', '--module', 'NodeNext', '--moduleResolution',
+        subprocess.run([TOOLS / '.bin/tsc', '--ignoreConfig', '--strict', '--exactOptionalPropertyTypes',
+                        '--noEmit', '--module', 'NodeNext', '--moduleResolution',
                         'NodeNext', '--target', 'ES2022', '--lib', 'ES2022,DOM', 'consumer.mts'],
                        cwd=app, env=env, check=True)
         subprocess.run([node, 'options.mjs'], cwd=app, env=env, check=True)

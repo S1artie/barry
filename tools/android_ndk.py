@@ -174,25 +174,58 @@ def append_acceptance(path):
         os.close(descriptor)
 
 
-def publish_exclusive(source, destination):
-    """Atomically publish only into an absent name on the supported build hosts."""
+_LINUX_PUBLICATION = (
+    "Fresh Linux tool provisioning requires libc renameat2 (normally glibc 2.28+ or a backport) "
+    "and kernel/filesystem support for RENAME_NOREPLACE. Use a compatible producer and cache "
+    "filesystem or authenticate an existing installation with --scope <scope> --record."
+)
+
+
+def _publish_if_absent(source, destination):
     import platform
     library = ctypes.CDLL(None, use_errno=True)
-    if platform.system() == "Darwin":
+    system = platform.system()
+    if system == "Darwin":
         rename = library.renamex_np
         rename.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint)
         result = rename(os.fsencode(source), os.fsencode(destination), 4)  # RENAME_EXCL
-    elif platform.system() == "Linux":
-        rename = library.renameat2
+    elif system == "Linux":
+        try:
+            rename = library.renameat2
+        except AttributeError as error:
+            raise ValueError(_LINUX_PUBLICATION) from error
         rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
         result = rename(-100, os.fsencode(source), -100, os.fsencode(destination), 1)  # RENAME_NOREPLACE
     else:
-        raise ValueError("unsupported NDK publication host")
+        raise ValueError("unsupported tool publication host")
     if result:
         code = ctypes.get_errno()
         if code in (errno.EEXIST, errno.ENOTEMPTY):
-            raise ValueError(f"conflicting setup destination: {destination}")
+            return False
+        if system == "Linux" and code in (errno.ENOSYS, errno.EINVAL, errno.EOPNOTSUPP, errno.EPERM):
+            raise ValueError(f"{_LINUX_PUBLICATION} {destination}: {os.strerror(code)}") from None
         raise OSError(code, os.strerror(code), str(destination))
+    return True
+
+
+def publish_exclusive(source, destination):
+    """Atomically publish only into an absent name on the supported build hosts."""
+    if not _publish_if_absent(source, destination):
+        raise ValueError(f"conflicting setup destination: {destination}")
+
+
+def check_exclusive_install(parent):
+    """Exercise both outcomes on the actual install filesystem, not in /tmp."""
+    while not parent.exists():
+        parent = parent.parent
+    with tempfile.TemporaryDirectory(prefix=".rename-probe-", dir=parent) as temporary:
+        source = Path(temporary) / "new"
+        installed = Path(temporary) / "installed"
+        source.mkdir()
+        publish_exclusive(source, installed)
+        source.mkdir()
+        if _publish_if_absent(source, installed):
+            raise ValueError(f"{_LINUX_PUBLICATION} {parent}: existing directory was replaced")
 
 
 def accept_required_agreement(prefix, selected):
@@ -256,6 +289,9 @@ def ensure(pins, requested, *, archive=None, continue_receipt=False):
         return directory
 
     prefix = provision.PREFIX
+    if sys.platform == "linux" and not prefix.is_symlink() and discover(prefix) is None:
+        # Android-selected builds can acquire the NDK outside explicit provisioning.
+        check_exclusive_install(prefix)
     with setup_lock(prefix):
         selected = discover(prefix, report=True)
         existing = selected is not None

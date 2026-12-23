@@ -6,6 +6,7 @@
 from contextlib import ExitStack, contextmanager
 from copy import deepcopy
 import hashlib
+from io import BytesIO
 import json
 import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -13,6 +14,7 @@ import re
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -148,6 +150,7 @@ class BuildReceipt:
         self.sources = {"Cargo.toml", "src/rust/Cargo.toml", "src/rust/src/lib.rs", "src/rust/src/execution/mod.rs",
                         "tools/build.py", "tools/build_clean.py", "tools/rust_build_proof.py", "tools/build_feedback.py",
                         "tools/artifact_readme.py", "tools/release_version.py", "tools/product_versions.py",
+                        "tools/sdk_contract.py",
                         "tools/functional_workers.py"}
         self.assets = {"LICENSE", "src/rust/src/assets/DM_LAYOUT.rs", "src/rust/LICENSE-Code128",
                        "src/rust/NOTICE-Code128", "src/rust/NOTICE-LinearFormats",
@@ -167,10 +170,12 @@ class BuildReceipt:
             for name in ("barry", "barry-consumer", "barry-wasm"))
         self.put(self.project_root / "Cargo.lock", lock.encode())
         if target == "rust":
+            self.sources.update({"tools/sdk_native.py", "tools/raw_protocol.py"})
             self.sources.update({"src/rust/src/ffi.rs", "src/rust/src/execution/native.rs", "src/rust/src/execution/arm64.rs",
                                  "tools/consumers/rust/Cargo.toml", "tools/consumers/rust/src/main.rs", "bindings/c/barry.h",
                                  "tools/consumers/c/barry_consumer.c", "tools/consumers/cpp/barry_smoke.cpp"})
             self.sources.add("src/rust/README.md")
+            self.sources.update(self.rust_sources - self.assets)
             self.sources.update(NATIVE_TOOL_SOURCES)
             self.host = producer
             self.host_key = proof.PRODUCER_TARGETS[self.host]
@@ -182,9 +187,11 @@ class BuildReceipt:
                            ("cpp_smoke", "barry-cpp-smoke"))}
             self.roles = {role: path + (".exe" if role.startswith("windows-") and not role.endswith("/rust_rlib") else "")
                           for role, path in self.roles.items()}
+            self.roles["rust_source_crate"] = f"barry-{VERSION}.crate"
             self.runtime = {**RUNTIME_CONTRACT, "profile": "owned-rust-v11", "abi": 16}
             packages = ["barry", "barry-consumer"]
         elif target == "java":
+            self.sources.add("tools/raw_protocol.py")
             self.sources.update({"src/rust/src/ffi.rs", "src/rust/src/execution/native.rs",
                                  "src/rust/src/execution/arm64.rs", "src/java/src/main/java/de/firehead/barry/Scanner.java",
                                  "tools/consumers/java/src/main/java/de/firehead/barry/tools/consumers/BarryConsumer.java",
@@ -281,6 +288,7 @@ class BuildReceipt:
         for relative in ("notices/toolchains/COPYING.LIB", f"notices/rust/{proof.STABLE}/COPYRIGHT-library.html"):
             self.put(self.products / relative, b"notices")
             self.product_names.add(relative)
+        self.source_crate()
         self.rust_variants, self.rust_commands = {}, []
         producer = PurePosixPath("/offline producer/project")
         release = producer / "build/releases/release"
@@ -381,7 +389,37 @@ class BuildReceipt:
                         args.append("-m64")
                     linux_links.append(linux_link_fixture([*args, "-o", str(deps / name)], zig_target))
                 self.rust_variants[key]["linux_links"] = linux_links
+        command("rust", "source-crate.log", {
+            "RUSTC": str(tools / "rustc"), "RUSTUP_TOOLCHAIN": "1.99.1",
+            "CARGO_NET_OFFLINE": "true", "RUSTFLAGS": "",
+            "CARGO_TARGET_DIR": str(producer / "build/work/release/rust/cargo"),
+        }, [tools / "cargo", "package", "--offline", "--locked", "--allow-dirty", "--package", "barry"], "package")
         command("rust", "rustc-version.log", {"RUSTC": str(tools / "rustc")}, [tools / "rustc", "-vV"], "tool-version")
+
+    def source_crate(self, *, changed=None, version=VERSION):
+        crate_root = self.project_root / "src/rust"
+        members = {Path(source).relative_to("src/rust").as_posix(): (self.project_root / source).read_bytes()
+                   for source in self.rust_sources | (self.assets - {"LICENSE"})}
+        members.update({
+            "Cargo.toml.orig": (crate_root / "Cargo.toml").read_bytes(),
+            "Cargo.toml": (f'[package]\nname = "barry"\nversion = "{version}"\nrust-version = "1.99.1"\n'
+                           'license = "MIT"\nlicense-file = "LICENSE"\nreadme = "README.md"\n').encode(),
+            "Cargo.lock": b"version = 4\n", "README.md": (crate_root / "README.md").read_bytes(),
+            "LICENSE": (self.project_root / "LICENSE").read_bytes(),
+        })
+        if changed is not None:
+            name, contents = changed
+            if contents is None:
+                del members[name]
+            else:
+                members[name] = contents
+        path = self.products / self.roles["rust_source_crate"]
+        with tarfile.open(path, "w:gz") as archive:
+            for name, contents in members.items():
+                member = tarfile.TarInfo(f"barry-{VERSION}/{name}")
+                member.size = len(contents)
+                archive.addfile(member, BytesIO(contents))
+        path.chmod(0o644)
 
     def java_products(self):
         group = "de.firehead.barry"
@@ -582,11 +620,7 @@ class RustBuildProofTests(unittest.TestCase):
                     tempfile.TemporaryDirectory() as directory, owned_build_receipt(directory) as fixture:
                 arm = fixture.project_root / "src/rust/src/execution/arm64.rs"
                 self.assertIn(arm, proof.source_paths(("rust",)))
-                # Desktop has additional source dependencies; use the actual
-                # public root to enumerate that closure, not fixture aliases.
-                with patch.object(proof, "ROOT", Path(__file__).resolve().parents[1]):
-                    self.assertIn(proof.ROOT / "src/rust/src/execution/arm64.rs",
-                                  proof.source_paths(("desktop",)))
+                self.assertEqual(proof.host_triple(), "aarch64-unknown-linux-gnu")
                 self.assertEqual(fixture.authenticate()["target"], "rust")
                 arm.write_bytes(arm.read_bytes() + b"changed compiled ARM execution")
                 with self.assertRaisesRegex(ValueError, "source/assets membership or contents"):
@@ -603,6 +637,28 @@ class RustBuildProofTests(unittest.TestCase):
                     for other in {"rust", "java", "wasm", "wasm-threads"} - {target}:
                         with self.assertRaises(ValueError):
                             proof.authenticate_build(fixture.path, required_targets=(other,))
+
+    def test_removed_applications_are_not_current_or_mixed_proof_scopes(self):
+        fixture = self.fixture("java")
+        for target in ("desktop", "java-gui"):
+            with self.subTest(target=target):
+                fixture.publish({**fixture.value, "target": target, "target_scope": [target]})
+                with self.assertRaisesRegex(ValueError, "invalid build target scope"):
+                    proof.authenticate_build(fixture.path, required_targets=(target,))
+                fixture.publish({**fixture.value, "target_scope": ["java", target]})
+                with self.assertRaisesRegex(ValueError, "target scope"):
+                    fixture.authenticate()
+
+    def test_resealed_application_payloads_cannot_hide_in_java_products(self):
+        for name in ("barry-java-gui.jar", "common/barry-python-gui.app/Contents/MacOS/barry-python-gui",
+                     f"barry-python-gui-{VERSION}-linux-x86_64.tar.gz"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory, \
+                    owned_build_receipt(directory, "java") as fixture:
+                fixture.put(fixture.products / name, b"unselected application")
+                fixture.product_names.add(name)
+                fixture.publish(fixture.receipt())
+                with self.assertRaisesRegex(ValueError, "retired application member"):
+                    fixture.authenticate()
 
     def test_current_build_rejects_recorded_historical_runtime_without_a_shim(self):
         fixture = self.fixture()
@@ -674,7 +730,6 @@ class RustBuildProofTests(unittest.TestCase):
             with self.subTest(version=version):
                 self.assertEqual(proof.artifact_roles("java")["java_jar"], "all/barry-all.jar")
                 self.assertEqual(proof.artifact_roles("java")["java_consumer_library"], f"lib/barry-all-{version}.jar")
-                self.assertEqual(proof.artifact_roles("java-gui")["java_gui_library"], f"lib/barry-all-{version}.jar")
                 self.assertEqual(proof.artifact_roles("android")["android_aar"], f"android/barry-{version}.aar")
                 self.assertEqual(proof.artifact_roles("python")["python_wheel_linux-x86_64"],
                                  f"python/barry_scanner-{version}-py3-none-manylinux_2_17_x86_64.whl")
@@ -691,8 +746,6 @@ class RustBuildProofTests(unittest.TestCase):
         self.assertEqual(Path(result["artifacts"]["macos-arm64/rust_consumer"]).name, "barry-consumer")
         self.assertFalse(any(role.endswith(("/c_static", "/c_shared")) for role in result["artifacts"]))
         self.assertIn("src/rust/src/execution/arm64.rs", result["sources"])
-        self.assertIn("desktop_archive", proof.artifact_roles("desktop", host="x86_64-unknown-linux-gnu"))
-        self.assertNotIn("desktop_archive", proof.artifact_roles("desktop", host="aarch64-apple-darwin"))
 
     def test_resealed_internal_package_version_is_checked_without_tools(self):
         fixture = self.fixture("wasm")
@@ -701,6 +754,20 @@ class RustBuildProofTests(unittest.TestCase):
         fixture.publish(fixture.receipt())
         with self.assertRaisesRegex(ValueError, r"package\.json version"):
             fixture.authenticate(expected_version=VERSION)
+
+    def test_resealed_rust_source_crate_still_binds_version_sources_and_notices(self):
+        fixture = self.fixture()
+        for change, diagnostic in (
+            ({"version": "2.10.3"}, "standalone Barry release"),
+            ({"changed": ("src/lib.rs", b"changed")}, "differs from the checkout: src/lib.rs"),
+            ({"changed": ("NOTICE-DotCode", None)}, "missing Rust source crate members: NOTICE-DotCode"),
+            ({"changed": ("build.rs", b"unselected build script")}, "unexpected Rust source crate member"),
+        ):
+            with self.subTest(change=change):
+                fixture.source_crate(**change)
+                fixture.publish(fixture.receipt())
+                with self.assertRaisesRegex(ValueError, diagnostic):
+                    fixture.authenticate()
 
     def test_proof_version_must_match_the_selected_release(self):
         fixture = self.fixture()
@@ -723,11 +790,9 @@ class RustBuildProofTests(unittest.TestCase):
 
     def test_android_compile_helper_is_bound_for_all_java_targets(self):
         fixture = self.fixture("java")
-        fixture.put(fixture.project_root / "apps/barry-java-gui/src/main/java/Example.java", b"sample")
-        fixture.put(fixture.project_root / "apps/barry-java-gui/pom.xml", b"pom")
         fixture.put(fixture.project_root / "tools/package_android.py", b"packager")
         helper = fixture.project_root / "tools/compile_java_android.py"
-        for target in ("java", "java-gui", "android"):
+        for target in ("java", "android"):
             with self.subTest(target=target):
                 sources = proof.source_paths((target,))
                 self.assertIn(helper, sources)
@@ -961,7 +1026,8 @@ class RustBuildProofTests(unittest.TestCase):
         selected = fixture.authenticate()
         info = selected["rust_build_info"]
         self.assertEqual((info["scope"], info["targets"]), ("host-only", ["macos-arm64"]))
-        self.assertEqual({role.split("/")[0] for role in selected["artifacts"]}, {"macos-arm64"})
+        self.assertEqual({role.split("/")[0] for role in selected["artifacts"] if "/" in role}, {"macos-arm64"})
+        self.assertEqual(Path(selected["artifacts"]["rust_source_crate"]).name, f"barry-{VERSION}.crate")
         documents = {"native": fixture.native_scope, "rust": selected}
         proof.verify_rust_projection(documents, fixture.native, standalone=True)
         with self.assertRaisesRegex(ValueError, "scopes differ"):
@@ -1154,8 +1220,10 @@ class RustBuildProofTests(unittest.TestCase):
     def test_source_and_final_product_symlinks_are_rejected_without_snapshot(self):
         fixture = self.fixture()
         self.assertFalse((fixture.directory / "snapshot").exists())
-        for path in (fixture.project_root / "src/rust/src/alias.rs", fixture.products / "alias"):
-            path.symlink_to(fixture.project_root / "src/rust/src/lib.rs")
+        for path, target in ((fixture.project_root / "src/rust/src/alias.rs", "lib.rs"),
+                             (fixture.products / "escape", fixture.project_root / "src/rust/src/lib.rs"),
+                             (fixture.products / "alias", "README.md")):
+            path.symlink_to(target)
             with self.assertRaisesRegex(ValueError, "symlink"):
                 fixture.authenticate()
             path.unlink()

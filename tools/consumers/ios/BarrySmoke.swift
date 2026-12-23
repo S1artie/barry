@@ -794,7 +794,8 @@ private func invoke(_ operation: Operation, scanner: OpaquePointer, input: Input
     let selection = BarrySymbologySelection(enabled: mask, ean_upc_subtypes: 15,
         supplement_policy: c.symbology == 18 ? UInt32(BARRY_EAN_UPC_READ_IF_FOUND) : UInt32(BARRY_EAN_UPC_IGNORE),
         itf_subtypes: itfMask, itf_min_length: itfMinimum, itf_max_length: itfMaximum,
-        qr_subtypes: qrMask, pdf417_subtypes: pdfMask, databar_subtypes: dataBarMask)
+        qr_subtypes: qrMask, pdf417_subtypes: pdfMask, databar_subtypes: dataBarMask,
+        databar_read_linked_component: 1)
     let q = c.decode_corners?.first ?? c.corners
     scratch.supplied.pointee = BarryRegion()
     scratch.supplied.pointee.corners = (q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7])

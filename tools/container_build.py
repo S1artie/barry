@@ -25,13 +25,15 @@ import time
 
 import build as public_build
 import check_release
-from docker_distribution import ALL_SCOPE, archive_names, write_archive
+from docker_distribution import ALL_SCOPE, raw_archive_name, write_archive, write_package_archive
 from container_test_reports import ATTEMPT_STATUS, REPORT_MEMBERS, validate_native_report
 from llvm_lipo import DOCUMENT as LIPO_CUSTODY
 import rust_build_proof as proof
 import test as public_test
 from native_tools import JNI_PLATFORMS, IOS_SLICES
-from test_support import TEST_RESULTS_HTML
+import release_packages
+import sdk_contract
+import sdk_delivery
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_STATE = "build/container-source-before.json"
@@ -81,7 +83,7 @@ def provision(*, suites: tuple[str, ...]) -> None:
     command = [python, "-m", "pip", "install"]
     if developer:
         command.append("--only-binary=zint-bindings")
-    command.extend(("-e", ".[dev]", "-e", "./apps/barry-python-gui"))
+    command.extend(("-e", ".[dev]"))
     if developer:
         command.append("zxing-cpp")
     _run(command)
@@ -131,7 +133,7 @@ def _offline_fence():
 def _offline_environment():
     env = dict(os.environ, CARGO_NET_OFFLINE="true", PIP_NO_INDEX="1",
                npm_config_offline="true", PYTHONUNBUFFERED="1",
-               PYTHONDONTWRITEBYTECODE="1", QT_QPA_PLATFORM="offscreen")
+               PYTHONDONTWRITEBYTECODE="1")
     for name in ("SDKROOT", "DEVELOPER_DIR"):
         env.pop(name, None)
     return env
@@ -165,15 +167,15 @@ def _member(root, relative):
     return path
 
 
-def _copy(source, destination, *, desktop=False):
-    """Copy an already selected tree and compare complete byte/link inventories."""
+def _copy(source, destination):
+    """Copy an already selected tree and compare complete file inventories."""
     if source.is_symlink():
         raise ValueError(f"unexpected export root symlink: {source}")
     destination.parent.mkdir(parents=True, exist_ok=True)
     if source.is_dir():
-        before = proof.inventory(proof.product_members(source, desktop=desktop), source)
+        before = proof.inventory(proof.product_members(source), source)
         shutil.copytree(source, destination, symlinks=True)
-        after = proof.inventory(proof.product_members(destination, desktop=desktop), destination)
+        after = proof.inventory(proof.product_members(destination), destination)
     else:
         before = proof.facts(source)
         public_build.copy(source, destination)
@@ -198,7 +200,7 @@ def _selection(workers):
 
 
 def _producer_host(authenticated):
-    """Bind native provisioning, compiler target and frozen GUI bytes to producer."""
+    """Bind native provisioning and the Rust compiler target to the producer."""
     host = _public_identity()
     lock = _json(_member(ROOT, NATIVE_LOCK))
     if lock.get("host") != host:
@@ -208,8 +210,6 @@ def _producer_host(authenticated):
     rust = authenticated["rust"]["rust_build_info"]
     if rust["producer"] != target:
         raise ValueError("container Rust receipt differs from producer architecture")
-    from android_host import _elf
-    _elf(ROOT / "dist/desktop/barry-python-gui/barry-python-gui", host.removeprefix("linux-"))
     return host
 
 
@@ -217,9 +217,9 @@ def _copy_release(selection, stage):
     paths = [_member(ROOT, relative) for relative in selection["proofs"]]
     generation = proof.selected_generation(paths, ROOT)
 
-    def copy_selected(source, *, desktop=False):
+    def copy_selected(source):
         relative = source.relative_to(ROOT)
-        _copy(_member(ROOT, relative.as_posix()), stage / relative, desktop=desktop)
+        _copy(_member(ROOT, relative.as_posix()), stage / relative)
 
     for name in ("README.md", "LICENSE", "publication.json"):
         copy_selected(generation / name)
@@ -230,7 +230,7 @@ def _copy_release(selection, stage):
             copy_selected(path.parent)
         else:
             copy_selected(path)
-            copy_selected(path.parent / "products", desktop=path.parent.name == "desktop")
+            copy_selected(path.parent / "products")
     return stage / generation.relative_to(ROOT)
 
 
@@ -463,10 +463,6 @@ def export_release(output: Path, *, suites: tuple[str, ...], serial=False, engin
             return
         if run is not None:
             attempt_hash = proof.facts(run / "attempt.json")["sha256"]
-        _write(ROOT / "build/container-build.json", {
-            "schema_version": 2, "host": host, "publication_sha256": publication_hash,
-            "suites": list(suites), "attempt_sha256": attempt_hash, "qualification": False,
-        })
         stage = temporary / "barry"
         check_release.export(stage, check_release.audit())
         # Copy only exact authenticated publication entries, not stale dist files.
@@ -475,12 +471,12 @@ def export_release(output: Path, *, suites: tuple[str, ...], serial=False, engin
             raise ValueError("publication changed during container export")
         for row in selection["products"]:
             relative = row["canonical"]
-            _copy(_member(ROOT, relative), stage / relative, desktop=relative == "dist/desktop")
+            _copy(_member(ROOT, relative), stage / relative)
         generation = _copy_release(selection, stage)
         if proof.facts(generation / "publication.json") != proof.facts(stage / "dist/publication.json"):
             raise ValueError("generation publication differs from the selected distribution")
         for relative in ("build/offline-fence.json", SOURCE_STATE, NATIVE_LOCK, LIPO_CUSTODY,
-                         ".tools/browser-runtime/receipt.json", "build/container-build.json"):
+                         ".tools/browser-runtime/receipt.json"):
             _copy(_member(ROOT, relative), stage / relative)
         if (_json(stage / NATIVE_LOCK).get("packaging_source", {}).get("provenance")
                 != proof.facts(stage / LIPO_CUSTODY)):
@@ -493,18 +489,49 @@ def export_release(output: Path, *, suites: tuple[str, ...], serial=False, engin
         _compatibility_evidence(stage, host)
         _source_unchanged()
         _authenticate_staged(stage, workers)
-        product_name, raw_name = archive_names(selection["library_version"])
+        version = selection["library_version"]
         dist = stage / "dist"
-        write_archive(pending / raw_name, stage, chain(
+        dist_paths = {path.relative_to(dist).as_posix(): path for path in dist.rglob("*")}
+        members = release_packages.package_members(dist_paths, version=version)
+        sdk_contract.verify(dist, version)
+        build = sdk_delivery.identity(version, host, publication_hash, attempt if run else None)
+        packages = pending / "packages"
+        packages.mkdir()
+        names, overview, html = release_packages.asset_names(version, tested=run is not None)
+        framework, sums = release_packages.companions(version)
+        sizes = {}
+        flutter_evidence = {}
+        for key, name in names.items():
+            package = sdk_delivery.assemble(dist, key, members[key], build, flutter_evidence=flutter_evidence)
+            write_package_archive(packages / name, dist, package)
+            sizes[key] = ((packages / name).stat().st_size, package.expanded_bytes())
+            if key == "ios":
+                sdk_delivery.write_framework(packages / framework, package)
+                sdk_delivery.verify_framework(packages / framework, package)
+                framework_facts = proof.facts(packages / framework)
+                sizes["zip"] = (framework_facts["size"], package.expanded_bytes(framework=True))
+        _write(ROOT / "build/container-build.json", {
+            "schema_version": 3, "host": host, "publication_sha256": publication_hash,
+            "suites": list(suites), "attempt_sha256": attempt_hash, "qualification": False,
+            "flutter_obligations": flutter_evidence,
+        })
+        _copy(ROOT / "build/container-build.json", stage / "build/container-build.json")
+        write_archive(pending / raw_archive_name(version), stage, chain(
             (dist, stage / "build", generation.parent, generation, stage / "build/container-build.json"),
-            dist.rglob("*"), generation.rglob("*")))
-        if run is not None:
+            dist_paths.values(), generation.rglob("*")))
+        guide = release_packages.render_distribution_readme(
+            build=build, sizes=sizes, framework_sha256=framework_facts["sha256"])
+        (packages / overview).write_text(guide, encoding="utf-8", newline="\n")
+        if html is not None:
             from test_report import write_container_report
 
-            html = dist / TEST_RESULTS_HTML
-            write_container_report(html, run=run, report=report, attempt=attempt, engine=engine, serial=serial)
-            html.chmod(0o644)
-        write_archive(pending / product_name, dist, (p for p in dist.rglob("*") if p != dist / "publication.json"))
+            write_container_report(packages / html, run=run, report=report, attempt=attempt,
+                                   engine=engine, serial=serial)
+            (packages / html).chmod(0o644)
+        inputs = release_packages.downloads(version, tested=run is not None) - {sums}
+        if {path.name for path in packages.iterdir()} != inputs:
+            raise ValueError("unexpected SDK download set")
+        (packages / sums).write_bytes(release_packages.checksums({name: packages / name for name in inputs}))
         _source_unchanged()
         _deliver(pending, output)
 

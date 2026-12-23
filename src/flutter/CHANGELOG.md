@@ -1,3 +1,9 @@
+## Current release (see pubspec.yaml)
+
+- Use the local path package for a camera-free first scan on native and web targets.
+- Read Han Xin Code with exact bytes, ECI transitions and optional text.
+- Document platform restrictions, offline prerequisites and notice handling.
+
 ## 1.0.1
 
 - Link to the Barry homepage and source repository from package metadata.

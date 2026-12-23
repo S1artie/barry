@@ -111,7 +111,7 @@ test('direct initialization distinguishes deployment from rejected options witho
   await assert.rejects(init({execution: 'threads'}), hasCode('INITIALIZATION_FAILED'));
 });
 
-test('direct owners forward the tenth selection word and reject linked output on a primary-only call', async t => {
+async function directModule(t) {
   const dir = await mkdtemp(join(tmpdir(), 'barry-direct-contract-'));
   t.after(() => rm(dir, {recursive: true, force: true}));
   const navigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
@@ -122,6 +122,141 @@ test('direct owners forward the tenth selection word and reject linked output on
   });
   await cp(new URL('../src/wasm/js/', import.meta.url), dir, {recursive: true});
   await writeFile(join(dir, 'package.json'), '{"type":"module"}');
+  const api = await import(pathToFileURL(join(dir, 'index.mjs')).href);
+  return {dir, api};
+}
+
+test('direct shutdown is terminal before init, including from option getters', async t => {
+  for (const before of [true, false]) await t.test(before ? 'before' : 'getter', async sub => {
+    const {api} = await directModule(sub);
+    if (before) api.closeThreadPool();
+    await assert.rejects(api.default({get maxParticipants() { api.closeThreadPool(); return 1; }}), hasCode('CLOSED'));
+    api.closeThreadPool();
+    await assert.rejects(api.default(), hasCode('CLOSED'));
+    assert.throws(() => new api.Scanner(), hasCode('CLOSED'));
+    assert.throws(() => new api.RegionDecoder(), hasCode('CLOSED'));
+  });
+});
+
+// Control the await boundaries of the generated binding. The facade, helper
+// transport, message channels and helper readiness protocol are the real ones.
+async function threadedModule(t) {
+  const {dir, api} = await directModule(t);
+  const helpers = [];
+  class Helper extends EventTarget {
+    terminations = 0;
+    postMessage({fatalPort}) { this.port = fatalPort; helpers.push(this); }
+    terminate() { ++this.terminations; this.port.close(); }
+    ready() {
+      this.dispatchEvent(new MessageEvent('message', {data: {type: 'wasm_bindgen_worker_ready',
+        protocolVersion: 13, optionsContractVersion: 6, supportedSymbologies: 0xfee70, resourceFetchMs: 1}}));
+    }
+  }
+  for (const [name, value] of Object.entries({crossOriginIsolated: true, DedicatedWorkerGlobalScope: Object, Worker: Helper})) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, {configurable: true, value});
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original);
+      else delete globalThis[name];
+    });
+  }
+  const {port1, port2} = new MessageChannel();
+  const helperPort = new Promise(resolve => {
+    port1.onmessage = ({data}) => {
+      if (data.port) { data.port.close(); resolve(); }
+    };
+  });
+  const portClosed = new Promise(resolve => port1.addEventListener('close', resolve, {once: true}));
+  t.after(() => { api.closeThreadPool(); port1.close(); port2.close(); });
+  const open = () => api.default({execution: 'threads', maxParticipants: 2, fatalPort: port2});
+  await mkdir(join(dir, 'threads'));
+  const generated = join(dir, 'threads', 'barry_wasm.js');
+  await writeFile(generated, `
+    import {startWorkers} from '../thread-pool.mjs';
+    let enter, finish, dispose;
+    export const entered = new Promise(resolve => enter = resolve);
+    const gate = new Promise(resolve => finish = resolve);
+    export const closed = new Promise(resolve => dispose = resolve);
+    export const calls = {builds: 0, closes: 0, clocks: 0};
+    export function resume() { finish(); }
+    export default function init() { enter(); return gate; }
+    export const optionsContractVersion = () => 6;
+    export const ownerProfileProtocolVersion13 = () => 13;
+    export const supportedSymbologies = () => 0xfee70;
+    export const initializeClock = () => { ++calls.clocks; };
+    const memory = new WebAssembly.Memory({initial: 1, maximum: 1, shared: true});
+    export const wasmMemory = () => memory;
+    export function initializeThreadPool() {
+      const module = new WebAssembly.Module(new Uint8Array([0,97,115,109,1,0,0,0]));
+      return startWorkers(module, memory, {numThreads: () => 1, receiver: () => 1,
+        mainJS: () => import.meta.url, build() { ++calls.builds; }});
+    }
+    export function closeThreadPool() {
+      ++calls.closes; dispose();
+      if (calls.failClose) throw new Error('cleanup failed');
+    }`);
+  return {api, open, helpers, helperPort, portClosed,
+    transport: () => import(pathToFileURL(join(dir, 'thread-pool.mjs')).href),
+    artifact: () => import(pathToFileURL(generated).href)};
+}
+
+for (const stage of ['import', 'Wasm', 'helper', 'ready']) {
+  test(`direct pool close at ${stage} retires startup and refuses reopening`, {timeout: 5000}, async t => {
+    const {api, open, helpers, helperPort, portClosed, transport, artifact} = await threadedModule(t);
+    const first = open(), second = open();
+    if (stage === 'import') {
+      api.closeThreadPool();
+      await Promise.all([assert.rejects(first, hasCode('CLOSED')), assert.rejects(second, hasCode('CLOSED')), portClosed]);
+      const pool = await transport();
+      assert.throws(() => pool.configureThreadPool({commonTimeOrigin: 1, participants: 2}), /closed/);
+    } else {
+      const glue = await artifact();
+      await glue.entered;
+      if (stage !== 'Wasm') { glue.resume(); await helperPort; }
+      if (stage === 'ready') {
+        helpers[0].ready();
+        assert.equal(await first, await second);
+        assert.equal(glue.calls.builds, 1);
+      }
+      api.closeThreadPool();
+      if (stage !== 'ready') {
+        await Promise.all([assert.rejects(first, hasCode('CLOSED')), assert.rejects(second, hasCode('CLOSED'))]);
+      }
+      if (stage === 'Wasm') glue.resume(); // Must not be needed to reject init.
+      if (stage === 'helper') helpers[0].ready(); // Late acknowledgements cannot build a pool.
+      await Promise.all([portClosed, glue.closed]);
+      assert.equal(glue.calls.clocks, stage === 'Wasm' ? 0 : 1);
+      assert.equal(glue.calls.builds, stage === 'ready' ? 1 : 0);
+      assert.equal(glue.calls.closes, 1);
+      assert.deepEqual(helpers.map(helper => helper.terminations), stage === 'Wasm' ? [] : [1]);
+      assert.equal((await transport()).threadPoolHelperCount(), 0);
+    }
+    api.closeThreadPool();
+    await assert.rejects(open(), hasCode('CLOSED'));
+    assert.throws(() => new api.Scanner(), hasCode('CLOSED'));
+    assert.throws(() => new api.RegionDecoder(), hasCode('CLOSED'));
+  });
+}
+
+test('direct helper failure survives cleanup failure and is cached without reopening', {timeout: 5000}, async t => {
+  const {api, open, helpers, helperPort, portClosed, artifact} = await threadedModule(t);
+  const glue = await artifact();
+  glue.calls.failClose = true;
+  glue.resume();
+  const pending = open();
+  await helperPort;
+  const cause = new Error('helper bootstrap failed');
+  helpers[0].dispatchEvent(Object.assign(new Event('error'), {error: cause}));
+  await assert.rejects(pending, error => error === cause && hasCode('INITIALIZATION_FAILED')(error));
+  await assert.rejects(open(), error => error === cause);
+  await portClosed;
+  api.closeThreadPool();
+  assert.equal(helpers[0].terminations, 1);
+  assert.equal(glue.calls.closes, 1);
+});
+
+test('direct owners forward the tenth selection word and reject linked output on a primary-only call', async t => {
+  const {dir, api} = await directModule(t);
   await mkdir(join(dir, 'serial'));
   const generated = join(dir, 'serial', 'barry_wasm.js');
   await writeFile(generated, `
@@ -153,21 +288,27 @@ test('direct owners forward the tenth selection word and reject linked output on
       decodeRegionsGray(...args) { return this.result('decode', args); }
     }`);
   const {calls, barcodes} = await import(pathToFileURL(generated).href);
-  const {default: initialize} = await import(pathToFileURL(join(dir, 'index.mjs')).href);
-  const {Scanner, RegionDecoder} = await initialize();
+  const {Scanner, RegionDecoder} = await api.default();
   const scanner = new Scanner(), decoder = new RegionDecoder();
-  t.after(() => { scanner.close(); decoder.close(); });
+  t.after(() => { scanner.close(); decoder.close(); api.closeThreadPool(); });
   const image = [new Uint8Array([255]), 1, 1, 1];
-  const options = value => ({symbologies: {enabled: ['GS1_DATABAR'],
-    dataBar: {subtypes: ['LIMITED'], ...(value === undefined ? {} : {readLinkedComponent: value})}}});
-  for (const [setting, word] of [[undefined, 1], [false, 0], [true, 1]]) {
-    scanner.scanGray(...image, options(setting));
-    scanner.findRegionsGray(...image, options(setting));
-    decoder.decodeRegionsGray(...image, [], options(setting));
+  const options = readLinkedComponent => ({symbologies: {enabled: ['GS1_DATABAR'],
+    dataBar: {subtypes: ['LIMITED'], readLinkedComponent}}});
+  for (const [settings, word] of [[{symbologies: {enabled: ['GS1_DATABAR'], dataBar: {subtypes: ['LIMITED']}}}, 1],
+    [options(undefined), 1], [options(false), 0], [options(true), 1]]) {
+    scanner.scanGray(...image, settings);
+    scanner.findRegionsGray(...image, settings);
+    decoder.decodeRegionsGray(...image, [], settings);
     const prefix = [1, 1, 1, 0, 0x8000, 15, 0, 7, 0, -1, 7, 3, 16, word];
     assert.deepEqual(calls.splice(0), [['scan', ...prefix, 32], ['find', ...prefix, 32], ['decode', ...prefix, []]]);
   }
-  assert.throws(() => scanner.scanGray(...image, options(0)), hasCode('INVALID_ARGUMENT'));
+  for (const value of [null, 0, 1, 'false']) {
+    const settings = options(value);
+    assert.throws(() => scanner.scanGray(...image, settings), hasCode('INVALID_ARGUMENT'));
+    settings.symbologies.enabled = [];
+    assert.throws(() => scanner.findRegionsGray(...image, settings), hasCode('INVALID_ARGUMENT'));
+    assert.throws(() => decoder.decodeRegionsGray(...image, [], settings), hasCode('INVALID_ARGUMENT'));
+  }
   assert.deepEqual(calls, []);
   barcodes.push({symbology: 'GS1_DATABAR', text: '011311234567890621123', votes: 2, scanlines: 3,
     left: 0, top: 0, right: 1, bottom: 1, corners: [0, 0, 1, 0, 1, 1, 0, 1],

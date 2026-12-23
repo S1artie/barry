@@ -4,7 +4,6 @@
 """Binary/receipt behavior with tiny real binary encodings; no compiler execution."""
 from contextlib import ExitStack, contextmanager
 from copy import deepcopy
-import base64
 import io
 import hashlib
 import os
@@ -26,6 +25,7 @@ import native_audit as audit
 import native_build as native
 from native_tools import JNI_PLATFORMS, IOS_SLICES, HostTools, targets
 import rust_build_proof as proof
+import zig_link
 from release_version import library_version
 from native_test_fixtures import EXPORTS, macho, elf, pe, ar, coff, coff_imports, create_native_release
 
@@ -99,6 +99,22 @@ class NativeBinaryTests(unittest.TestCase):
         for key, obj in cases:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 self.inspect(key, ar(obj))
+
+    def test_elf_note_uses_section_alignment_without_hiding_truncation(self):
+        image = bytearray(elf("arm64", android_api=24))
+        table, = struct.unpack_from("<Q", image, 40)
+        stride, count = struct.unpack_from("<HH", image, 58)
+        section, = (pos for pos in range(table, table + count * stride, stride)
+                    if struct.unpack_from("<I", image, pos + 4)[0] == 7)
+        image.extend(bytes(-len(image) % 8))
+        note = struct.pack("<III", 12, 9, 1) + b"third-party\0" + b"metadata!" + bytes(7)
+        struct.pack_into("<QQ", image, section + 24, len(image), len(note))
+        struct.pack_into("<Q", image, section + 48, 8)
+        image.extend(note)
+        self.assertIsNone(audit.elf(bytes(image))["android_api"])
+        struct.pack_into("<Q", image, section + 32, len(note) - 4)
+        with self.assertRaisesRegex(ValueError, "truncated ELF note"):
+            audit.elf(bytes(image))
 
     def test_android_alignment_and_api_imports_are_inspected(self):
         content = elf("arm64", glibc=None, dependencies=("libc.so",), undefined=("malloc",), android_api=24)
@@ -476,6 +492,23 @@ class NativeReleaseTests(unittest.TestCase):
                     native.authenticate_release(self.directory)
             self.receipt(key, original)
 
+    def test_a53_replay_keeps_raw_zig_paths_under_spaced_source_root(self):
+        root = "/tmp/Barry clean consumer/only download"
+        zig = root + "/.tools/native/zig/zig"
+        work = root + "/build/work/arm64"
+        output = work + "/cargo/libbarry.so"
+        private = output + ".zig-driver-" + "0" * 32
+        inputs = ["-L" + work + "/cargo", "--version-script=" + work + "/list",
+                  work + "/cargo/barry.o", work + "/zig-cache/o/123/libc.so.6",
+                  root + "/.tools/rustup/lib/libstd.rlib", "-z", "now"]
+        rendered = "ld.lld -o " + private + " " + " ".join(inputs)
+        streams = ("", "ld.lld -o " + work + "/zig-cache/o/123/libc.so.6\n" + rendered)
+        self.assertEqual(zig_link._final_command(zig, streams, private, output),
+                         [zig, "ld.lld", "-o", output, *inputs, zig_link.LLD_FIX])
+        for extra in (" @response", " --output=other", "\n" + rendered):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                zig_link._final_command(zig, [rendered + extra], private, output)
+
     def test_resealed_linux_a53_requires_exact_successful_final_replay(self):
         key = "linux-arm64"
         path = self.directory / key / "linker-commands/fixture.json"
@@ -548,32 +581,7 @@ class NativeReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             native.validate_archive(first, framework)
 
-    def test_desktop_archive_preserves_executables_and_relative_internal_links(self):
-        bundle = self.directory / "Barry"
-        (bundle / "_internal").mkdir(parents=True)
-        executable = bundle / "Barry"
-        executable.write_bytes(b"owned executable fixture")
-        executable.chmod(0o755)
-        library = bundle / "_internal/library.so"
-        library.write_bytes(b"owned library fixture")
-        library.chmod(0o644)
-        (bundle / "library-link").symlink_to("_internal/library.so")
-        (bundle / "directory-link").symlink_to("_internal", target_is_directory=True)
-        archive_path = self.directory / "desktop.tar.gz"
-        native.reproducible_archive(bundle, archive_path, allow_internal_symlinks=True)
-        extracted = self.directory / "extracted"
-        extracted.mkdir()
-        with tarfile.open(archive_path) as archive:
-            archive.extractall(extracted, filter="data")
-        restored = extracted / "Barry"
-        self.assertEqual((restored / "Barry").stat().st_mode & 0o777, 0o755)
-        self.assertEqual((restored / "_internal/library.so").stat().st_mode & 0o777, 0o644)
-        self.assertTrue((restored / "library-link").is_symlink())
-        self.assertEqual((restored / "library-link").resolve(), (restored / "_internal/library.so").resolve())
-        self.assertTrue((restored / "directory-link").is_symlink())
-        self.assertEqual((restored / "directory-link").resolve(), (restored / "_internal").resolve())
-
-    def test_archive_link_policy_keeps_xcframework_strict_and_rejects_escapes(self):
+    def test_archive_rejects_internal_and_escaping_symlinks(self):
         bundle = self.directory / "link-policy"
         bundle.mkdir()
         (bundle / "member").write_bytes(b"owned member")
@@ -587,8 +595,7 @@ class NativeReleaseTests(unittest.TestCase):
             link.unlink()
             link.symlink_to(target)
             with self.subTest(target=target), self.assertRaises((OSError, ValueError)):
-                native.reproducible_archive(bundle, self.directory / f"unsafe-{index}.tar.gz",
-                                            allow_internal_symlinks=True)
+                native.reproducible_archive(bundle, self.directory / f"unsafe-{index}.tar.gz")
 
     def test_android_host_execution_is_required_portable_and_inventory_bound(self):
         import android_host
@@ -670,9 +677,9 @@ class NativeRecipeTests(unittest.TestCase):
                 for scope in ("native", "all"):
                     self.assertEqual(provision_native.selected_targets(scope), matrix)
                 self.assertEqual(provision_native.selected_targets("java"), matrix[:8])
-                self.assertEqual(provision_native.selected_targets("rust"), matrix[:6])
-                for scope in ("rust-host-only", "desktop"):
-                    self.assertEqual(provision_native.selected_targets(scope), (key,))
+                for scope in ("rust", "python"):
+                    self.assertEqual(provision_native.selected_targets(scope), matrix[:6])
+                self.assertEqual(provision_native.selected_targets("rust-host-only"), (key,))
         import android_host
         with patch.object(proof.platform, "system", return_value="Darwin"), \
                 patch.object(proof.platform, "machine", return_value="x86_64"), \
@@ -918,100 +925,49 @@ class NativeFrameworkTests(unittest.TestCase):
 
 
 class ProvisioningTests(unittest.TestCase):
-    def test_desktop_scope_acquires_exact_python_sources_and_reuses_them_offline(self):
-        import provision_desktop_notices as notices
+    def test_removed_application_scopes_are_rejected_before_provisioning(self):
         import provision_native
 
-        version = "3.14.4"
-        python_key = "python-" + version
-        legal = b"Copyright controlled upstream\nPermission to redistribute this fixture.\n"
-        archive_buffer = io.BytesIO()
-        with tarfile.open(fileobj=archive_buffer, mode="w:xz") as stream:
-            member = tarfile.TarInfo("upstream/LICENSE")
-            member.size = len(legal)
-            stream.addfile(member, io.BytesIO(legal))
-        archive_bytes = archive_buffer.getvalue()
-        archive_digest = hashlib.sha256(archive_bytes).digest()
-        archive_url = f"https://www.python.org/ftp/python/{version}/Python-{version}.tar.xz"
-        metadata_url = archive_url + ".sigstore"
-        metadata = json.dumps({"messageSignature": {"messageDigest": {
-            "algorithm": "SHA2_256",
-            "digest": base64.b64encode(archive_digest).decode("ascii"),
-        }}}).encode("utf-8")
-        pins = deepcopy(notices._pins())
-        self.assertFalse(any(key.startswith("python-") for key in pins))
-        payloads = {archive_url: archive_bytes, metadata_url: metadata}
-        for pin in pins.values():
-            pin["sha256"] = archive_digest.hex()
-            payloads[pin["url"]] = archive_bytes
-            payloads[pin["metadata_url"]] = b"Controlled non-Python acquisition metadata\n"
+        with tempfile.TemporaryDirectory() as temporary, patch.object(provision_native, "ROOT", Path(temporary)):
+            for name in ("desktop", "java-gui"):
+                with self.subTest(scope=name), patch.object(sys, "stderr", io.StringIO()) as errors, \
+                        patch.object(sys, "argv", ["provision_native.py", "--scope", name]), \
+                        self.assertRaises(SystemExit) as caught:
+                    provision_native.main()
+                self.assertEqual(caught.exception.code, 2)
+                self.assertIn("invalid choice", errors.getvalue())
+            self.assertEqual(list(Path(temporary).iterdir()), [])
 
-        def download(url, path, *, allowed_host=None):
-            if url in (archive_url, metadata_url):
-                self.assertEqual(allowed_host, "www.python.org")
-            with path.open("xb") as output:
-                output.write(payloads[url])
+    def test_changed_recipe_archives_old_dependency_notices_without_reselecting_them(self):
+        import provision_native
 
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
-            pack = Path(temporary) / "desktop-notices"
-            stack.enter_context(patch.dict(os.environ, {"BARRY_DESKTOP_NOTICES": str(pack)}))
-            stack.enter_context(patch.object(sys, "argv", ["provision_native.py", "--scope", "desktop"]))
-            stack.enter_context(patch.object(provision_native, "preflight", return_value=((), None)))
-            for name in ("provision_rust", "provision_native_tools", "provision_python"):
-                stack.enter_context(patch.object(provision_native, name))
-            record = stack.enter_context(patch.object(provision_native, "record"))
-            stack.enter_context(patch.object(provision_native.platform, "python_version", return_value=version))
-            stack.enter_context(patch.object(
-                provision_native.importlib.metadata, "version",
-                return_value=pins["pyside-setup"]["version"]))
-            stack.enter_context(patch.object(notices, "_pins", return_value=pins))
-            stack.enter_context(patch.object(
-                notices.urllib.request, "urlopen", side_effect=AssertionError("network must not run")))
-            required = {python_key: version, "pyside-setup": pins["pyside-setup"]["version"]}
-
-            self.assertFalse(pack.exists())
-            with patch.object(notices, "_download", side_effect=download) as acquisition:
-                provision_native.main()
-            self.assertEqual(acquisition.call_count, 2 * (len(pins) + 1))
-            record.assert_called_once()
-            baseline = {path.relative_to(pack).as_posix(): path.read_bytes()
-                        for path in pack.rglob("*") if path.is_file()}
-
-            with patch.object(notices, "_download", side_effect=AssertionError("offline reuse only")):
-                manifest = notices.load(pack, required)
-                self.assertEqual(manifest["schema"], 2)
-                self.assertEqual(set(manifest["packages"]), set(pins) | {python_key})
-                row = manifest["packages"][python_key]
-                self.assertEqual(row["pin"], {
-                    "version": version, "url": archive_url,
-                    "metadata_url": metadata_url, "sha256": archive_digest.hex()})
-                self.assertEqual(row["binary_correspondence"], "not-established")
-                self.assertEqual(row["archive"], f"{python_key}/Python-{version}.tar.xz")
-                self.assertEqual((pack / row["archive"]).read_bytes(), archive_bytes)
-                self.assertEqual(manifest["files"][row["archive"]]["sha256"], archive_digest.hex())
-                self.assertEqual((pack / row["metadata"]).read_bytes(), metadata)
-                self.assertEqual(len(row["notices"]), 1)
-                self.assertEqual((pack / row["notices"][0]).read_bytes(), legal)
-
-                provision_native.main()
-                self.assertEqual(notices.load(pack, required), manifest)
-                with patch.object(provision_native.platform, "python_version", return_value="3.14.5"):
-                    with self.assertRaises(ValueError):
-                        provision_native.main()
-
-                for selected in (pack, Path(temporary) / "record-only-missing"):
-                    with self.subTest(record_path=selected), \
-                            patch.dict(os.environ, {"BARRY_DESKTOP_NOTICES": str(selected)}), \
-                            patch.object(sys, "argv", [
-                                "provision_native.py", "--scope", "desktop", "--record"]):
-                        record.reset_mock()
-                        provision_native.main()
-                        record.assert_called_once()
-                self.assertFalse((Path(temporary) / "record-only-missing").exists())
-
-            self.assertEqual(
-                {path.relative_to(pack).as_posix(): path.read_bytes()
-                 for path in pack.rglob("*") if path.is_file()}, baseline)
+            root = Path(temporary).resolve()
+            recipe = root / "tools/native-provision.json"
+            recipe.parent.mkdir()
+            recipe.write_text('{"previous":true}')
+            notice = root / "unused-package/LICENSE"
+            notice.parent.mkdir()
+            notice.write_bytes(b"previous component notice")
+            receipt = root / "provisioned.json"
+            previous = json.dumps({"schema_version": 1, "files": proof.inventory((recipe, notice), root),
+                                   "notices": [str(notice)]}).encode()
+            receipt.write_bytes(previous)
+            recipe.write_text('{"declaration_provenance":{}}')
+            stack.enter_context(patch.object(provision_native, "ROOT", root))
+            stack.enter_context(patch.object(provision_native, "PREFIX", root / ".tools/native"))
+            stack.enter_context(patch.object(proof, "ROOT", root))
+            stack.enter_context(patch.object(provision_native, "host_key", return_value="linux-arm64"))
+            stack.enter_context(patch.object(provision_native, "host_pins", return_value={}))
+            stack.enter_context(patch.dict(os.environ, {"BARRY_NATIVE_TOOL_LOCK": str(receipt)}))
+            stack.enter_context(patch.object(sys, "stdout", io.StringIO()))
+            provision_native.record(json.loads(recipe.read_bytes()), "native", ())
+            current = json.loads(receipt.read_bytes())
+            self.assertNotIn(str(notice), current["notices"])
+            self.assertNotIn("unused-package/LICENSE", current["files"])
+            self.assertEqual(notice.read_bytes(), b"previous component notice")
+            archived = root / f"provisioned-{hashlib.sha256(previous).hexdigest()}.json"
+            self.assertEqual(archived.read_bytes(), previous)
 
     def test_sdk_download_is_refused_before_network_or_filesystem(self):
         import provision_native

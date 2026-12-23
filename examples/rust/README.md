@@ -41,7 +41,7 @@ CARGO_HOME="$BARRY_EXAMPLE_CARGO_HOME" cargo +1.99.1 run --manifest-path example
 This package has its own workspace and committed `Cargo.lock`. Its minimal Barry
 product is the Rust path library at `../../src/rust`, with default features
 disabled; Cargo builds that library directly. No preceding `tools/build.py`
-invocation, `all` build, installed C library, JNI or GUI is required. The public
+invocation, `all` build, installed C library or JNI is required. The public
 full build does not build this example. The exact `image = 0.25.8` PNG/JPEG codec
 closure is example-only and is fetched with the command above, not added to the
 root product workspace or its provisioning scope/cache. Keep this separate cache

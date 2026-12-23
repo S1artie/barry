@@ -38,32 +38,40 @@ async function grayscale(image) {
 function describe(barcode) {
   const info = barcode.dataMatrixInfo ?? barcode.pdf417Info ?? barcode.aztecInfo
     ?? barcode.maxicodeInfo ?? barcode.dotcodeInfo ?? barcode.hanXinInfo;
-  const payload = info?.hasText === false
-    ? `hex: ${Array.from(info.payloadBytes, byte => byte.toString(16).padStart(2, '0')).join(' ')}`
-    : JSON.stringify(barcode.text);
-  return `${barcode.symbology}: ${payload}`;
+  return {symbology: barcode.symbology, text: info?.hasText === false ? null : barcode.text,
+    payloadBytes: info ? Array.from(info.payloadBytes) : null,
+    extraPackets: barcode.dataBarInfo?.extraPackets ?? [], corners: barcode.corners,
+    left: barcode.left, top: barcode.top, right: barcode.right, bottom: barcode.bottom};
 }
 
 async function scan(image) {
+  let phase = 'Image';
   try {
     const {pixels, width, height} = await grayscale(image);
     if (leaving) return;
     if (!scanner) {
+      phase = 'Startup';
       const {createWorkerScanner} = await import('./barry/index.mjs');
       scanner = await createWorkerScanner({execution: 'serial'});
     }
     if (leaving) return;
-    const result = await scanner.scanGray(pixels, width, height, width);
-    output.textContent = result.barcodes.map(describe).join('\n');
+    phase = 'Scan';
+    const result = await scanner.scanGray(pixels, width, height, width, {budgetMs: 5000});
+    if (leaving) return;
+    output.textContent = JSON.stringify({width, height, complete: result.complete,
+      stopReason: result.stopReason, barcodes: result.barcodes.map(describe)}, null, 2);
     status.textContent = result.complete
       ? (result.barcodes.length ? 'Scan complete.' : 'No barcodes read.')
       : 'Scan stopped early; showing any reads found.';
   } catch (error) {
-    status.textContent = `Scan failed: ${error.message}`;
+    if (leaving) return;
     if (scanner?.status === 'failed') {
       const failed = scanner;
       scanner = undefined;
+      status.textContent = `Worker failed: ${error.message}. Click Scan to start a new worker.`;
       await failed.close().catch(console.error);
+    } else {
+      status.textContent = `${phase} failed: ${error.message}`;
     }
   }
 }

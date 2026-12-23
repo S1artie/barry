@@ -21,12 +21,14 @@ import sys
 
 
 _LOCK = "dist/.rust-first-build.lock"
-_TARGETS = ("rust", "java", "android", "wasm", "wasm-threads", "flutter", "python", "desktop", "java-gui")
+# Old proof inventories remain protected from clean, never eligible as current targets.
+RETIRED_PRODUCTS = ("desktop", "java-gui")
+_PROOF_TARGETS = ("rust", "java", "android", "wasm", "wasm-threads", "flutter", "python", *RETIRED_PRODUCTS)
 _LANES = ("rust", "macos-x86_64", "macos-arm64", "linux-x86_64", "linux-arm64",
           "windows-x86_64", "windows-arm64", "android-arm64", "android-x86_64",
           "ios-device-arm64", "ios-simulator-arm64", "ios-simulator-x86_64")
 _DESKTOP_LANES = _LANES[1:7]
-_BYTECODE_TREES = ("src/python", "apps", "examples/python", "tests", "tools")
+_BYTECODE_TREES = ("src/python", "examples/python", "tests", "tools")
 _EXCLUDED = frozenset(("build", "dist", "target", "work", "logs", "transactions",
                        "releases", "products", "snapshot", "snapshots", "prior-dist", "node_modules", "vendor",
                        "third_party", "third-party", "dependencies", "site-packages",
@@ -341,7 +343,7 @@ class _Inventories:
             raise ValueError("malformed publication products/proofs")
         scope = value.get("target_scope")
         if (not isinstance(scope, list) or not scope
-                or any(not isinstance(key, str) or key not in _TARGETS + ("native", "ios") for key in scope)
+                or any(not isinstance(key, str) or key not in _PROOF_TARGETS + ("native", "ios") for key in scope)
                 or len(set(scope)) != len(scope)):
             raise ValueError("malformed publication scope")
         seen = set()
@@ -380,7 +382,7 @@ class _Inventories:
         if (type(schema) is not int or schema not in (2, 3, 4, 5)
                 or (schema >= 4 and not isinstance(value.get("library_version"), str))
                 or (schema == 5 and value.get("target") != "rust")
-                or value.get("target") not in _TARGETS or value.get("target_scope") != [value["target"]]):
+                or value.get("target") not in _PROOF_TARGETS or value.get("target_scope") != [value["target"]]):
             raise ValueError(f"unsupported build proof: {path.relative_to(self.root)}")
         for key in ("sources", "assets"):
             self.inventory(value.get(key), self.root)
@@ -539,7 +541,7 @@ def _generations(root, ancestors):
 
 def _candidates(root, generations, ancestors):
     result = {root / name: False for name in ("target", "src/java/target", "tools/consumers/java/target",
-                                             "apps/barry-java-gui/target", ".tools/pip/cache/http-v2", ".tools/npm/cache/_cacache")}
+                                             ".tools/pip/cache/http-v2", ".tools/npm/cache/_cacache")}
     for release in generations:
         # Only recognized compiler caches of an allocated release are disposable.
         # Retain both layouts' other work, logs, snapshots and rollback evidence.
@@ -550,8 +552,7 @@ def _candidates(root, generations, ancestors):
             for lane in ("serial", "threads"):
                 result[work / "wasm" / lane / "cargo"] = False
         private = root / "build/work" / release.name
-        for relative in ("java/maven/src/java", "java/maven/tools/consumers/java",
-                         "android/maven/src/java", "java-gui/maven/apps/barry-java-gui"):
+        for relative in ("java/maven/src/java", "java/maven/tools/consumers/java", "android/maven/src/java"):
             result[private / relative] = False
 
     def bytecode(directory):
@@ -814,7 +815,7 @@ def _protected_inventories(root, generations, present, ancestors):
     inventories.native(root / "dist/native/native-manifest.json")
     for release in generations:
         inventories.publication(release / "publication.json")
-        for target in _TARGETS:
+        for target in _PROOF_TARGETS:
             inventories.proof(release / target / "build.json")
         inventories.native(release / "native/products/native/native-manifest.json")
     for directory in [root / "dist/native", *(release / "native/products/native" for release in generations)]:

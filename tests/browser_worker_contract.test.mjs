@@ -226,7 +226,7 @@ test('all actions reject retired and invalid options before dispatch and remain 
     ...['qr', 'pdf417', 'dataBar'].flatMap(family => [null, [], new Date(0), {subtypes: null},
       {subtypes: new Array(1)}, {subtypes: 1}, {subtypes: ['QR_CODE']}, {other: []}, {[Symbol()]: []}]
       .map(settings => select([], undefined, undefined, {[family]: settings}))),
-    ...[undefined, null, 0, 1, 2, -1, 'false'].map(readLinkedComponent =>
+    ...[null, 0, 1, 2, -1, 'false'].map(readLinkedComponent =>
       select([], undefined, undefined, {dataBar: {readLinkedComponent}})),
   ];
   for (const options of invalid) {
@@ -586,11 +586,10 @@ for (const execution of ['serial', 'threads']) {
     const worker = workers[0], pixels = new Uint8Array([255]);
     assert.equal(worker.init.execution, execution);
     assert.equal(worker.init.ownerProfile, 'regions');
-    const options = value => select(['GS1_DATABAR'], undefined, undefined,
-      value === undefined ? {} : {dataBar: {readLinkedComponent: value}});
     const held = [];
-    for (const [setting, word, linkage] of [[undefined, 1, 'CC_B'], [false, 0, 'LINKED_UNREAD'], [true, 1, 'CC_A']]) {
-      const read = owner.decodeRegionsGray(pixels, 1, 1, 1, [], options(setting));
+    for (const [dataBar, word, linkage] of [[{}, 1, 'CC_B'], [{readLinkedComponent: undefined}, 1, 'CC_B'],
+      [{readLinkedComponent: false}, 0, 'LINKED_UNREAD'], [{readLinkedComponent: true}, 1, 'CC_A']]) {
+      const read = owner.decodeRegionsGray(pixels, 1, 1, 1, [], select(['GS1_DATABAR'], undefined, undefined, {dataBar}));
       const packet = worker.messages.at(-1);
       assert.equal(packet.args[5].dataBarReadLinkedComponent, word);
       worker.answer(packet, structuredClone({...empty(), execution: facts, barcodes: [databar(linkage)]}));
@@ -599,6 +598,7 @@ for (const execution of ['serial', 'threads']) {
     await close(owner, worker);
     assert.deepEqual(held.map(bar => [bar.text, bar.dataBarInfo.linkage, bar.dataBarInfo.primaryLength,
       bar.dataBarInfo.secondaryOffset, bar.dataBarInfo.extraPackets.length]), [
+      ['10ABC\x1d21123', 'CC_B', 5, 6, 2],
       ['10ABC\x1d21123', 'CC_B', 5, 6, 2],
       ['10ABC', 'LINKED_UNREAD', 5, null, 0],
       ['10ABC\x1d21123', 'CC_A', 5, 6, 0],
@@ -912,7 +912,8 @@ test('a stale helper or partial construction failure transactionally terminates 
   for (const options of [{staleReady: true}, {badReady: true}, {staleCapability: true}, {failConstruction: 2}, {failPost: 1}]) {
     await t.test(JSON.stringify(options), async sub => {
       const state = await helperManager(sub, options);
-      await assert.rejects(state.start(), /incompatible Barry helper|helper construction failed|Barry helper failed during initialization/u);
+      await assert.rejects(state.start(), options.failPost === 1 ? /helper transport failed/u :
+        /incompatible Barry helper|helper construction failed/u);
       assert.equal(state.builds(), 0);
       assert.equal(state.pool.threadPoolHelperCount(), 0);
       assert.equal(state.workers.every(worker => worker.terminated), true);

@@ -5,20 +5,6 @@
 
 [Barry on GitHub](https://github.com/S1artie/barry) · [Barry on crates.io](https://crates.io/crates/barry)
 
-## Install from crates.io
-
-Add Barry to your application's `Cargo.toml`:
-
-```toml
-[dependencies]
-barry = { version = "1.0.0", default-features = false }
-```
-
-Use Rust **1.99.1** or later. Cargo builds Barry for your application's target;
-no separate native library or model install is needed. Disabling default features
-omits the C ABI exports, not the Rust scanner. See [Scan one frame](#scan-one-frame)
-for the Rust API.
-
 ## Use a local checkout or crate
 
 Add a **path dependency** to your application's `Cargo.toml`. Point it at the directory containing this README and the `barry` manifest: `src/rust` in the public source tree, or the root directory extracted from a local `.crate`. For example, with your app next to a `barry` source checkout:
@@ -28,11 +14,13 @@ Add a **path dependency** to your application's `Cargo.toml`. Point it at the di
 barry = { path = "../barry/src/rust", default-features = false }
 ```
 
-The supported native compiler floor is Rust **1.99.1**. Cargo builds Barry for the app's own target and compiler. No prebuilt `.rlib`, native library, image codec, model installation or product build is required. This route does not depend on a registry publication.
+The minimum native compiler is Rust **1.99.1**. Cargo builds Barry for the app's own target and compiler. Disabling default features omits the C exports, not the Rust scanner. No prebuilt `.rlib`, native library, image codec, model installation or product build is required. This route does not depend on registry publication. If using a registry instead, first confirm the exact release from the packaged `Cargo.toml` is published there; pin that version with `=` rather than selecting a different release.
+
+Use the target standard library and native linker (macOS Command Line Tools with SDK, Linux `cc` with glibc development files, or a Visual Studio Developer shell with C++ tools and Windows SDK for MSVC). For offline use, prepare the same application's Cargo lockfile, index and dependency cache with `cargo +1.99.1 fetch` on an authorized staging machine first. Cargo resolves target-specific dependencies such as `wasm-bindgen` even for a native application. The Rust SDK includes a ready-made path dependency and a checked Code 39 first scan in its `examples/` directory.
 
 ## Scan one frame
 
-Put this in `src/main.rs` and run `cargo +1.99.1 run` from your app. The one-pixel example needs no file I/O. In a live app, open one owner on the thread that will use it, then pass each new frame to that same owner.
+Put this in an edition 2021 app's `src/main.rs` and run `cargo +1.99.1 run --offline` from your app with the provisioned toolchain and cache. The one-pixel example needs no file I/O. In a live app, open one owner on the thread that will use it, then pass each new frame to that same owner.
 
 ```rust
 use barry::{GrayFrame, LocalizationStop, ScanOptions, Scanner};
@@ -92,7 +80,7 @@ Zero `budget_ms` means **Unlimited**. If a UI accepts a positive `Duration`, rou
 | C/C++ or Java | The native `c-abi` and optional `jni` features provide the corresponding foreign interfaces. Use the matching native SDK or Java/Android product when consuming those interfaces. A compiled `.rlib` is compiler- and target-specific, not a portable foreign ABI. |
 | Browser | Use the complete browser package and its JS worker entry point. `wasm-threads` is for building the separate threaded Wasm product, not a setting for native Rust threads. |
 
-The native product matrix targets 64-bit macOS (11+), glibc Linux (2.17+) and Windows (UCRT), each on x86_64 and arm64; Android API 24+ on arm64 and x86_64; and iOS arm64 devices and arm64/x86_64 simulators (C-only static product). Producing the full distribution is separate from compiling a Rust dependency. In the public source tree, `docs/native-build.md` covers producer toolchains; `examples/rust/` has standalone file and bounded worker applications.
+The desktop matrix covers 64-bit macOS (11+), glibc Linux (2.17+, not musl) and Windows (10+ with UCRT), each on x86_64 and arm64. Choose the **process** architecture even under translation. Prebuilt `.rlib` files require the exact compiler and matching target standard library; the Windows files use `gnullvm` and LLVM-MinGW, not MSVC. Use Cargo from source for MSVC. Mobile products cover Android API 24+ on arm64 and x86_64, and iOS arm64 devices (13+) and arm64/x86_64 simulators (14+/13+ respectively, C-only static product). Producing the full distribution is separate from compiling a Rust dependency. In the public source tree, `docs/native-build.md` covers producer toolchains; `examples/rust/` has standalone file and bounded worker applications.
 
 ## License
 

@@ -20,8 +20,6 @@ One maintained Rust implementation owns recognition and coordination. Bindings v
 | `src/flutter` | Dart API, ABI16 bindings, native thread-owner and code-asset hook, browser worker integration |
 | `src/python/src/barry` | Runtime package under the standard `src/python/src` setuptools package root |
 | `tests/barry_testdata` | Source-only deterministic random generators and authenticated named deviations in `special_cases` |
-| `apps/barry-python-gui/src/barry_gui` | Independent Qt app: exact analyzed-frame presentation and asynchronous owner draining |
-| `apps/barry-java-gui` | Separate Swing sample |
 | `apps/barry-flutter-mobile`, `apps/barry-flutter-gui` | Independent Flutter scanner and workbench consumers of the assembled package |
 | `apps/barry-flutter-common` | Shared pixels, format options, exact-result display and geometry for the Flutter samples |
 | `tools` | Public provisioning, offline builds, artifact audits and functional consumer preparation |
@@ -33,9 +31,9 @@ Python's package lives under `src/python/src/barry`. Install the runtime
 with the selected interpreter's standard editable installation for development;
 applications can use the [platform wheel with bundled native library](python-desktop.md) without
 a checkout. Never add runtime source paths to `PYTHONPATH` as a substitute.
-Generator and app source tests explicitly expose `tests` and the app's `src`,
-respectively. The library wheel contains only `barry`; the source archive retains
-the test-data generators and independently packaged app, not historical research.
+Generator tests explicitly expose `tests`. The library wheel contains only
+`barry`; the source archive retains the test-data generators and Flutter app
+sources, not historical research.
 
 Recognition preserves each algorithm's precision and reduction order. Lookup tables
 are immutable and shared, not copied per scanner. Scratch belongs to its execution
@@ -68,7 +66,6 @@ nearby label edges from pulling the trace around a corner. Every recovered
 proposal still needs opposite framing, layout and quiet-zone evidence under the
 original deadline. MicroPDF417 retains its separate RAP admission.
 
-Tests use generated/embedded vectors and temporary constructed files. The standalone
-desktop launcher does not discover reports; an embedding application may supply a provider.
+Tests use generated/embedded vectors and temporary constructed files.
 
 Build and test outputs are not source. Tool acquisition is explicit except for required Android NDK setup; default caches and outputs live inside this project. Android-selected builds may acquire the verified pinned NDK and accept only its package-required agreement. Releasing source and testing an artifact are separate actions: package inventories, exact target scope, dependencies and real consumers must all be verified before claiming a distribution works.

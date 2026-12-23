@@ -51,6 +51,8 @@ test('DataBar linked reading is a Boolean independent of subtype and parent sele
   };
   assert.equal(scanOptions().dataBarReadLinkedComponent, 1);
   assert.deepEqual(words(['GS1_DATABAR'], {}), [0x8000, 127, 1]);
+  assert.deepEqual(words(['GS1_DATABAR'], {readLinkedComponent: undefined}), [0x8000, 127, 1]);
+  assert.deepEqual(words([], {readLinkedComponent: undefined}), [0, 127, 1]);
   assert.deepEqual(words(['GS1_DATABAR'], {readLinkedComponent: true}), [0x8000, 127, 1]);
   assert.deepEqual(words(['GS1_DATABAR'], {readLinkedComponent: false}), [0x8000, 127, 0]);
   assert.deepEqual(words(['GS1_DATABAR'], {subtypes: [], readLinkedComponent: false}), [0x8000, 0, 0]);
@@ -58,8 +60,10 @@ test('DataBar linked reading is a Boolean independent of subtype and parent sele
   let reads = 0;
   assert.deepEqual(words([], {get readLinkedComponent() { reads++; return false; }}), [0, 127, 0]);
   assert.equal(reads, 4, 'each validation or normalization reads the setting once');
-  for (const value of [undefined, null, 0, 1, 2, 'false', {}, [], new Boolean(false)]) {
-    invalid('scanGray', {symbologies: {enabled: [], dataBar: {readLinkedComponent: value}}});
+  for (const value of [null, 0, 1, 2, 'false', {}, [], new Boolean(false)]) {
+    for (const operation of ['scanGray', 'findRegionsGray', 'decodeRegionsGray']) {
+      invalid(operation, {symbologies: {enabled: [], dataBar: {readLinkedComponent: value}}});
+    }
   }
   for (const family of ['eanUpc', 'itf', 'qr', 'pdf417']) {
     invalid('findRegionsGray', {symbologies: {enabled: [], [family]: {readLinkedComponent: false}}});

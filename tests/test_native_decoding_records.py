@@ -1134,8 +1134,8 @@ class NativeDecodingRecordTests(unittest.TestCase):
                      "Actual ctypes surface requires BARRY_TEST_BACKEND=rust")
 class ActualAztecAbiTests(unittest.TestCase):
     def test_c_compiler_and_ctypes_measure_native_alignment_and_two_record_stride(self):
-        from barry.native import (_AztecECI, _AztecInfo, _MaxiCodeECI, _MaxiCodeInfo,
-                                  _Pdf417ECI, _Pdf417Info)
+        from barry.native import (_AztecECI, _AztecInfo, _DataMatrixInfo, _ExecutionInfo,
+                                  _MaxiCodeECI, _MaxiCodeInfo, _Pdf417ECI, _Pdf417Info, _RegionRecord)
         compiler = shlex.split(os.environ.get("CC") or "cc")
         if not shutil.which(compiler[0]):
             self.skipTest(f"C compiler unavailable: {compiler[0]}")
@@ -1148,7 +1148,8 @@ class ActualAztecAbiTests(unittest.TestCase):
             ("BarryEanUpcInfo", _EanUpcInfo), ("BarryItfInfo", _ItfInfo),
             ("BarryHanXinECI", _HanXinECI), ("BarryHanXinInfo", _HanXinInfo),
             ("BarrySymbologySelection", _SymbologySelection),
-            ("BarryQRInfo", _QRInfo),
+            ("BarryQRInfo", _QRInfo), ("BarryDataMatrixInfo", _DataMatrixInfo),
+            ("BarryRegion", _RegionRecord), ("BarryExecutionInfo", _ExecutionInfo),
             ("BarryBarcode", _Record),
         )
         fields = [(name, typ, [field for field, _ in typ._fields_ if field != "format_info"])

@@ -4,19 +4,106 @@
 """Smaller provisioning scopes retain only still-authenticated native evidence."""
 from copy import deepcopy
 from contextlib import ExitStack
+import ctypes
+import errno
 import hashlib
 from pathlib import Path
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import llvm_lipo
 import provision_native as provision
 import rust_build_proof as proof
+
+
+class PythonProducerTests(unittest.TestCase):
+    def setUp(self):
+        temporary = self.enterContext(tempfile.TemporaryDirectory(prefix="Barry's $HOME ; space "))
+        self.root = Path(temporary).resolve()
+
+    def test_linux_linkers_preserve_interpreter_tool_and_argument_boundaries(self):
+        import native_tools
+
+        tools = object.__new__(native_tools.HostTools)
+        tools.definitions, tools.linkers = native_tools.targets(), {}
+        interpreter = self.root / "env '$(exit 1)'/bin/python"
+        interpreter.parent.mkdir(parents=True)
+        interpreter.symlink_to(sys.executable)
+        (self.root / "tools").mkdir()
+        shutil.copyfile(proof.ROOT / "tools/zig_link.py", self.root / "tools/zig_link.py")
+        work = self.root / "work $PWD ; 'foo'"
+        work.mkdir()
+        tools.zig = self.root / "compiler with spaces"
+        tools.zig.symlink_to(sys.executable)
+        builder = SimpleNamespace(environment=lambda channel, lane: {"PATH": os.defpath})
+        with patch.object(native_tools, "ROOT", self.root), patch.object(sys, "executable", str(interpreter)):
+            env = tools.environment(builder, work, "linux-x86_64")
+
+        args = ["a b", "$HOME", "quote's", '"; echo injected', "$(pwd)", "", "*"]
+        run = subprocess.run([env["CARGO_ZIGBUILD_ZIG_PATH"], "-c",
+                              "import json,sys; print(json.dumps(sys.argv[1:]))", *args],
+                             env=env, cwd=self.root, capture_output=True, check=True, timeout=10)
+        self.assertEqual(json.loads(run.stdout), args)
+        cache = work / "zigbuild-cache/cargo-zigbuild/0.20.1"
+        cache.mkdir(parents=True)
+        wrapper = cache / "zigcc-x86_64-unknown-linux-gnu.2.17-f1.sh"
+        wrapper.write_text('#!/bin/sh\nprintf "%s\\000" "$@"\nexit 17\n')
+        wrapper.chmod(0o755)
+        env["CC_x86_64_unknown_linux_gnu"] = str(wrapper)
+        run = subprocess.run([env["CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER"], *args],
+                             env=env, cwd=self.root, capture_output=True, timeout=10)
+        self.assertEqual(run.returncode, 17, run.stderr)
+        self.assertEqual(run.stdout.split(b"\0"), [*(os.fsencode(s) for s in args), b""])
+
+    def test_fresh_linux_setup_requires_real_exclusive_publication_before_acquisition(self):
+        import android_ndk
+
+        prefix = self.root / ".tools/native"
+        self.enterContext(patch.object(provision, "PREFIX", prefix))
+        self.enterContext(patch.object(sys, "prefix", str(self.root / ".venv")))
+        self.enterContext(patch.object(provision, "host_key", return_value="linux-x86_64"))
+        self.enterContext(patch("platform.system", return_value="Linux"))
+        self.enterContext(patch.dict(os.environ, {"BARRY_ZIG": "", "BARRY_CARGO_ZIGBUILD": ""}))
+        self.enterContext(patch.object(provision, "provision_rust", side_effect=AssertionError("early acquisition")))
+        for scope in ("rust-host-only", "python"):
+            for code in (None, errno.ENOSYS, errno.EINVAL, errno.EOPNOTSUPP):
+                def unsupported(*args):
+                    ctypes.set_errno(code)
+                    return -1
+
+                libc = object() if code is None else SimpleNamespace(renameat2=unsupported)
+                with (self.subTest(scope=scope, code=code),
+                      patch.object(android_ndk.ctypes, "CDLL", return_value=libc),
+                      patch.object(sys, "argv", ["provision_native.py", "--scope", scope]),
+                      self.assertRaisesRegex(ValueError, "Linux.*renameat2.*RENAME_NOREPLACE")):
+                    provision.main()
+                self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_installed_scope_needs_no_rename_and_collision_preserves_both_names(self):
+        import android_ndk
+
+        args = SimpleNamespace(scope="rust-host-only", record=True, install_tools=False, rust_std=False,
+                               python=False, browser=False, ndk_archive=None, maven=False)
+        with (patch.object(provision, "host_key", return_value="linux-x86_64"),
+              patch.object(provision, "PREFIX", self.root / "cache"),
+              patch.object(android_ndk, "check_exclusive_install", side_effect=AssertionError("unnecessary probe"))):
+            self.assertEqual(provision.preflight(args.scope, args, {}), (("linux-x86_64",), None))
+
+        staged = self.root / "staged"
+        current = self.root / "current"
+        staged.write_bytes(b"fresh")
+        current.write_bytes(b"installed")
+        with self.assertRaisesRegex(ValueError, "conflicting setup destination"):
+            android_ndk.publish_exclusive(staged, current)
+        self.assertEqual((staged.read_bytes(), current.read_bytes()), (b"fresh", b"installed"))
 
 
 class ProvisionScopeRetentionTests(unittest.TestCase):

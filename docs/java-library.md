@@ -3,8 +3,9 @@
 Barry's source code and binaries are [MIT-licensed](../LICENSE). Runtime JARs
 carry `META-INF/LICENSE` and separate notices for bundled components.
 
-Use [Barry on Maven Central](https://central.sonatype.com/artifact/de.firehead.barry/barry-all)
-for desktop, or use supplied desktop JARs and POMs or the local Android AAR.
+Start with the supplied desktop JARs and POMs or the local Android AAR.
+Use [Maven Central](https://central.sonatype.com/artifact/de.firehead.barry/barry-all)
+only if you have verified that the selected version and variant are published.
 None of these routes needs a native build toolchain, model directory, or
 companion JAR. For runnable applications, see the [Java file CLI](../examples/java/README.md),
 [Android still-image picker](../examples/android/README.md), and
@@ -12,15 +13,16 @@ companion JAR. For runnable applications, see the [Java file CLI](../examples/ja
 
 ## Install from Maven Central
 
-Add this dependency to your desktop application's `pom.xml` inside
-`<dependencies>`. Maven resolves it from Central without an extra repository
-entry:
+Use the version in the supplied runtime's `pom.xml`. Set `barry.version`
+in your application's Maven properties to that exact value, then add this
+dependency inside `<dependencies>`. For unpublished versions, first perform
+the [local installation](#build-and-install) below.
 
 ```xml
 <dependency>
   <groupId>de.firehead.barry</groupId>
   <artifactId>barry-all</artifactId>
-  <version>1.0.0</version>
+  <version>${barry.version}</version>
 </dependency>
 ```
 
@@ -120,17 +122,20 @@ exception. Do not retry a frame automatically.
 | `IllegalStateException` from an operation on a closed or failed owner | Retire the affected owner. Create a fresh one for future work if appropriate; do not replay the failed call. |
 | `UnsatisfiedLinkError` initializing the library | Inspect the cause and running process OS/architecture, repair the deployment and restart the process. A cached load failure is not a per-image error. |
 
-Use a Java 8-compatible classpath launcher (`java -jar your-app.jar` for an
-application with a suitable manifest). On JDK 24+ use
-`java --enable-native-access=ALL-UNNAMED -jar your-app.jar`; Java 8 does not
-accept that flag. ImageIO/AWT needs `java.desktop` on modular JDKs, not a
-display server for a file scan.
+For a thin `app.jar`, local Maven installation is **not** a launch classpath.
+From `dist/java/` with `app.jar` alongside `all/`, use
+`java -cp "app.jar:all/barry-all.jar" your.Main` on Unix or
+`java -cp "app.jar;all/barry-all.jar" your.Main` on Windows. Use `java -jar`
+only with an executable manifest that also resolves Barry or a self-contained
+app. On JDK 24+ insert `--enable-native-access=ALL-UNNAMED` before `-cp` or
+`-jar`; Java 8 does not accept that flag. ImageIO/AWT needs `java.desktop`
+on modular JDKs, not a display server for a file scan.
 
 ### Android still-image application
 
 Use one AAR, either from the Maven dependency above once published or the
 delivered `dist/android/barry-<version>.aar`. Configure the **application** module
-for API 24+ and extracted, unmodified JNI libraries (Groovy; replace `X.Y.Z` with
+for API 24+ and extracted, unmodified JNI libraries (Groovy, AGP 9.5.1; replace `X.Y.Z` with
 the selected version). The `files(...)` dependency below is for a local AAR;
 omit it when using Central:
 
@@ -139,6 +144,11 @@ android {
     defaultConfig { minSdk 24; ndk { abiFilters 'arm64-v8a', 'x86_64' } }
     packaging {
         jniLibs { useLegacyPackaging = true; keepDebugSymbols += ['**/libbarry.so'] }
+    }
+}
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.packaging.jniLibs.useLegacyPackagingFromBundle.set(true)
     }
 }
 dependencies { implementation files('/absolute/path/to/barry-X.Y.Z.aar') }
@@ -168,6 +178,9 @@ Do not strip the `.so`, load it by name or extract another copy from `classes.ja
 Keep its consumer shrinker rules and third-party notices. The AAR contains
 `jni/<abi>/libbarry.so`; JNI resources embedded in a runtime JAR are a
 **different** deployment route.
+Copy the AAR's `LICENSE` and `notices/` tree into accessible app assets,
+then verify the grant, notices and matching library in actual APKs and
+bundle-generated splits. Do not assume the AAR resources automatically survive.
 
 ### Choose one variant; recompile when migrating from 0.1.0
 
@@ -195,11 +208,22 @@ the project MIT grant and native runtime notices; the common attachments carry t
 MIT grant, with runtime notices also in `common/notices/`. Build-tool-only notices
 remain with the sealed native build, not in these JARs.
 
-**Migration from 0.2.0:** upgrade the complete JAR or AAR, not just its native
-library. Version 0.3.0 adds the DataBar linked-component option, preserving
-the behavior of existing default calls. This release requires C ABI 15,
-JNI 11, options contract 6 and raw protocol 10; the family mask is unchanged.
+**Native compatibility:** upgrade the complete JAR or AAR, not just its native
+library. This release requires C ABI 16, JNI 12, options contract 6 and
+13 families (mask `0xfee70`). The sample consumer's raw process protocol 11
+is separate from JNI. Rebuild FFI declarations and result buffers against
+the matching C header; the extended record cannot use old buffer strides.
+For migration from 0.2.0, note that 0.3.0 added the DataBar linked-component
+option, preserving the behavior of existing default calls.
 Update [OSGi import ranges](#optional-osgi-deployment) where applicable.
+
+**Redistribution:** retain Barry's MIT license and all applicable native and
+third-party notices. For `barry-all`, `barry-macos` and copies of those JARs,
+redistribution of Apple-targeted binaries is blocked pending independent
+clearance of the exact [Apple declaration inputs](licensing.md#external-components-and-unresolved-review).
+Keep the review and input digests. A successful build, signature or notice
+inventory is not that clearance. This hold does not apply to the Android AAR
+or to variants that contain no Apple binaries.
 
 For source clients still using 0.1.0, change
 `import de.firehead.barry.Symbology;` to `import de.firehead.barry.symbologies.Symbology;`.
@@ -211,8 +235,8 @@ There are no old-package aliases.
 **Producing** the JARs is different from installing them. Contributors use
 [the native build instructions](native-build.md) and `tools/build.py --target java`
 with JDK 17+ targeting Java 8. Consumers need neither the cross-build tools
-nor `--target all`. See [standalone Java samples](java-samples.md) for Swing
-and the separate protocol harness.
+nor `--target all`. See the [Java image CLI](../examples/java/README.md) and
+the separate [protocol harness](java-samples.md#packaged-protocol-regression-consumer).
 
 ## Synchronous API and independent results
 
@@ -556,7 +580,7 @@ arbitrary subsets cannot. The AAR contains Java 8 `classes.jar` with
 `ScannerAndroid`/`RegionDecoderAndroid` but no AWT adapters, scope/hash
 metadata but no native binary resource copies, `jni/arm64-v8a/libbarry.so` and
 `jni/x86_64/libbarry.so`, minSdk24 metadata, notices and `consumer-rules.pro`.
-Prefab schema 2 exposes `barry::barry`, the ABI 15 C header and shared libraries for
+Prefab schema 2 exposes `barry::barry`, the ABI 16 C header and shared libraries for
 both ABIs, with API24/NDK27/stl-none metadata. **Only C/C++ consumers** enable
 `buildFeatures.prefab=true` and link with `find_package(barry REQUIRED CONFIG)`
 then `target_link_libraries(your_target PRIVATE barry::barry)`.
@@ -578,18 +602,47 @@ rules to preserve native entrypoints and callbacks reached by JNI name lookup.
 Other shrinker integrations must apply this embedded file explicitly. Keeping
 only methods declared `native` is insufficient: result callbacks are Java methods.
 
+**Prefer packaged JNI** (the AAR, or the JAR's APK packaging route below).
+`loadPackaged` checks the installed library without writing a native copy or
+opening the private cache. Choose private extraction only when your deployment
+permits running code from internal app-writable storage.
+
+For private extraction, the classloader must still see both original JAR
+resources. AGP 9.5.1 filters `.so` Java resources. Use the Java SDK's
+`examples/android` project with `-Proute=private`: its pinned Gradle transform
+restores both entries to `MERGED_JAVA_RES` before packaging and signing.
+This artifact is internal to AGP; recheck it on plugin upgrades. Inspect the
+final APK for both `META-INF/barry/native/android-*/libbarry.so` entries with
+the original digests. A plain JAR dependency alone is not sufficient.
+
 Choose one deployment route before constructing any `Scanner`/`RegionDecoder`:
 
 1. **Private extraction:** supply an existing application-owned mode0700,
    canonical directory on executable internal storage. For example, in Android
-   application initialization (the application itself already has android.jar):
+   application initialization, propagate `IOException` and `android.system.ErrnoException`:
 
    ```java
-   final File directory = new File(context.getCodeCacheDir(), "barry");
-   if (!directory.isDirectory() && !directory.mkdir()) {
-       throw new IOException("Cannot create Barry private directory");
+   final File directory = new File(context.getCodeCacheDir().getCanonicalFile(), "barry");
+   try {
+       android.system.Os.mkdir(directory.getPath(), 0700);
+   } catch (final android.system.ErrnoException error) {
+       if (error.errno != android.system.OsConstants.EEXIST) throw error;
    }
-   NativeLibrary.initialize(directory.getCanonicalFile());
+   if (!directory.equals(directory.getCanonicalFile())) {
+       throw new IOException("Noncanonical Barry private directory");
+   }
+   final String path = directory.getPath();
+   final android.system.StructStat before = android.system.Os.lstat(path);
+   if (!android.system.OsConstants.S_ISDIR(before.st_mode) || before.st_uid != android.os.Process.myUid()) {
+       throw new IOException("Not an app-owned directory");
+   }
+   android.system.Os.chmod(path, 0700);
+   final android.system.StructStat after = android.system.Os.lstat(path);
+   if (before.st_dev != after.st_dev || before.st_ino != after.st_ino
+           || after.st_uid != android.os.Process.myUid() || (after.st_mode & 07777) != 0700) {
+       throw new IOException("Unsafe Barry private directory");
+   }
+   NativeLibrary.initialize(directory);
    ```
 
    Android API24/25 use public `android.system.Os` methods through reflection for
@@ -600,16 +653,37 @@ Choose one deployment route before constructing any `Scanner`/`RegionDecoder`:
    policy may prohibit executing app-writable storage; in that case use the APK
    route, not broader permissions or a desktop library.
 
+   Reserve this directory for Barry. Each defining classloader extracts and
+   authenticates a **fresh** copy under an exclusive process-lifetime lease.
+   Closing scanners does not release it. After a crash or force-stop, the next
+   private load can reclaim marked, abandoned partial and published copies;
+   it never uses them as input. Live, ambiguous, linked, unmarked or replaced
+   entries are left alone. PID reuse may postpone collection until a different
+   process starts. A failed private load never switches to packaged loading.
+
+   Older releases left unmarked `barry-…` directories that cannot safely be
+   identified automatically. To recover space, **stop all app processes**
+   (including services), then clear only the dedicated Barry subdirectory of
+   your app's internal code cache and recreate it on next launch. Never delete
+   or modify files there while an app process is running. Do not sweep the
+   shared code cache, change permissions on unknown files or copy in a `.so`.
+
 2. **APK native packaging from the JAR:** prefer the AAR above for new app
-   integration, or copy both exact resources at build time:
+   integration, or copy both exact resources before building. Run from
+   `dist/java/`, replacing `app` with the application module path:
 
    ```sh
-   mkdir -p app/src/main/jniLibs/arm64-v8a
+   set -e
+   app=/absolute/path/to/app
+   mkdir -p "$app/src/main/jniLibs/arm64-v8a" "$app/src/main/jniLibs/x86_64"
    unzip -p android/barry-android.jar META-INF/barry/native/android-arm64/libbarry.so \
-     > app/src/main/jniLibs/arm64-v8a/libbarry.so
+     > "$app/src/main/jniLibs/arm64-v8a/libbarry.so"
+   unzip -p android/barry-android.jar META-INF/barry/native/android-x86_64/libbarry.so \
+     > "$app/src/main/jniLibs/x86_64/libbarry.so"
    ```
 
-   Repeat for `android-x86_64` into `app/src/main/jniLibs/x86_64/libbarry.so`.
+   Use the [same packaging settings](#android-still-image-application) as
+   for the AAR, but depend on the Android JAR instead of adding an AAR.
 
    Do not strip, rewrite, or substitute these bytes; retain the JAR's bundled
    notices and metadata in the application. Configure native packaging to leave
@@ -642,14 +716,14 @@ Use only one bundle variant: these are alternatives, not split-package providers
 No activator, services or runtime OSGi dependency is added. Root, `.input`,
 `.input.symbologies`, `.output` and `.symbologies` are exported with shared-type
 `uses` constraints; `.internal` is not exported. Use the selected library
-release in your package import range. For example, to match `1.0.0` exactly:
+release in your package import range. Replace each `X.Y.Z` with that exact version:
 
 ```text
-Import-Package: de.firehead.barry;version="[1.0.0,1.0.0]",
- de.firehead.barry.input;version="[1.0.0,1.0.0]",
- de.firehead.barry.input.symbologies;version="[1.0.0,1.0.0]",
- de.firehead.barry.output;version="[1.0.0,1.0.0]",
- de.firehead.barry.symbologies;version="[1.0.0,1.0.0]"
+Import-Package: de.firehead.barry;version="[X.Y.Z,X.Y.Z]",
+ de.firehead.barry.input;version="[X.Y.Z,X.Y.Z]",
+ de.firehead.barry.input.symbologies;version="[X.Y.Z,X.Y.Z]",
+ de.firehead.barry.output;version="[X.Y.Z,X.Y.Z]",
+ de.firehead.barry.symbologies;version="[X.Y.Z,X.Y.Z]"
 ```
 
 Import just the packages your code uses. An existing `[0.2,0.3)` consumer

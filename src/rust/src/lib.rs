@@ -31,7 +31,7 @@
 //! # Ok(()) }
 //! ```
 //!
-//! See the source tree's [file example](../../../examples/rust/README.md) for
+//! In the full public source tree, see `examples/rust/README.md` for
 //! image normalization. [`GrayFrame`] also borrows strided images and crop windows;
 //! only `(height - 1) * stride + width` bytes must be accessible. Separate
 //! [`Scanner::find_regions_frame`] (geometry only) and [`RegionDecoder::decode_regions_frame`]

@@ -21,35 +21,31 @@ import argparse
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import redirect_stdout
 from datetime import datetime, timezone
-import importlib.metadata
 import json
 import os
 from pathlib import Path
 import platform
-import plistlib
 import re
-import shlex
 import shutil
 import subprocess
 from threading import Lock
 import uuid
 
 import rust_build_proof as proof
-from build_clean import CleanError, build_lock, clean, clean_all
+from build_clean import RETIRED_PRODUCTS, CleanError, build_lock, clean, clean_all
 import build_feedback as feedback
 from release_version import PYTHON_ARCHIVE_STEM, check_versions, java_api_baseline_name
 
 ROOT = proof.ROOT
 
-ALL_TARGETS = ("rust", "native", "java", "android", "wasm", "python", "desktop", "java-gui", "flutter")
+ALL_TARGETS = ("rust", "native", "java", "android", "wasm", "python", "flutter")
 ALL_BUILD_ORDER = ("native", "rust", *ALL_TARGETS[2:])
 ALL_INPUTS = {
     "native": (), "wasm": (), "rust": ("native",), "java": ("native",),
-    "android": ("native",), "python": ("native",), "desktop": ("native",),
-    "java-gui": ("java",), "flutter": ("native", "wasm"),
+    "android": ("native",), "python": ("native",), "flutter": ("native", "wasm"),
 }
 # Android also uses Maven, but only to compile, with a separate output tree.
-EXCLUSIVE_PRODUCTS = {"java", "java-gui"}
+EXCLUSIVE_PRODUCTS = {"java"}
 
 
 def write_json(path, value):
@@ -68,14 +64,6 @@ def copy(source, destination):
     with source.open("rb") as src, destination.open("xb") as dst:
         shutil.copyfileobj(src, dst)
     shutil.copystat(source, destination)
-
-
-def executable(name):
-    """Resolve an already-installed executable, never acquire one implicitly."""
-    value = shutil.which(str(name))
-    if value is None:
-        raise RuntimeError(f"required packaging executable unavailable: {name}; provision it explicitly")
-    return Path(value).resolve()
 
 
 def host_key():
@@ -123,6 +111,57 @@ def rust_cargo_artifacts(output, release):
     return artifacts
 
 
+def _retired_products(selection):
+    """Identify previously selected applications only for transactional displacement."""
+    present = [name for name in RETIRED_PRODUCTS if os.path.lexists(selection.parent / name)]
+    if not present or selection.is_symlink() or not selection.is_file():
+        return {}
+    try:
+        previous = json.loads(selection.read_bytes(), object_pairs_hook=proof._unique_object)
+    except ValueError:
+        # A corrupt index cannot establish ownership of an unrelated directory.
+        return {}
+    if (not isinstance(previous, dict) or previous.get("schema_version") not in (2, 3)
+            or not isinstance(previous.get("target_scope"), list)):
+        return {}
+    selected = [name for name in present if name in previous["target_scope"]]
+    if not selected:
+        return {}
+    paths, products = previous.get("proofs"), previous.get("products")
+    if (not isinstance(paths, list) or not all(proof.confined_posix(path) for path in paths)
+            or not isinstance(products, list) or not all(isinstance(row, dict) for row in products)):
+        raise ValueError("invalid prior publication inventory for retired products")
+    generation = proof.selected_generation((ROOT / path for path in paths), ROOT).relative_to(ROOT)
+    retired = {}
+    for name in selected:
+        rows = [row for row in products if row.get("canonical") == f"dist/{name}"]
+        if (len(rows) != 1 or rows[0].get("source") != f"{generation}/{name}/products"
+                or f"{generation}/{name}/build.json" not in paths
+                or not isinstance(rows[0].get("files"), dict) or not rows[0]["files"]):
+            raise ValueError(f"prior publication does not establish ownership of dist/{name}")
+        retired[name] = rows[0]["files"]
+    return retired
+
+
+def _check_retired_product(directory, expected):
+    """Check displaced bytes, never following an old link or accepting it as a new product."""
+    if directory is None or directory.is_symlink() or not directory.is_dir():
+        raise ValueError("retired product is missing or not a regular directory")
+    pending = [directory]
+    count = 0
+    while pending:
+        for path in pending.pop().iterdir():
+            if not path.is_symlink() and path.is_dir():
+                pending.append(path)
+                continue
+            name = path.relative_to(directory).as_posix()
+            if expected.get(name) != proof.facts(path):
+                raise ValueError(f"retired product changed: {directory.name}/{name}")
+            count += 1
+    if count != len(expected):
+        raise ValueError(f"retired product inventory changed: {directory.name}")
+
+
 class Build:
     """One caller-owned release transaction; no shared mutable build products.
 
@@ -148,7 +187,6 @@ class Build:
         self.inputs = {}
         self.compiled_manifests = {}
         self.native_toolsets = {}
-        self.java_library_products = None
         self.wasm_directory = None
         self.wasm_package_inventory = None
         self.flutter_inputs = None
@@ -178,8 +216,7 @@ class Build:
     def preflight(self, selected, native_keys=None, *, rust_host_only=False):
         """Validate every selected prerequisite before the first compile or publish.
 
-        Rust-only has no Java/browser/NDK/desktop dependency. Desktop needs only
-        its host C product plus Python/Qt. Java requires the full JNI matrix;
+        Rust-only has no Java/browser/NDK dependency. Java requires the full JNI matrix;
         Android compiles only its two native ABIs and Java classes, without an
         installed Android SDK/Gradle application toolchain.
         """
@@ -205,14 +242,12 @@ class Build:
                     ios_slices = FLUTTER_IOS
             elif target == "android":
                 native.update(ANDROID_PLATFORMS)
-            elif target in ("java", "java-gui"):
+            elif target == "java":
                 native.update(JNI_PLATFORMS)
             elif target == "python":
                 native.update(DESKTOP_PLATFORMS)
             elif target == "rust":
                 native.update(self.rust_keys)
-            elif target == "desktop":
-                native.add(host_key())
         supplied = os.environ.get("BARRY_NATIVE_RELEASE")
         if supplied and native and not {"native", "ios", "flutter"}.intersection(selected):
             required = tuple(key for key in JNI_PLATFORMS if key in native)
@@ -245,7 +280,7 @@ class Build:
             scopes = ("wasm", "wasm-threads") if target == "wasm" else (target,)
             for scope in scopes:
                 self.capture(scope)
-        if any(target in selected for target in ("java", "java-gui", "android")):
+        if "java" in selected or "android" in selected:
             jdk = proof.java_home()
             command = [str(jdk / "bin/javac"), "-version"]
             with feedback.command(command):
@@ -267,14 +302,6 @@ class Build:
                 version = subprocess.check_output(command, text=True).strip()
             if version != "wasm-bindgen 0.2.130":
                 raise ValueError("explicitly provision wasm-bindgen0.2.130 before building")
-        if "desktop" in selected:
-            for distribution, version in (("PyInstaller", "6.16.0"), ("PySide6", "6.12.0"), ("Pillow", "13.0.0")):
-                try:
-                    actual = importlib.metadata.version(distribution)
-                except importlib.metadata.PackageNotFoundError as error:
-                    raise ValueError(f"{distribution}{version} missing; explicitly provision --scope desktop --python") from error
-                if actual != version:
-                    raise ValueError(f"desktop requires {distribution}=={version}, found {actual}; explicitly provision it")
 
     def python(self):
         """Build the source archive and embed the selected desktop libraries in six wheels."""
@@ -445,6 +472,12 @@ class Build:
         products = self.release / "rust/products"
         products.mkdir(parents=True)
         work = self.workspace("rust")
+        crate = proof.rust_crate_filename(self.library_version)
+        cargo = proof.toolchain_dir(proof.STABLE) / "bin/cargo"
+        self.run([cargo, *proof.RUST_CRATE_PACKAGE_ARGS], self.environment(proof.STABLE, work),
+                 "source-crate.log", lane="rust", purpose="package")
+        copy(work / "cargo/package" / crate, products / crate)
+        (products / crate).chmod(0o644)
         for key in keys:
             definition = tools.definitions[key]
             triple, family = definition["triple"], definition["family"]
@@ -563,8 +596,6 @@ class Build:
 
     def java_library(self):
         """Compile once, assemble five runtimes and install their consumer artifacts."""
-        if self.java_library_products is not None:
-            return self.java_library_products
         from native_tools import JNI_PLATFORMS
         pom = ROOT / "src/java/pom.xml"
         version = self.library_version
@@ -597,8 +628,7 @@ class Build:
                       "-Dsources=" + str(variant_root / "common/barry-sources.jar"),
                       "-Djavadoc=" + str(variant_root / "common/barry-javadoc.jar")],
                      env, f"install-{variant}.log", lane="java", purpose="package")
-        self.java_library_products = variant_root
-        return self.java_library_products
+        return variant_root
 
     def java(self):
         """Stage the runtime variants, common attachments and protocol consumer."""
@@ -612,18 +642,6 @@ class Build:
         copy(work / f"maven/tools/consumers/java/barry-consumers-{version}.jar", products / roles["java_consumer_jar"])
         copy(library / roles["java_jar"], products / roles["java_consumer_library"])
         return self.seal("java", work)
-
-    def java_gui(self):
-        """Build Swing against the installed complete library, never an Android JAR."""
-        library = self.java_library()
-        work = self.workspace("java-gui")
-        self.maven("apps/barry-java-gui", work, "build.log")
-        products = self.release / "java-gui/products"
-        version = self.library_version
-        roles = proof.artifact_roles("java-gui", version=version)
-        copy(work / f"maven/apps/barry-java-gui/barry-java-gui-{version}.jar", products / roles["java_gui_jar"])
-        copy(library / "all/barry-all.jar", products / roles["java_gui_library"])
-        return self.seal("java-gui", work)
 
     def android(self):
         """Compile Android-scoped Java classes and package AAR/Prefab, without install."""
@@ -723,131 +741,6 @@ class Build:
         package_flutter.assemble(self.release / "flutter/products/flutter", native, browser, inputs)
         return self.seal("flutter", work)
 
-    def desktop(self):
-        """Freeze only the host Qt sample and its host C library; no Java/mobile graph."""
-        from native_build import authenticate_release, reproducible_archive
-        from native_tools import targets
-        key = host_key()
-        directory = self.native_release((key,))
-        work = self.workspace("desktop")
-        bootstrap = work / "barry_gui_launcher.py"
-        bootstrap.write_text(
-            "import os, pathlib, sys\n"
-            "base = pathlib.Path(getattr(sys, '_MEIPASS', pathlib.Path(__file__).parent))\n"
-            f"os.environ['BARRY_NATIVE_LIBRARY'] = str(base / 'native/{key}/{targets()[key]['output']}')\n"
-            "from barry_gui.__main__ import main\nmain()\n", encoding="utf-8")
-        env = self.environment(proof.STABLE, work)
-        native = directory / key / targets()[key]["output"]
-        command = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--name", "barry-python-gui",
-                   "--paths", ROOT / "src/python/src", "--paths", ROOT / "apps/barry-python-gui/src",
-                   "--collect-all", "PIL", "--distpath", work / "packaged",
-                   "--workpath", work / "pyinstaller", "--specpath", work,
-                   "--additional-hooks-dir", ROOT / "tools/pyinstaller_hooks",
-                   "--add-binary", f"{native}:native/{key}", "--add-data", f"{directory / key / 'build.json'}:native/{key}",
-                   "--add-data", f"{directory / 'native-manifest.json'}:native"]
-        for module in ("torch", "numpy", "pytra", "barry_testdata", "tkinter",
-                       "PySide6.QtCharts", "PySide6.QtGraphs", "PySide6.QtDataVisualization", "PySide6.QtPdf",
-                       "PySide6.QtPdfWidgets", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineQuick",
-                       "PySide6.QtWebEngineWidgets", "PySide6.QtQuick3D", "PySide6.QtVirtualKeyboard"):
-            command += ["--exclude-module", module]
-        if sys.platform == "darwin":
-            command += ["--windowed", "--osx-bundle-identifier", "de.firehead.barry.desktop"]
-        self.run([*command, bootstrap], env, "build.log", lane="desktop", purpose="package")
-        products = self.release / "desktop/products"
-        products.mkdir(parents=True)
-        bundle = products / ("barry-python-gui.app" if sys.platform == "darwin" else "barry-python-gui")
-        shutil.copytree(work / "packaged" / bundle.name, bundle, symlinks=True)
-        resources = bundle / "Contents/Resources" if sys.platform == "darwin" else bundle / "_internal"
-        notices = resources / "notices"
-        shutil.copytree(directory / key / "notices", notices / "native")
-        if sys.platform == "darwin":
-            info_path = bundle / "Contents/Info.plist"
-            info = plistlib.loads(info_path.read_bytes())
-            info.update(NSCameraUsageDescription="Barry uses the camera to scan barcodes locally on your device.",
-                        NSHighResolutionCapable=True, CFBundleDisplayName="barry-python-gui",
-                        CFBundleShortVersionString=self.library_version)
-            info_path.write_bytes(plistlib.dumps(info))
-            bundled_native = bundle / "Contents/Frameworks/native" / key / native.name
-            # PyInstaller may rewrite Mach-O signatures. Restore the sealed core,
-            # then sign only the outer app; never deep-rewrite authenticated JNI.
-            bundled_native.unlink()
-            copy(native, bundled_native)
-        else:
-            bundled_native = resources / "native" / key / native.name
-        self.audit_qt(bundle)
-        self.desktop_notices(notices, bundle, work, native)
-        if sys.platform == "darwin":
-            self.run([executable("codesign"), "--force", "--sign", "-", bundle], env,
-                     "codesign.log", lane="desktop", purpose="package")
-            self.run([executable("codesign"), "--verify", "--deep", "--strict", bundle], env,
-                     "codesign-verify.log", lane="desktop", purpose="verify")
-        if proof.facts(bundled_native) != proof.facts(native):
-            raise ValueError("desktop packaging changed the distributed native library")
-        if sys.platform != "darwin":
-            reproducible_archive(bundle, products / "barry-python-gui.tar.gz", allow_internal_symlinks=True)
-        authenticate_release(directory, required=(key,), expected_version=self.library_version)
-        return self.seal("desktop", work)
-
-    def desktop_notices(self, destination, bundle, work, native):
-        """Bind actual frozen binaries to complete, separately provisioned notices."""
-        from desktop_licenses import collect
-        import provision_desktop_notices
-        audit = json.loads((self.release / "desktop/products/qt-module-audit.json").read_text(encoding="utf-8"))
-        versions = {row["av_version_info"] for row in audit["ffmpeg"]}
-        if len(versions) != 1:
-            raise ValueError("frozen codec instances need one explicitly provisioned source version")
-        pack = Path(os.environ.get("BARRY_DESKTOP_NOTICES", str(ROOT / ".tools/desktop-notices")))
-        upstream = provision_desktop_notices.copy(
-            pack, destination / "upstream", {"ffmpeg": next(iter(versions))})
-        toc = work / "pyinstaller/barry-python-gui" / ("BUNDLE-00.toc" if sys.platform == "darwin" else "COLLECT-00.toc")
-        result = collect(bundle, toc, destination, native_source=native,
-                         project_root=ROOT, upstream=upstream)
-        write_json(self.release / "desktop/products/dependency-notices.json", result)
-
-    def audit_qt(self, bundle):
-        """Refuse optional GPL-only Qt modules in the actual frozen member inventory."""
-        forbidden = ("Charts", "Graphs", "DataVisualization", "Pdf", "WebEngine", "Quick3D", "VirtualKeyboard")
-        # PySide extensions use QtCharts; native libraries use libQt6Charts.
-        # Reject either independently, including a bare native library.
-        found = [str(path.relative_to(bundle)) for path in bundle.rglob("*")
-                 if any(prefix + name in path.name for prefix in ("Qt", "Qt6") for name in forbidden)]
-        if found:
-            raise ValueError("frozen GUI contains excluded Qt modules: " + ", ".join(found))
-        # Inspect the actual bundled codec implementation, not an installed
-        # development copy or a filename-based assumption about FFmpeg's license.
-        codecs = sorted({path.resolve() for path in bundle.rglob("*")
-                         if path.is_file() and "avcodec" in path.name
-                         and (path.suffix == ".dylib" or ".so" in path.name)})
-        if not codecs:
-            raise ValueError("frozen Qt Multimedia FFmpeg codec closure is missing")
-        codec_facts = []
-        # Match QLibrary's local/lazy default. Qt's optional FFmpeg stubs are
-        # intentionally not a complete eagerly-bound OpenSSL/VAAPI runtime.
-        # This calls the real binary's metadata functions, not media operations;
-        # Barry's own native undefined-import/link audits remain independent.
-        probe = ("import ctypes,json,os,sys; lib=ctypes.CDLL(sys.argv[1], mode=os.RTLD_LOCAL | os.RTLD_LAZY); result={}; "
-                 "names=('avcodec_license','avcodec_configuration','av_version_info'); "
-                 "[(setattr(getattr(lib,n),'restype',ctypes.c_char_p),"
-                 "result.__setitem__(n,getattr(lib,n)().decode('utf-8','strict'))) for n in names]; "
-                 "print(json.dumps(result))")
-        for codec in codecs:
-            command = [sys.executable, "-c", probe, str(codec)]
-            with feedback.command(command):
-                result = subprocess.check_output(command, text=True)
-            facts = json.loads(result)
-            configuration = shlex.split(facts["avcodec_configuration"])
-            if (not facts["avcodec_license"].startswith("LGPL ")
-                    or any(flag in configuration for flag in ("--enable-gpl", "--enable-nonfree"))):
-                raise ValueError("bundled FFmpeg configuration is not the required LGPL-compatible closure")
-            codec_facts.append({"path": str(codec.relative_to(bundle.resolve())),
-                                "binary": proof.facts(codec), **facts})
-        write_json(self.release / "desktop/products/qt-module-audit.json", {
-            "forbidden_modules_absent": True,
-            "codec_probe_loading": "QLibrary-default local/lazy; license metadata only",
-            "qt_members": sorted(str(path.relative_to(bundle)) for path in bundle.rglob("*") if "Qt" in path.name),
-            "ffmpeg": codec_facts,
-            "scope": "actual packaged module membership; licenses and LGPL source/replacement obligations remain separate"})
-
     def seal(self, target, work):
         """Seal final products only after source/config/tool inputs remain byte-identical."""
         from artifact_readme import write_target
@@ -856,14 +749,14 @@ class Build:
         directory = self.release / target
         products = directory / "products"
         version, host = self.library_version, proof.host_triple()
-        roles = (proof.artifact_roles(target, rust_keys=self.rust_keys) if target == "rust"
-                 else proof.artifact_roles(target, version=version, host=host))
+        roles = proof.artifact_roles(target, version=version,
+                                    rust_keys=self.rust_keys if target == "rust" else None)
         if not target.startswith("wasm") and target != "flutter":
             result_dir = proof.projected_products(products, target)
             write_target(target, result_dir, host=host, version=version,
                          roles={role: products / name for role, name in roles.items()})
         verify_product(target, products, roles, version)
-        source_files = proof.source_paths((target,), host=host, version=version)
+        source_files = proof.source_paths((target,), version=version)
         assets = {} if target == "python" else proof.inventory(proof.asset_paths())
         if target == "python":
             env = self.python_environment()
@@ -880,7 +773,7 @@ class Build:
                 raise RuntimeError(f"unexpected compiler identity for {target}: {compiler}")
             tool_paths = proof.tool_paths(target, rust_keys=self.rust_keys) if target == "rust" else proof.tool_paths(target)
             tools = {"files": proof.inventory(tool_paths), "rustc_verbose": compiler, "channel": channel}
-        if target in ("java", "java-gui", "android"):
+        if target in ("java", "android"):
             tools["java_version"] = self.run([proof.java_home() / "bin/java", "-version"], env,
                                              "java-version.log", lane=target, purpose="tool-version")
         tools["identity"] = proof.toolchain_identity(tools)
@@ -973,8 +866,8 @@ class Build:
     def publish(self, proofs):
         """Reauthenticate, stage all copies, then atomically select the exact proofs.
 
-        Stage and verify the new output before moving anything in dist. Prior
-        outputs are displaced without inspection and retained for rollback.
+        Stage and verify the new output before moving anything in dist. Retain
+        displaced outputs for rollback; retire only intact selected applications.
         """
         from artifact_readme import write_overview
 
@@ -996,13 +889,8 @@ class Build:
                      "link-settings.json", "binary-audits.json", "notices-rust"},
             "java": {"barry.jar", "barry-sources.jar", "barry-javadoc.jar", "barry-consumers.jar",
                      "barry-examples.jar"},
-            "desktop": {"Barry.app", "Barry", "Barry.tar.gz", "barry-python-gui",
-                        "barry-python-gui.app", "barry-python-gui.tar.gz"},
-            "java-gui": {"barry-java-gui.jar"},
         }
         obsolete = set().union(*(flat_products.get(target, ()) for target in self.selected_targets))
-        if {"java", "java-gui"} <= set(self.selected_targets):
-            obsolete.add("lib")
         selection_path = dist / "publication.json"
         staged = [(name, source, self.transaction_root / "staged" / name, copy_files[name])
                   for name, source in sorted(replacements.items())]
@@ -1034,8 +922,10 @@ class Build:
         try:
             feedback.product_checks(stage_product, ((item[0], item) for item in staged),
                                     workers=self.verification_workers, label="Verifying staged copy")
-            # Only the new generation must still match its proof.
+            retired = _retired_products(selection_path)
             self._check_version()
+            for name, expected in retired.items():
+                _check_retired_product(replace_product(dist / name), expected)
             for name in sorted(obsolete - replacements.keys()):
                 replace_product(dist / name)
             for name, source, temporary, inventory in staged:
@@ -1079,7 +969,7 @@ def _build_product(builder, target, chosen=None):
             keys = JNI_PLATFORMS if chosen is None else tuple(key for key in chosen if key != "ios")
             built = builder.native(include_ios=chosen is None or "ios" in chosen, keys=keys)
         else:
-            built = getattr(builder, target.replace("-", "_"))()
+            built = getattr(builder, target)()
         return built if isinstance(built, list) else [built]
 
 
@@ -1154,7 +1044,7 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     cleanup = {"clean": clean, "clean-all": clean_all}
-    parser.add_argument("--target", choices=("rust", "native", "java", "wasm", "flutter", "python", "desktop", "java-gui", "ios", "android", "all", *cleanup), default="all")
+    parser.add_argument("--target", choices=("rust", "native", "java", "wasm", "flutter", "python", "ios", "android", "all", *cleanup), default="all")
     parser.add_argument("--native-targets", metavar="KEY[,KEY...]", help="explicit native-only subset; ios selects the complete XCFramework")
     parser.add_argument("--rust-host-only", action="store_true", help="build only the producer ABI (standalone Rust development)")
     parser.add_argument("--serial", action="store_true", help="build and verify all products sequentially, including in containers")
@@ -1168,7 +1058,7 @@ def main():
     parser.add_argument("--snapshot-output", type=Path, metavar="DIR",
                         help="deliver a tested container snapshot to a new directory without installing it")
     parser.add_argument("--snapshot-commit", metavar="SHA",
-                        help="include the first seven digits of this Git commit in the snapshot filename")
+                        help="include the first seven characters of this Git commit in the snapshot filenames")
     args = parser.parse_args()
     suites = tuple(args.suite or ())
     if suites and not args.container_engine:

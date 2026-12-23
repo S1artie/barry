@@ -3,38 +3,52 @@
 Barry's source code and binaries are [MIT-licensed](../LICENSE). Platform wheels
 ship the grant in their licenses directory with separate third-party notices.
 
-Install [Barry on PyPI](https://pypi.org/project/barry-scanner/) or use a local
-wheel. The `barry-scanner` wheel (import `barry`) carries the matching native
-library and notices for your 64-bit Python 3.12+ process. Linux wheels need
-glibc 2.17+ (not musl/Alpine).
-
-## Install from PyPI
-
-In your application's virtual environment:
-
-```sh
-python -m pip install --only-binary=:all: "barry-scanner==1.0.0"
-```
-
-Pip selects a compatible wheel for the Python process. Import the scanner from
-`barry.native`; see [Scan one frame](#scan-one-frame) for a complete grayscale
-example. Qt and Pillow are not needed for raw frames.
+Start with this release's Python runtime kit. The `barry-scanner` platform
+wheel (import `barry`) carries the matching native library and notices for
+your 64-bit Python 3.12+ process. Choose x86_64 or arm64 **by process**, even
+under translation. Use macOS 11+, Linux glibc 2.17+ (not musl/Alpine) or
+Windows 10+ with UCRT.
 
 ## Install a local wheel
 
-Set `WHEEL` to the absolute path of that wheel for a local offline install.
-No checkout, Qt, Pillow, NumPy, ML runtime or SDK is needed:
+In the extracted `barry-python-<version>/` SDK root, let pip select from the
+six supplied wheels. No checkout, Pillow, NumPy or compiler is needed.
+On POSIX:
 
 ```sh
+unset BARRY_NATIVE_LIBRARY PYTHONPATH
 python3.12 -m venv .venv
 . .venv/bin/activate
-python -m pip install --no-index --no-deps "$WHEEL"
+VERSION=$(python -c 'import json; print(json.load(open("MANIFEST.json"))["version"])')
+python -m pip install --no-index --no-deps --only-binary=:all: --find-links ./python "barry-scanner==$VERSION"
 barry-backend-info
+python examples/scan_gray.py examples/barry.gray
 ```
+
+Windows PowerShell, with a matching `python.exe` on PATH:
+
+```powershell
+Remove-Item Env:PYTHONPATH, Env:BARRY_NATIVE_LIBRARY -ErrorAction SilentlyContinue
+python.exe -m venv .venv
+$Version = (Get-Content -Raw MANIFEST.json | ConvertFrom-Json).version
+.\.venv\Scripts\python.exe -m pip install --no-index --no-deps --only-binary=:all: --find-links ./python "barry-scanner==$Version"
+.\.venv\Scripts\barry-backend-info.exe
+.\.venv\Scripts\python.exe examples/scan_gray.py examples/barry.gray
+```
+
+Expect one `CODE_39` read with text `BARRY`. A missing compatible wheel is
+a setup error. Only consider [PyPI](https://pypi.org/project/barry-scanner/)
+if that exact release and target are published. Do not substitute an sdist:
+ordinary pip or setuptools installation from source does not build the native
+backend. For development or six-wheel assembly, see the
+[standalone sdist instructions](../src/python/README.md#build-from-source).
 
 ## Scan one frame
 
-Run `barry-backend-info` to check the native library selected by either install.
+Check that `barry-backend-info` points into this venv's
+`barry/_native/<platform_key>/` and reports ABI 16, options contract 6 and
+capability mask 1044080 (`0xfee70`). The blank frame below exercises the API;
+the kit's first scan uses a 405 × 100 packed grayscale frame with stride 405.
 
 The diagnostic prints JSON with the absolute `path`, `platform_key`,
 `abi_version`, `options_contract` and `capability_mask` without constructing an
@@ -58,8 +72,10 @@ print("complete:", result.complete, "stop:", result.stop_reason)
 
 ### Optional codecs and installed typing
 
-Use the `images` extra for the file CLI and Pillow adapter. The shipped `py.typed`
-marker and inline annotations are part of the base wheel; the `typecheck` extra
+The file CLI and Pillow adapter require the `images` extra. Without Pillow,
+`barry examples/barry.png` exits 1 with an `images` diagnostic, not an empty
+scan. The shipped `py.typed` marker and inline annotations are part of the
+base wheel; the `typecheck` extra
 adds a development-time checker, **not** a scanner runtime dependency. A
 `NativeScanner` subclass retains its type inside `with`. Subtype names such as
 `Pdf417Subtype` and stop reasons such as `StopReason` are public `Literal`
@@ -67,53 +83,74 @@ types; selections also accept dynamically supplied name iterables and validate
 and snapshot them. See the [installed typing client](../tests/fixtures/detached/python/consumer_types.py)
 for checked nullable payloads, region containers and deliberate negative calls.
 
-Provision optional wheels **separately** on an authorized networked machine
-with the target Python version, OS and architecture. Use your reviewed, fully
-pinned and SHA256-locked requirements (`LOCK`) for compatible Pillow,
-`mypy==1.19.1` and **all** their transitive dependencies. For example:
+The `images` extra needs only Pillow. With authorized network access after
+installing Barry, use `python -m pip install --only-binary=:all: Pillow==13.0.0`
+(or `& .\.venv\Scripts\python.exe -m pip install --only-binary=:all: Pillow==13.0.0`
+on PowerShell). For disconnected use instead, prepare an empty wheelhouse
+on a connected host matching the destination interpreter, OS and architecture.
+At the SDK root, use the shipped [wheel lock](../examples/python/pillow.txt).
+Transfer just the wheelhouse and recheck against the original verified lock:
 
 ```sh
-python -m pip download --require-hashes --only-binary=:all: -r "$LOCK" --dest "$WHEELHOUSE"
+# Online preparation:
+python -m pip download --only-binary=:all: --require-hashes -r examples/pillow.txt --dest wheelhouse
+# Offline:
+python -m pip install --no-index --only-binary=:all: --require-hashes --force-reinstall --find-links wheelhouse -r examples/pillow.txt
+python -m barry examples/barry.png > scan.json
+python -m json.tool scan.json
+python examples/scan_files.py --budget-ms 500 examples/cases/other.png examples/cases/blank.png
 ```
 
-Transfer that checked wheelhouse to the offline host. Only there, in the
-already installed venv, run:
-
-```sh
-python -m pip install --no-index --only-binary=:all: --find-links "$WHEELHOUSE" "$WHEEL[images,typecheck]"
-barry image.png --symbologies PDF417 --pdf417-subtypes MICROPDF417
-# In a detached directory containing the client; no PYTHONPATH or MYPYPATH.
-python -m mypy --strict --warn-unused-ignores --python-version 3.12 consumer_types.py
+```powershell
+$Py = '.\.venv\Scripts\python.exe'
+# Online preparation:
+& $Py -m pip download --only-binary=:all: --require-hashes -r examples/pillow.txt --dest wheelhouse
+# Offline:
+& $Py -m pip install --no-index --only-binary=:all: --require-hashes --force-reinstall --find-links wheelhouse -r examples/pillow.txt
+& $Py -m barry examples/barry.png | ConvertFrom-Json
+& $Py examples/scan_files.py --budget-ms 500 examples/cases/other.png examples/cases/blank.png
 ```
 
-A missing compatible wheel is a provisioning error. Do not fetch a substitute
-during an offline verification run. The [detached checks](testing.md) include
-artifact membership, diagnosis, a raw padded frame and the installed file CLI.
+The lock covers Pillow's 64-bit CPython 3.12–3.15 wheels, including 3.14t
+and 3.15t, with glibc 2.27+ on Linux. Missing wheel, absent hash or mismatch?
+Check pip's compatible tags and prepare again from a trusted source; never
+drop the hashes. Raw scanning still works without the codec. For optional
+typing checks, prepare a separate hash-locked wheelhouse for `mypy==1.19.1`
+and all its dependencies. Install with `--require-hashes --no-index` and
+run `python -m mypy --strict --warn-unused-ignores --python-version 3.12 consumer_types.py`
+in a detached client directory without `PYTHONPATH` or `MYPYPATH`.
 
-### Editable development and the optional Qt desktop
+The CLI emits a single ASCII-escaped JSON document even on legacy Windows
+pipes. Parse JSON to recover exact Unicode, controls and NULs. Keep stderr
+separate and check the command status (`$LASTEXITCODE` on PowerShell).
+The batch script writes one JSON line per file and preserves nullable text
+and payload bytes separately. See [file examples](../examples/python/README.md#scan-one-png-or-jpeg)
+and [detached checks](testing.md).
 
-Only when developing in the public project, provision the
-[native prerequisites](native-build.md) and install the separate app if wanted:
+### Editable development
+
+For development on a supported producer (native macOS arm64 or glibc Linux
+x86_64/arm64), provision the [native prerequisites](native-build.md).
+For a host-only build and a file scan, run from the public root with a fresh
+virtual environment:
 
 ```sh
-.venv/bin/python -m pip install -e '.[dev]' -e ./apps/barry-python-gui
+.venv/bin/python -m pip install -e '.[dev]'
 .venv/bin/python tools/provision_native.py --scope rust-host-only
 .venv/bin/python tools/build.py --target rust --rust-host-only
-.venv/bin/python -m barry_gui path/to/image-or-folder
+.venv/bin/python -m barry path/to/image.png
 ```
 
-For already provisioned dependencies and packaging tools, explicitly refresh both
-editable distributions offline with
-`.venv/bin/python -m pip install --no-index --no-deps --no-build-isolation -e . -e ./apps/barry-python-gui`.
-Normal installed use installs `barry-scanner` and `barry-python-gui` together; the
-library wheel alone provides no GUI package or command. The app's own metadata,
-source and local MIT license are under `apps/barry-python-gui`; see its
-[independent build instructions](../apps/barry-python-gui/README.md).
+With dependencies and packaging tools already provisioned, refresh the editable
+installation offline with
+`.venv/bin/python -m pip install --no-index --no-deps --no-build-isolation -e .`.
 Neither source use nor installed use needs runtime `PYTHONPATH` injection.
+See the [source recipes](../src/python/README.md#build-from-source) for a raw
+frame scan without Pillow or for six-wheel assembly.
 
-`barry` records, references and base imports do not import Qt, Torch or an SDK.
-The desktop uses only `barry.native.NativeScanner`; there is no Python decoder,
-backend selector, external-reader fallback or automatic native download.
+Base imports do not import Torch or an external SDK. The file CLI uses
+`barry.native.NativeScanner`; there is no Python decoder, external-reader
+fallback or automatic native download.
 
 ## Library selection and packaging
 
@@ -125,8 +162,8 @@ speedup guarantee. Owners share the persistent process pool,
 not a new machine-wide pool per scanner. `path=` takes precedence over
 `BARRY_NATIVE_LIBRARY`; either explicit selection, if invalid, fails without
 falling back. Absent both, discovery uses the process OS and architecture. It
-checks the matching library in the wheel first, then packaged `barry_gui`/app
-resources and project-local native/host release paths. ABI **16** is probed before binding changed exports;
+checks the matching library in the wheel first, then project-local native/host
+release paths. ABI **16** is probed before binding changed exports;
 options **6** and the exact thirteen-family capability mask **0xfee70** are checked
 before allocation. A library on an older ABI is incompatible even if it has
 the right basename. Replace the deployment pair, not the scan request.
@@ -169,9 +206,9 @@ The text appends verified digits without a delimiter, and corners enclose the pa
 Han Xin Code (`HAN_XIN`) has no subtype. `DecodedBarcode.han_xin_info`
 contains exact message bytes, version, level, mask, changed codewords, GS1
 framing, and ordered `(byte_offset, assignment)` ECI controls. Use `text_or_none`
-to distinguish empty text from an unavailable strict text projection; the app
-shows verified bytes in hex if text is unavailable. This is an interoperability
-profile, not full ISO/IEC 20830:2021 support. Find Regions shows geometry only.
+to distinguish empty text from an unavailable strict text projection. If text
+is unavailable, use the verified message bytes. This is an interoperability
+profile, not full ISO/IEC 20830:2021 support. Find Regions returns geometry only.
 
 The ITF family carries the physical `STANDARD`, `IATA_2_OF_5` or `ITF_14`
 subtype in `DecodedBarcode.itf_info` alongside the unchanged digit text and
@@ -197,12 +234,11 @@ primary; it is not an upper decode or a scan stop reason.
 Use `SymbologySelection(..., databar_read_linked_component=False)` to skip
 linked payload decoding and return primary bytes and geometry with no secondary
 offset or packets. The default is `True`. Neither choice changes Find Regions
-or enables the DataBar family. Qt's **Read linked component** control submits
-the same per-call preference.
+or enables the DataBar family.
 
 `DecodedBarcode.aztec_info` contains immutable exact payload bytes, text availability,
 ordered ECI controls, layout/correction evidence, GS1, reader initialization and
-optional structured-append metadata. Qt shows explicit hex when text is unavailable;
+optional structured-append metadata.
 JSON retains the unsigned payload and append-ID byte lists independently of text.
 
 `DecodedBarcode.maxicode_info` holds immutable exact bytes, text availability,
@@ -211,8 +247,7 @@ Modes 2/3 return secondary-message bytes and separate postal, country and servic
 strings, preserving leading zeros and postcode spaces. Modes 4–6 have no carrier
 fields; mode 6 is labeled as scanner-programming data, never executed. JSON uses
 the common `text` field plus `maxicode_info` (null for other formats), with
-payload bytes and `[offset, assignment]` pairs as lists. Qt shows text when
-available and counted hex otherwise.
+payload bytes and `[offset, assignment]` pairs as lists.
 
 Both result dataclasses carry immutable independent `ExecutionInfo`: `available_cpus`,
 `participant_limit`, `pool_helpers`, `participants_used`, `peak_participants`.
@@ -220,7 +255,7 @@ Both result dataclasses carry immutable independent `ExecutionInfo`: `available_
 provide these facts; non-native developer result construction may leave it absent.
 Retaining results across reuse/close does not retain native scratch.
 `scanner.execution_info` queries actual initialized allocation/current metrics
-without processing an image; desktop readiness uses that query, never a warmup.
+without processing a warmup image.
 
 ```sh
 python -m barry image.png --budget-ms 5000 --participants 2 --symbologies EAN_UPC QR_CODE --ean-upc-supplement READ_IF_FOUND
@@ -229,11 +264,10 @@ python -m barry image.png --find-regions --symbologies  # explicit empty set
 python -m barry image.png --symbologies QR_CODE --qr-subtypes MICRO_QR
 python -m barry image.png --symbologies PDF417 --pdf417-subtypes MICROPDF417
 python -m barry image.png --symbologies GS1_DATABAR --no-databar-read-linked-component
-python -m barry_gui image-or-folder --participants 2
 ```
 
 CLI defaults are Unlimited/all thirteen supported families/Auto (`min(2, available CPUs)`).
-Both CLIs accept `--participants N` to explicitly request any count from 1 through
+Use `--participants N` to explicitly request any count from 1 through
 the actual available CPU count. CLI `--budget-ms 0` translates to Python `None`;
 `--symbologies` without names requests none. A subtype flag without names
 (for example `--qr-subtypes`) explicitly excludes that family's children;
@@ -278,8 +312,11 @@ dependency is required by Barry. Reject wrong format (anything but unsigned
 buffers; do not cast a color or multibyte buffer to `B` to bypass validation.
 For files, `with load_gray(path) as image: frame = frame_from_pillow(image)`
 uses the `barry.images` helpers. `load_gray` checks dimensions at the header,
-normalizes the first page/frame and closes the file. `frame_from_pillow` takes
-normalized `L` only; arbitrary color conversions belong to the caller.
+applies EXIF orientation to the first page/frame, composites transparency
+over white, converts to Pillow `L` and closes the file. Coordinates refer to
+that normalized image. `frame_from_pillow` takes normalized `L` only;
+arbitrary color conversions belong to the caller. File support depends on
+the installed Pillow codecs; a codec failure is an opening error.
 
 ```python
 from barry import GrayFrame, Region
@@ -317,7 +354,7 @@ not decorative bounds.
 
 `record.text_or_none` distinguishes unavailable (`None`) from available empty
 (`""`) and nonempty text. Use `is None`, not truthiness. For Data Matrix, PDF417,
-Aztec, MaxiCode and DotCode, `record.payload_bytes_or_none` carries counted bytes
+Aztec, MaxiCode, DotCode and Han Xin, `record.payload_bytes_or_none` carries counted bytes
 independently: `b""` is available empty; `b"\x00\xff"` is two bytes even if text
 is unavailable. QR text cannot reconstruct original QR segment bytes. Preserve
 leading zeros, literal GS (`"\x1d"`) in stored text, and separate DataBar packets
@@ -341,153 +378,14 @@ Catch the classes from `barry.errors`; use `error.code` and `error.operation`
 File/codec failures occur before scanning. A normal deadline or region limit
 raises none of these errors.
 
-## Packaging the Qt application
+## Live frames and ownership
 
-The desktop build requires only the host native library plus explicitly
-provisioned Python/Qt/PyInstaller prerequisites:
-
-```sh
-BARRY_NATIVE_RELEASE="$PWD/dist/native" .venv/bin/python tools/build.py --target desktop
-open dist/desktop/barry-python-gui.app
-```
-
-The build authenticates a supplied native release or builds the host C library;
-neither an eight-library JNI matrix nor Java, Android or iOS is a desktop prerequisite.
-macOS produces `dist/desktop/barry-python-gui.app`; Linux produces the
-`dist/desktop/barry-python-gui` onedir bundle (launch
-`dist/desktop/barry-python-gui/barry-python-gui`) and its archive. Both carry
-Python/Qt, the selected native library and runtime notices without relying on
-a checkout, developer venv or working directory. macOS also carries
-`NSCameraUsageDescription`. Release signing, hardened-runtime entitlements
-and notarization remain the distributor's responsibility. Do not grant camera
-permission to a launcher with missing usage metadata: the controller refuses
-that macOS configuration before requesting access.
-
-## Images and explicit operations
-
-Use **Scanner** to open and analyze sources and **Results** to inspect the
-current result; no scan history is stored. The header shows the packaged Barry
-library version when available.
-
-Open an image or folder, drop local files/folders, or use Cmd/Ctrl+O. Folder files
-are sorted case-insensitively with stable filename ties. Previous/Next and
-Alt+Left/Alt+Right navigate without inference. Detect decodes the selected native
-linear and matrix formats, including MaxiCode; Find Regions returns geometry only. Each has its
-own duration control: **0 means Unlimited**, translated to Python `None`. The Qt
-widget accepts signed-int milliseconds through 2147483647, not a library ceiling.
-The Formats menu independently enables canonical formats (all checked initially;
-uncheck all for validation/no search). The shared region cap is 1–128, default 32.
-ITF options expose Standard ITF, IATA 2 of 5 and ITF-14 independently. Disabling
-ITF keeps its subtype choices and digit bounds. Leave a bound blank to omit it;
-zero is numeric, not blank. Invalid bounds prevent submission and retire any
-old analysis, including in-flight results.
-Settings changes clear prior output and require an explicit operation.
-Escape/Cancel invalidates delivery, not an already-running native call.
-
-Still images use `barry.images.load_gray`: first image/page, EXIF/XMP orientation,
-alpha over white, then the established Pillow L conversion. Opening, normalization,
-reference reading and report I/O are outside native operation timing and off the
-UI thread. Supported extensions are JPEG, PNG, BMP, TIFF, WebP, GIF, PBM/PGM/PPM,
-ICO and AVIF. Install a Pillow build with these codecs; an unavailable codec gives
-an explicit opening error. HEIC is not an additional supported desktop format.
-The migrated normalization tests recreate the retained 127 golden controls in a
-temporary directory, preserve source/pixel identities and retain the two small
-AVIF/XMP regression fixtures. They do not use Qt's grayscale conversion as an oracle.
-
-The source/latest-preview and exact-analyzed-frame surfaces are independent.
-Native overlays belong only to the latter, even while the camera preview advances.
-Choose **Bounds** for native bounding rectangles (including Find Regions results)
-or **Decodes** for decoded polygons only. Click the selected button again to
-hide all barcode graphics and labels. The **References (incomplete)** checkbox
-adds dashed amber reference bounds only in Bounds mode; it does not change the
-reference table.
-Drag to pan; wheel or +/− to zoom; Fit and 100% affect both surfaces independently
-of source pixels. The Scanner panel shows symbology and text only, distinguishing
-an empty payload from unavailable text. Results has no images: use it for the
-selectable decoded output, binary hex, result and reference tables, full metadata,
-API and worker timing, and participant allocation. Byte-only payloads are not
-turned into invented text.
-
-## References and report subsets
-
-Adjacent `<image-stem>.json` arrays may contain mixed SDK/manual display records.
-`source` is informational, not a provider registry or trust credential; unknown
-sources/types remain unknown. Explicit `reference_geometry` overrides and original
-pixels are mapped through EXIF orientation. Hashless manual geometry remains an
-unverified visual claim, not a calibrated SDK reference. Qualified SDK loading
-still requires its independent identity/payload/geometry checks, including
-full-body extent and complete variant metadata for PDF417 and MicroPDF417.
-Load references also accepts a schema-v1 calibrated EAN-13 export, selected by exact
-source/normalized hashes and dimensions rather than filenames. Invalid, empty,
-missing or mismatched annotations clear old rows/geometry. References never become
-scanner input or proof of barcode absence; opening them runs neither SDK nor inference.
-
-The standalone application offers **All** browsing without a provider.
-Successful/Failed are unavailable until an embedding caller explicitly supplies
-`BarryWindow(report_provider=...)`.
-That callable receives `(images_root: Path, native_path: Path)` and returns the
-presentation records `barry_gui.reporting.CatalogStatus`/`FullRunResults`.
-
-The provider owns explicit evidence/source roots and its authentication policy:
-only complete, current, correctly authenticated full-corpus metadata can enable
-subsets. Missing, stale or ineligible evidence must return a fresh empty status,
-not reused outcomes. Work runs on the replaceable metadata worker, never the Qt
-or native-owner thread; source/refresh/camera/close generations discard stale
-deliveries. An empty subset clears source, analyzed frame, results and references.
-Provider status grants no authority to execute report-supplied paths.
-
-“No current full-test report — All images remain available” is a display status
-only. Opening images and refreshing outcomes do not start a scan or a quality
-campaign.
-
-## Camera and ownership
-
-QtMultimedia enumerates stable native device IDs, not transient list indexes.
-Select a device and Start; permission denial, disconnection and capture/format
-failure preserve still-image access and explain remediation. Start streams the
-selected operation. Detect/Find Regions changes it; Cancel stops inference while
-preview may continue. Freeze retires queued capture/conversion and analyzes the
-last displayed immutable frame once. Resume retires old replies and restarts live
-analysis. Stop/device changes invalidate capture and permission generations, so
-old callbacks cannot restart a stopped camera.
-Switching to Results retains the accepted result and exact analyzed frame but
-retires pending or in-flight analysis. Returning to Scanner resumes previously
-active live analysis on the next camera frame, or re-submits a still or frozen
-operation only if its result was still outstanding. It does not undo Cancel.
-
-RGB camera ingress uses `(19595R + 38470G + 7471B + 32768) >> 16`, explicit stride,
-clockwise 0/90/180/270 rotation followed by horizontal mirroring. Conversion runs
-on a bounded background owner, not the Qt event loop. Controlled-ingress tests
-are not physical-camera or permission-prompt qualification.
-
-One persistent native owner constructs, calls and closes the scanner. There is
-one active call and one replaceable latest pending frame; source/session/settings/
-operation/frame identities, including the copied format set and full budget,
-gate results. Accepted worker submissions keep their invocation clock through
-queueing and independent-result copying, even if expired before admission. Opening starts
-no inference. Cancellation never frees an active ctypes
-handle on the UI thread. Closing disables controls and asynchronously waits for
-native, camera-conversion and metadata owners to drain before destroying Qt.
-
-For an asyncio application see the [Qt-free live and batch examples](../examples/python/README.md).
+For an asyncio application see the [live and batch examples](../examples/python/README.md).
+Keep each result with the exact immutable frame submitted for analysis,
+not the latest preview.
 Their dedicated non-daemon thread constructs, scans and closes one `NativeScanner`.
 Frame ID and generation bind results to the submitted frame and settings; a reset
 invalidates even an equal settings value. An ordinary `asyncio.to_thread` per
 scan does not establish ownership, and cancellation of a future cannot interrupt
 a native call. Use bounded preview replacement for a display, demand-driven
 batch admission when every job matters, and stop/drain/join before exit.
-
-## Integration checks
-
-The following are intended integration commands, not claims of execution:
-
-```sh
-PYTHONPATH="$PWD/tools:$PWD/tests:$PWD/apps/barry-python-gui/src" \
-  .venv/bin/python -m unittest discover -s tests -p 'test_python_desktop*.py'
-.venv/bin/python -m barry_gui path/to/existing/image.png
-```
-
-Exercise the shown installed and packaged applications: explicit Detect/Find
-Regions, finite/unlimited reuse, source/settings/cancel/close, references, empty
-filters, pan/zoom and controlled exact-frame camera ingress. Physical-device,
-permission, signing and foreign-platform acceptance must be recorded separately.

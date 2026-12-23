@@ -4,10 +4,9 @@
 """Stream container deliveries and install one verified selection in the checkout."""
 from __future__ import annotations
 
-from collections import deque
+from collections.abc import Mapping
 from contextlib import contextmanager, nullcontext
 import csv
-import errno
 from functools import partial
 import hashlib
 import io
@@ -26,11 +25,14 @@ import uuid
 
 from build_clean import build_lock
 from native_tools import DESKTOP_PLATFORMS, JNI_PLATFORMS
+import release_packages
+import sdk_contract
+import sdk_delivery
 from release_version import check_versions, validate_version
 import rust_build_proof as proof
 from test_support import TEST_RESULTS_HTML, read_json
 
-ALL_SCOPE = ("rust", "native", "java", "android", "wasm", "python", "desktop", "java-gui", "flutter")
+ALL_SCOPE = ("rust", "native", "java", "android", "wasm", "python", "flutter")
 _ARCHES = {"x86_64": "amd64", "arm64": "arm64"}
 _RUST_TARGETS = {"linux-x86_64": "x86_64-unknown-linux-gnu", "linux-arm64": "aarch64-unknown-linux-gnu"}
 _CHUNK = 1024 * 1024
@@ -42,9 +44,8 @@ _ATTEMPT = "attempt.json"
 _RECEIPT = "build/container-build.json"
 
 
-def archive_names(version):
-    version = validate_version(version)
-    return f"barry-distribution-{version}.tar.zst", f"barry-distribution-raw-{version}.tar.zst"
+def raw_archive_name(version):
+    return f"barry-distribution-raw-{validate_version(version)}.tar.zst"
 
 
 def _zstd_backend():
@@ -116,22 +117,58 @@ def zstd_reader(source):
                     raise ValueError("zstd failed to decompress the Docker delivery")
 
 
-def write_archive(destination, base, paths):
+def write_archive(destination, base, paths, *, generated: Mapping[str, bytes | None] | None = None,
+                  archive_names: Mapping[Path, str] | None = None, executable: frozenset[str] = frozenset()):
     from native_build import write_archive_members
 
+    names = set()
+
+    def register(name):
+        alias = _alias(_name(name))
+        if alias in names:
+            raise ValueError(f"duplicate or case-alias archive member: {name}")
+        names.add(alias)
+
     def portable_paths():
-        names = set()
         for path in paths:
-            name = _name(path.relative_to(base).as_posix())
-            alias = _alias(name)
-            if alias in names:
-                raise ValueError(f"duplicate or case-alias archive member: {name}")
-            names.add(alias)
+            name = path.relative_to(base).as_posix()
+            register(name if archive_names is None else archive_names.get(path, name))
             yield path
 
     with zstd_writer(destination) as compressed, tarfile.open(
             fileobj=compressed, mode="w|", format=tarfile.PAX_FORMAT) as archive:
-        write_archive_members(archive, base, portable_paths(), link_root=base, preserve_modes=True, store_hardlinks=False)
+        for name, body in sorted((generated or {}).items()):
+            register(name)
+            info = tarfile.TarInfo(name)
+            if body is None:
+                info.mode, info.type = 0o755, tarfile.DIRTYPE
+                archive.addfile(info)
+            else:
+                info.mode, info.size = (0o755 if name in executable else 0o644), len(body)
+                archive.addfile(info, io.BytesIO(body))
+        write_archive_members(archive, base, portable_paths(), preserve_modes=True,
+                              store_hardlinks=False, archive_names=archive_names)
+
+
+def write_package_archive(destination: Path, dist: Path, package: sdk_delivery.Package) -> None:
+    """Stream copied and relocated products alongside small generated SDK files."""
+    generated = {package.root: None}
+    executable = set()
+    archive_names = {}
+    for relative, body in package.entries.items():
+        name = f"{package.root}/{relative}"
+        if isinstance(body, Path):
+            if body in archive_names:
+                raise ValueError(f"duplicate SDK source: {body}")
+            archive_names[body] = name
+        else:
+            generated[name] = body
+            if body is not None and package.records[relative][1] == 0o755:
+                executable.add(name)
+    write_archive(destination, dist, archive_names, generated=generated, archive_names=archive_names,
+                  executable=frozenset(executable))
+    if _read_archive(destination) != package.archive_records():
+        raise ValueError(f"SDK changed during export: {destination.name}")
 
 
 def _name(value):
@@ -162,8 +199,8 @@ class _Member(tarfile.TarInfo):
         if self.type == tarfile.XHDTYPE:
             if not 0 < self.size <= 64 * 1024:
                 raise ValueError("oversized PAX header")
-        elif self.type not in (tarfile.REGTYPE, tarfile.AREGTYPE, tarfile.DIRTYPE, tarfile.SYMTYPE):
-            raise ValueError("unsupported tar member type (including hardlinks and sparse files)")
+        elif self.type not in (tarfile.REGTYPE, tarfile.AREGTYPE, tarfile.DIRTYPE):
+            raise ValueError("unsupported tar member type (including links and sparse files)")
         return super()._proc_member(archive)
 
     def _proc_gnusparse_10(self, *_):
@@ -210,8 +247,6 @@ def _read_archive(source, destination=None):
                         path.mkdir(parents=True, exist_ok=True)
                         directories.append((path, mode))
                     records[name] = ("dir", mode)
-                elif member.issym() and member.size == 0:
-                    records[name] = ("link", mode, member.linkname)
                 else:
                     raise ValueError(f"invalid tar member type or size: {name}")
             # tarfile stops at the first zero header. Check the rest through the
@@ -226,72 +261,16 @@ def _read_archive(source, destination=None):
                 padding += len(chunk)
             if padding % tarfile.BLOCKSIZE:
                 raise ValueError("incomplete tar padding")
-        for name, record in records.items():
+        for name in records:
             parent = name.rpartition("/")[0]
             if parent and records.get(parent, (None,))[0] != "dir":
-                raise ValueError(f"archive member nested under a missing directory or link: {name}")
-            if record[0] == "link":
-                _check_link(name, records, raw=destination is not None)
-        if destination is not None:
-            for name, record in records.items():
-                if record[0] == "link":
-                    path = destination / name
-                    directory = _check_link(name, records, raw=True) == "dir"
-                    path.symlink_to(record[2], target_is_directory=directory)
-                    if os.name != "nt" and stat.S_IMODE(path.lstat().st_mode) != record[1]:
-                        os.chmod(path, record[1], follow_symlinks=False)
+                raise ValueError(f"archive member nested under a missing or non-directory parent: {name}")
+        if directories:
             for path, mode in sorted(directories, key=lambda row: len(row[0].parts), reverse=True):
                 path.chmod(mode)
         return records
     except (ValueError, OSError, EOFError, tarfile.TarError, _EndOfTar) as error:
         raise ValueError(f"invalid Docker archive {source.name}: {error}") from error
-
-
-def _check_link(name, records, *, raw):
-    parts = name.split("/")
-    if not raw:
-        end = 2 if parts[:2] == ["desktop", "barry-python-gui"] else 0
-    elif parts[:3] == ["dist", "desktop", "barry-python-gui"]:
-        end = 3
-    elif parts[:2] == ["build", "releases"] and parts[3:6] == ["desktop", "products", "barry-python-gui"]:
-        end = 6
-    else:
-        end = 0
-    if not end or len(parts) <= end:
-        raise ValueError(f"archive link outside the Linux desktop bundle: {name}")
-
-    def target(path):
-        text = records[path][2]
-        if (not text or text.startswith("/") or
-                any(part not in ("", ".", "..") and not proof.confined_posix(part) for part in text.split("/"))
-                or any(part.casefold() == ".git" for part in text.split("/"))):
-            raise ValueError(f"invalid relative archive link: {path}")
-        return text.split("/")
-
-    current = parts[:-1]
-    pending = deque(target(name))
-    followed = 0
-    while pending:
-        part = pending.popleft()
-        if part in ("", "."):
-            continue
-        if part == "..":
-            if len(current) == end:
-                raise ValueError(f"archive link escapes the product bundle: {name}")
-            current.pop()
-            continue
-        path = "/".join((*current, part))
-        kind = records.get(path, (None,))[0]
-        if kind == "link":
-            followed += 1
-            if followed > 40:
-                raise ValueError(f"cyclic or excessive archive link chain: {name}")
-            pending.extendleft(reversed(target(path)))
-        elif kind == "dir" or (kind == "file" and not pending):
-            current.append(part)
-        else:
-            raise ValueError(f"dangling archive link: {name}")
-    return records["/".join(current)][0]
 
 
 def _selection_closure(stage, records, *, version, host, suites, attempt_sha256):
@@ -324,8 +303,8 @@ def _selection_closure(stage, records, *, version, host, suites, attempt_sha256)
         raise ValueError("raw publication is not the complete all scope at the checkout version")
     receipt = document(_RECEIPT)
     if (set(receipt) != {"schema_version", "host", "publication_sha256", "suites", "attempt_sha256",
-                         "qualification"}
-            or type(receipt["schema_version"]) is not int or receipt["schema_version"] != 2
+                         "qualification", "flutter_obligations"}
+            or type(receipt["schema_version"]) is not int or receipt["schema_version"] != 3
             or receipt["host"] != host or receipt["qualification"] is not False
             or receipt["suites"] != list(suites) or receipt["attempt_sha256"] != attempt_sha256
             or receipt["publication_sha256"] != records[f"dist/{_PUBLICATION}"][3]):
@@ -361,7 +340,7 @@ def _selection_closure(stage, records, *, version, host, suites, attempt_sha256)
         raise ValueError("raw proof is missing an artifact inventory")
     rust = documents["rust"]
     rust_info = rust.get("rust_build_info")
-    roles = proof.artifact_roles("rust", rust_keys=DESKTOP_PLATFORMS)
+    roles = proof.artifact_roles("rust", version=version, rust_keys=DESKTOP_PLATFORMS)
     if (type(rust.get("schema_version")) is not int or rust["schema_version"] != 5
             or not isinstance(rust_info, dict) or rust_info.get("producer") != _RUST_TARGETS[host]
             or rust_info.get("scope") != "desktop" or rust_info.get("targets") != list(DESKTOP_PLATFORMS)
@@ -385,7 +364,7 @@ def _selection_closure(stage, records, *, version, host, suites, attempt_sha256)
             *roles.values(), "LICENSE", "README.md"} or not any(name.startswith("notices/") for name in rust_inventory):
         raise ValueError("raw Rust product contains unexpected or missing variant members")
     for role, relative in roles.items():
-        mode = proof.rust_variant_mode(role.split("/")[1])
+        mode = 0o644 if role == "rust_source_crate" else proof.rust_variant_mode(role.partition("/")[2])
         for base in (f"{prefix}/rust/products", "dist/rust"):
             if proof.canonical(regular_fact(f"{base}/{relative}", mode=mode)) != proof.canonical(rust_inventory[relative]):
                 raise ValueError(f"raw Rust role bytes differ from the receipt: {relative}")
@@ -416,6 +395,7 @@ def _selection_closure(stage, records, *, version, host, suites, attempt_sha256)
     rust_roots = (f"{prefix}/rust/products", "dist/rust")
     found_files, found_dirs = set(), set()
     for name, record in records.items():
+        proof.check_product_name(name)
         if record[0] == "dir":
             found_dirs.add(name)
             if name not in required_dirs and any(name.startswith(base + "/") for base in rust_roots):
@@ -430,7 +410,7 @@ def _selection_closure(stage, records, *, version, host, suites, attempt_sha256)
         raise ValueError(f"unexpected raw archive member: {name}")
     if files != found_files or not required_dirs <= found_dirs:
         raise ValueError("raw archive is missing declared members")
-    return generation
+    return generation, receipt["flutter_obligations"]
 
 
 def _mount_points():
@@ -527,18 +507,6 @@ def _old_entries(dist, device):
     return old, readonly
 
 
-def _stage_download(source, destination):
-    try:
-        os.link(source, destination, follow_symlinks=False)
-    except OSError as error:
-        if error.errno != errno.EXDEV:
-            raise
-        with _open_download(source) as src, destination.open("xb") as dst:
-            shutil.copyfileobj(src, dst, _CHUNK)
-        if proof.facts(source) != proof.facts(destination):
-            raise ValueError("product download changed while staging the copy")
-
-
 def _snapshot(value):
     return (value.st_dev, value.st_ino, value.st_mode, value.st_size, value.st_mtime_ns, value.st_ctime_ns)
 
@@ -569,15 +537,20 @@ def _delivery_file(path, device, mounts, *, parent=None):
     return value
 
 
-def _copy_attempt_file(path, destination, *, parent, device, mounts):
+def _stage_download(path, destination, *, parent, device, mounts):
+    # The committed file must not share an inode with mutable transport input.
     before = _snapshot(_delivery_file(path, device, mounts, parent=parent))
     with _open_download(path.name, dir_fd=parent) as source, destination.open("xb") as output:
         if _snapshot(os.fstat(source.fileno())) != before:
-            raise ValueError(f"Docker test report changed before copying: {path}")
+            raise ValueError(f"Docker delivery file changed before copying: {path}")
         shutil.copyfileobj(source, output, _CHUNK)
         if (_snapshot(os.fstat(source.fileno())) != before
                 or _snapshot(_delivery_file(path, device, mounts, parent=parent)) != before):
-            raise ValueError(f"Docker test report changed while copying: {path}")
+            raise ValueError(f"Docker delivery file changed while copying: {path}")
+
+
+def _copy_attempt_file(path, destination, *, parent, device, mounts):
+    _stage_download(path, destination, parent=parent, device=device, mounts=mounts)
     return proof.facts(destination)
 
 
@@ -670,7 +643,7 @@ def _verify_selection(root, stage, expected_host, *, serial):
         raise ValueError("authenticated Rust producer disagrees with the Docker receipt")
 
 
-def _replace_selection(root, stage, generation, download, expected_host, *, run=None, serial=False):
+def _replace_selection(root, stage, generation, packages, expected_host, *, run=None, serial=False):
     dist = root / "dist"
     destination = root / generation.relative_to(stage)
     if os.path.lexists(destination):
@@ -682,7 +655,7 @@ def _replace_selection(root, stage, generation, download, expected_host, *, run=
     destination.parent.mkdir(exist_ok=True)
     new = [(generation, destination)]
     new.extend((path, dist / path.name) for path in staged.iterdir() if path != selection)
-    new.append((download, dist / download.name))
+    new.append((packages, dist / packages.name))
     attempt_target = _append_target(dist, run.name, root.stat().st_dev) if run is not None else nullcontext()
 
     with attempt_target as target:
@@ -732,16 +705,82 @@ def _replace_selection(root, stage, generation, download, expected_host, *, run=
         discard_backup()
 
 
-def _validate_product_report(archived, run, report, attempt, *, engine, serial):
+def _validate_product_report(transported, run, report, attempt, *, engine, serial):
     from test_report import write_container_report
 
-    # Never install HTML supplied by the container. Reproduce the view locally
-    # from the validated evidence and require the download to contain that view.
+    # Reproduce the view from validated evidence before retaining any download.
     html = run / TEST_RESULTS_HTML
     write_container_report(html, run=run, report=report, attempt=attempt, engine=engine, serial=serial)
-    facts = proof.facts(html)
-    if archived != ("file", 0o644, facts["size"], facts["sha256"]):
-        raise ValueError("Docker product archive test report differs from the verified attempt")
+    if transported != proof.facts(html):
+        raise ValueError("Docker package test report differs from the verified attempt")
+
+
+def _stage_packages(output, packages, raw, *, entries, device, mounts, version, host, flutter_obligations,
+                    attempt, suffix, work):
+    tested = attempt is not None
+    source_dir = output / "packages"
+    names, overview, report = release_packages.asset_names(version, tested=tested)
+    expected = release_packages.downloads(version, tested=tested)
+    framework, sums = release_packages.companions(version)
+    final_framework, final_sums = release_packages.companions(version, suffix)
+    final_names, final_overview, final_report = release_packages.asset_names(version, tested=tested, suffix=suffix)
+    dist = {name.removeprefix("dist/"): record for name, record in raw.items() if name.startswith("dist/")}
+    members = release_packages.package_members(dist, version=version)
+    products = work / "raw/dist"
+    sdk_contract.verify(products, version)
+    build = sdk_delivery.identity(version, host, dist[_PUBLICATION][3], attempt)
+
+    with _delivery_directory(output, device, mounts) as root:
+        if set(os.listdir(root)) != entries:
+            raise ValueError("Docker delivery changed before copying its package set")
+        with _delivery_directory(source_dir, device, mounts, parent=root) as source:
+            if set(os.listdir(source)) != expected:
+                raise ValueError("Docker package filenames do not match the selected version and tests")
+            packages.mkdir()
+            copy_options = {"parent": source, "device": device, "mounts": mounts}
+            zip_path = packages / final_framework
+            _stage_download(source_dir / framework, zip_path, **copy_options)
+            incoming = {framework: zip_path}
+            sizes = {}
+            flutter_evidence = {}
+            for key, name in names.items():
+                target = packages / final_names[key]
+                _stage_download(source_dir / name, target, **copy_options)
+                incoming[name] = target
+                package = sdk_delivery.assemble(products, key, members[key], build, raw=dist,
+                                                flutter_evidence=flutter_evidence)
+                if key == "ios":
+                    sdk_delivery.verify_framework(zip_path, package)
+                    sizes['zip'] = (zip_path.stat().st_size, package.expanded_bytes(framework=True))
+                sizes[key] = (target.stat().st_size, package.expanded_bytes())
+                if _read_archive(target) != package.archive_records():
+                    raise ValueError(f"Docker package {name} differs from its raw distribution projection "
+                                     "(paths, bytes, modes or README)")
+
+            if proof.canonical(flutter_evidence) != proof.canonical(flutter_obligations):
+                raise ValueError("raw Flutter obligation evidence differs from the selected inputs")
+            transported = work / overview if suffix else packages / overview
+            facts = _copy_attempt_file(source_dir / overview, transported, **copy_options)
+            incoming[overview] = transported
+            overview_inputs = dict(build=build, sizes=sizes, framework_sha256=proof.facts(zip_path)['sha256'])
+            text = release_packages.render_distribution_readme(**overview_inputs).encode("utf-8")
+            if facts != {"size": len(text), "sha256": hashlib.sha256(text).hexdigest()}:
+                raise ValueError("Docker package overview differs from the verified download set")
+            if suffix:
+                text = release_packages.render_distribution_readme(**overview_inputs, suffix=suffix)
+                (packages / final_overview).write_text(text, encoding="utf-8", newline="\n")
+            report_facts = None
+            if report is not None:
+                incoming[report] = packages / final_report
+                report_facts = _copy_attempt_file(source_dir / report, incoming[report], **copy_options)
+            received = (work if suffix else packages) / sums
+            _stage_download(source_dir / sums, received, **copy_options)
+            if received.read_bytes() != release_packages.checksums(incoming):
+                raise ValueError("Docker checksum list differs from verified downloads")
+            if suffix:
+                (packages / final_sums).write_bytes(release_packages.checksums(
+                    {p.name: p for p in packages.iterdir()}))
+            return report_facts
 
 
 def _announce_attempt(target, exit_code, html_error):
@@ -764,17 +803,17 @@ def _snapshot_destination(root, output, suites):
     return output
 
 
-def _snapshot_download_name(product_name, run_id, exit_code, commit):
+def _snapshot_suffix(run_id, exit_code, commit):
     timestamp = run_id[:8] + run_id[9:13]
     revision = f"-{commit[:7]}" if commit else ""
     failure = "-testsFailed" if exit_code == 1 else ""
-    return f"{product_name.removesuffix('.tar.zst')}-{timestamp}{revision}{failure}.tar.zst"
+    return f"-{timestamp}{revision}{failure}"
 
 
-def _deliver_snapshot(snapshot, output, run, exit_code, *, download=None, html_error=None):
+def _deliver_snapshot(snapshot, output, run, exit_code, *, packages=None, html_error=None):
     _commit_directory(snapshot, output)
-    if download is not None:
-        print(f"Snapshot archive: {output / download.name}", flush=True)
+    if packages is not None:
+        print(f"Snapshot packages: {output / packages.name}", flush=True)
     _announce_attempt(output / _TESTS / run.name, exit_code, html_error)
     return exit_code
 
@@ -792,18 +831,18 @@ def install_docker_delivery(root: Path, output: Path, *, expected_host: str, sui
     if expected_host not in _RUST_TARGETS:
         raise ValueError("Docker delivery requires a supported Linux producer")
     version = check_versions(root)
-    product_name, raw_name = archive_names(version)
+    raw_name = raw_archive_name(version)
     if output != output.resolve(strict=True):
         raise ValueError("Docker delivery output must be a real canonical directory")
     device, mounts = output.parent.stat().st_dev, _mount_points()
-    archives = {product_name, raw_name}
+    products = {"packages", raw_name}
     with _delivery_directory(output, device, mounts) as source:
         entries = set(os.listdir(source))
-        allowed = ({_TESTS}, archives | {_TESTS}) if suites else (archives,)
+        allowed = ({_TESTS}, products | {_TESTS}) if suites else (products,)
         if entries not in allowed:
-            raise ValueError("Docker delivery members do not match the requested archive and test layout")
-        for name in archives & entries:
-            _delivery_file(output / name, device, mounts, parent=source)
+            raise ValueError("Docker delivery members do not match the requested package and test layout")
+        if raw_name in entries:
+            _delivery_file(output / raw_name, device, mounts, parent=source)
     build = root / "build"
     build.mkdir(exist_ok=True)
     snapshot_stage = (tempfile.TemporaryDirectory(prefix=".barry-snapshot-", dir=snapshot_output.parent)
@@ -815,15 +854,16 @@ def install_docker_delivery(root: Path, output: Path, *, expected_host: str, sui
         if snapshot is not None:
             reports.mkdir(parents=True)
         run, attempt_sha256 = None, None
+        exit_code = 0
         if suites:
             run, report, attempt, attempt_sha256 = _stage_attempt(
                 output, reports, entries=entries, device=device, mounts=mounts, host=expected_host,
                 version=version, suites=suites)
             exit_code, publication_sha256 = attempt["exit_code"], attempt["publication_sha256"]
-            has_archives = exit_code == 0 or (snapshot is not None and exit_code == 1)
-            if has_archives != (entries == archives | {_TESTS}):
-                raise ValueError("Docker delivery archives do not match the test attempt verdict")
-            if not has_archives:
+            has_packages = exit_code == 0 or (snapshot is not None and exit_code == 1)
+            if has_packages != (entries == products | {_TESTS}):
+                raise ValueError("Docker delivery packages do not match the test attempt verdict")
+            if not has_packages:
                 try:
                     from test_report import write_container_report
 
@@ -846,25 +886,22 @@ def install_docker_delivery(root: Path, output: Path, *, expected_host: str, sui
         selection = raw.get(f"dist/{_PUBLICATION}", (None,))
         if run is not None and (selection[0] != "file" or selection[3] != publication_sha256):
             raise ValueError("Docker test attempt and raw publication fingerprints differ")
-        generation = _selection_closure(stage, raw, version=version, host=expected_host,
-                                        suites=suites, attempt_sha256=attempt_sha256)
-        download = (work / product_name if snapshot is None else
-                    snapshot / _snapshot_download_name(product_name, run.name, exit_code, snapshot_commit))
-        _stage_download(output / product_name, download)
-        product = _read_archive(download)
+        generation, obligations = _selection_closure(stage, raw, version=version, host=expected_host,
+                                                     suites=suites, attempt_sha256=attempt_sha256)
+        packages = (work if snapshot is None else snapshot) / "packages"
+        suffix = "" if snapshot is None else _snapshot_suffix(run.name, exit_code, snapshot_commit)
+        transported = _stage_packages(output, packages, raw, entries=entries, device=device, mounts=mounts,
+                                      version=version, host=expected_host, attempt=attempt if run else None,
+                                      suffix=suffix, work=work, flutter_obligations=obligations)
         if run is not None:
-            _validate_product_report(product.pop(TEST_RESULTS_HTML, None), run, report, attempt,
-                                     engine=engine, serial=serial)
-        if product != {name[5:]: record for name, record in raw.items()
-                       if name.startswith("dist/") and name != f"dist/{_PUBLICATION}"}:
-            raise ValueError("Docker product archive differs from the raw distribution (paths, bytes, modes or links)")
+            _validate_product_report(transported, run, report, attempt, engine=engine, serial=serial)
         if snapshot is not None:
             _verify_selection(root, stage, expected_host, serial=serial)
-            return _deliver_snapshot(snapshot, snapshot_output, run, exit_code, download=download)
-        _replace_selection(root, stage, generation, download, expected_host, run=run, serial=serial)
+            return _deliver_snapshot(snapshot, snapshot_output, run, exit_code, packages=packages)
+        _replace_selection(root, stage, generation, packages, expected_host, run=run, serial=serial)
         installed_generation = root / generation.relative_to(stage)
     print(f"Installed {expected_host} distribution: {root / 'dist' / _PUBLICATION}\n"
-          f"Product archive: {root / 'dist' / product_name}\n"
+          f"Package downloads: {root / 'dist' / packages.name}\n"
           f"Release proof: {installed_generation}")
     if run is not None:
         _announce_attempt(root / "dist" / _TESTS / run.name, 0, None)

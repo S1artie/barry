@@ -26,10 +26,10 @@ tree has the same membership rules even with no `.git` directory.
 
 ### Membership and metadata
 
-* Header-bearing code is allowed only under the maintained four library roots
-  `src/{rust,java,wasm,python}` and the binding, example, sample app, tool, test
+* Header-bearing code is allowed only under the maintained five library roots
+  `src/{rust,java,wasm,python,flutter}` and the binding, example, sample app, tool, test
   and workflow subtrees listed in the checker, plus explicitly classified
-  manifests (including the independent Qt app's `pyproject.toml`). An unknown
+  manifests. An unknown
   root or source location does not acquire public status by carrying an MIT comment.
 * **Every maintained non-code source file** needs its exact project-relative path in
   `LICENSE-ASSETS.json` schema 1. This includes Markdown, notices, JSON,
@@ -91,8 +91,8 @@ copying notices alone does not establish redistribution authority.
 ## Historical manual public-only CI
 
 The former `.github/workflows/build.yml` is not part of the current checkout.
-The record below describes its required operator authorization and its three
-stages; the maintained automatic Docker build runs `integration-small` via
+The record below summarizes the operator authorization and three stages for
+the retained products; the maintained automatic Docker build runs `all-small` via
 [`docker-build.yml`](testing.md#docker-functional-builds).
 
 1. Audit/export on Linux, then transfer a tarball of **only that public tree**.
@@ -118,7 +118,7 @@ stages; the maintained automatic Docker build runs `integration-small` via
 
 The ARM lane is a native ARM64 producer, not an emulated x86 full host or a
 reduced target/test selection. Its Python, JDK17+, Node, C/C++/CMake, Rust, Zig,
-Windows cross-tools, llvm-lipo, browser engines and Qt stay native ARM64.
+Windows cross-tools, llvm-lipo and browser engines stay native ARM64.
 Only the unchanged official x86_64 Android host tools use explicit QEMU
 linux-user/binfmt execution. The separately named administrator step installs
 native QEMU on that disposable runner, disables its distro x86 handler and
@@ -148,8 +148,8 @@ Missing other SDK packages, offline dependencies, products, simulator runtimes o
 functional results fail the job. The workflow does not represent unexecuted device or
 arm64/16KiB Android runtime coverage as success: APK build/alignment is not
 runtime evidence. Run the documented Android `run-smoke.py` separately on each
-required authorized device/emulator, and retain its real evidence. Manual GUI
-inspection and physical iOS/device signing are separate gates too.
+required authorized device/emulator, and retain its real evidence. Physical
+iOS/device signing is a separate gate too.
 
 The macOS fence uses separate `network-bind`, `network-inbound` and
 `network-outbound` rules: loopback TCP and Unix-domain IPC are allowed, external
@@ -187,7 +187,7 @@ must serve JSON with the following shape (substitute real archive URLs and real
 
 The three producer records are mandatory; extra historical host entries do
 not authorize producers. Each `android_closure` is specific to that native
-producer's SDK/cache and desktop dependencies. Archive SHA256 values must
+producer's SDK/cache. Archive SHA256 values must
 be exactly 64 lowercase hexadecimal characters. CI preserves the manifest digest,
 selected archive digests and explicit authorization, **not** the manifest or
 archive URLs, which may carry short-lived credentials.
@@ -208,18 +208,9 @@ Each host's `android_closure` tar contains these prerequisite paths:
 * `gradle-home/` with the complete provisioned Gradle8.9/AGP8.7.3 dependency and
   plugin/transform closure needed by `tools/consumers/android` (not merely an empty
   cache or a list of dependencies).
-* `desktop-system-notices.json`, using the hash-bound schema1 documented by
-  `tools/desktop_linux_licenses.py` and `tools/desktop_macos_licenses.py`, plus its
-  referenced copyright/license/source-provenance files. CI selects setup-python
-  **3.12.3**; explicit notice provisioning resolves that exact official release's
-  source and SHA256 metadata, without a per-patch allowlist. That installed runtime
-  is neither a distro-owned nor a Homebrew-owned binary; its actual native
-  files/dependencies need explicit owner/notice coverage, not an assumed grant
-  from a matching Python version. Bind the actual per-host paths and bytes.
-  Missing coverage fails the frozen GUI build.
-  On Linux ARM64 these are native ARM64 Python/Qt/FFmpeg/host-library notices,
-  not x86 desktop substitutions; the complete closure still includes executable
-  official x86_64 SDK CMake/Ninja, build tools/zipalign and cached AGP aapt2.
+
+On Linux ARM64 the closure must still include executable official x86_64
+SDK CMake/Ninja, build tools/zipalign and cached AGP aapt2.
 
 Linux ARM64 additionally requires a separate exact-hash `android_x86_runtime`
 tar, unpacked into a dedicated ignored runtime root and selected with standard
@@ -276,7 +267,7 @@ One JDK17+ compiles Java8-compatible artifacts and the Android consumer and runs
 Java verification; no separate JDK8 installation is required. This is not fresh
 Java8-runtime qualification. CI selects Python3.12.3; standalone source use
 requires Python3.12+ and host C/C++/CMake prerequisites.
-Python GUI/build packages and all archives follow `tools/native-provision.json`.
+Python build packages and all archives follow `tools/native-provision.json`.
 
 The offline fence denies outbound network but permits loopback for actual
 browser worker smokes. Library recipes must retain empty/unset SDKROOT,
@@ -303,49 +294,88 @@ itself is not verification evidence or a license review approval.
 
 A workflow edit, fixture pass or QEMU Android probe alone is not native ARM64
 acceptance. Retain fresh source-bound all-product/full-test/example/browser
-output from an actual ARM64 Linux host, plus native Qt launch evidence (label
-X11/Xvfb versus physical display). Offscreen assertions do not prove a shown UI.
+output from an actual ARM64 Linux host.
 macOS/simulator execution remains distinct from cross-build/link-only Windows,
 Android-device and iOS-device evidence; existing historical failures/legal holds
 remain unchanged. No performance claim follows from QEMU functional execution.
 
 ## Python source and wheel checks
 
-Explicitly acquire Python packaging tools in the selected environment before
-running offline builds; `build==1.3.0`, `wheel==0.45.1` and the project's
-`setuptools>=77` requirement are sufficient.
+**Source packaging only.** In an environment with packaging tools already
+provisioned (`build==1.3.0`, `setuptools==84.1.0`, `packaging==25.0`,
+`pyproject-hooks==1.2.0`), run from an audited export:
 
 ```sh
-python -m build --no-isolation --outdir /absolute/fresh/python-packages .
+packages=$(mktemp -d)
+python -m build --no-isolation --outdir "$packages" .
 ```
 
 Compare the sdist against the audited source export, including file bytes, not
 just a required-file count. It retains the complete public build/test/browser/
 mobile source closure, including `src/python/src/barry/*.py` runtime sources,
-`tests/barry_testdata` and its notices, and the app's source, metadata and local
-license. Generated package metadata is additional; historical research and
-local products are not included. Inspect each of the six wheels separately:
+`tests/barry_testdata` and its notices, and the Flutter app sources and grants.
+Generated package metadata is additional; historical research and
+local products are not included. The second output of `python -m build` is
+only a `py3-none-any` template. Neither it nor a direct sdist install includes
+a native library. Verify in a clean environment with a local `WHEELHOUSE`
+of setuptools 77+ and its dependencies:
+
+```sh
+unset PYTHONPATH BARRY_NATIVE_LIBRARY BARRY_NATIVE_RELEASE
+python -m venv "$packages/plain"
+"$packages/plain/bin/python" -m pip install --no-index --only-binary=:all: --find-links "$WHEELHOUSE" 'setuptools>=77'
+"$packages/plain/bin/python" -m pip install --no-index --no-deps --no-build-isolation "$packages"/barry_scanner-*.tar.gz
+"$packages/plain/bin/barry-backend-info"
+```
+
+The last command **must fail** with `not_found` in the absence of a separately
+provided backend. A successful import or `barry --help` is not a scanner test.
+Do not publish the template or treat the sdist as a runtime fallback.
+
+**Native wheel assembly.** On native macOS arm64 or glibc Linux x86_64/arm64,
+use a fresh export or extracted sdist root. Provisioning is explicit acquisition
+before going offline. With a complete installation, use `--scope python --record`
+instead to authenticate it without downloading. Windows and Intel macOS are
+consumers only. For the host-only editable route, extraction and a first read,
+follow the [two development recipes](../src/python/README.md#build-from-source).
+
+```sh
+python3 -m venv .venv
+.venv/bin/python tools/provision_native.py --scope python
+# Offline from here
+.venv/bin/python tools/build.py --target python
+```
+
+Inspect the six `py3-none-<platform>` wheels in `dist/python/` separately:
 each must contain the `barry` runtime, its matching native library, and
-runtime-applicable notices. There is no installed `python` package, GUI,
+runtime-applicable notices. There is no installed `python` package,
 generator, test module or model file. Generator-only notices must also be absent.
 
-Install the matching platform wheel with `--no-index --no-deps` into a fresh
-environment. Exercise the bundled library with the workspace unavailable and
-`BARRY_NATIVE_LIBRARY` and `PYTHONPATH` cleared. The library alone must not expose
-`barry_gui`, `barry_testdata` or the GUI command. Separately build
-the app wheel/sdist from the extracted app directory with provisioned packaging
-tools (`python -m build --no-isolation --outdir /absolute/fresh/app-packages`).
-Inspect it for `barry_gui`, app metadata and the local canonical MIT license,
-not a duplicated runtime. Install both distributions plus prepared local
-Pillow/PySide6 dependencies to exercise the library and GUI CLI help entrypoints
+Check each wheel against this build's sdist, then try a nonmatching musl
+target. The last command must fail with no matching distribution, without
+falling back to source or a glibc binary:
+
+```sh
+for wheel in dist/python/*.whl; do
+  .venv/bin/python tests/fixtures/detached/python/archives.py "$wheel" dist/python/barry_scanner-*.tar.gz || exit 1
+done
+.venv/bin/python -m pip download --no-index --no-deps --only-binary=:all: --platform musllinux_1_2_x86_64 --find-links ./dist/python --dest "$(mktemp -d)" barry-scanner
+```
+
+Install with `--no-index --only-binary=:all: --no-deps --find-links ./dist/python`
+and the requirement `barry-scanner` into a fresh environment. Run
+`barry-backend-info` and the raw first scan with the workspace unavailable
+and `BARRY_NATIVE_LIBRARY` and `PYTHONPATH` cleared. Check the process key,
+bundled path, ABI, options and mask. Separately test the file CLI without
+Pillow (diagnostic) and with the [local images extra](python-desktop.md#optional-codecs-and-installed-typing).
+The library wheel must not expose `barry_testdata`. Exercise `barry --help`
 from an unrelated working directory.
 
 Also prove the standard editable mapping in an isolated audited export with
 explicit offline setup:
 
 ```sh
-python -m pip install --no-index --no-deps --no-build-isolation \
-  -e /absolute/export -e /absolute/export/apps/barry-python-gui
+python -m pip install --no-index --no-deps --no-build-isolation -e /absolute/export
 ```
 
 Without runtime `PYTHONPATH` additions, `barry.__file__` must resolve to the

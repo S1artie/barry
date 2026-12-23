@@ -129,7 +129,8 @@ def elf(architecture="x86_64", glibc="2.17", dependencies=("libc.so.6",), alignm
         data.extend(content)
         records.append(struct.pack("<IIQQQQIIQQ", names.index(name.encode() + b"\0"), typ, flags,
                                    offset + load_address if kind == 3 and flags & 2 else 0,
-                                   offset, len(content), link, 1 if typ == 2 else 0, 8, entrysize))
+                                   offset, len(content), link, 1 if typ == 2 else 0,
+                                   4 if typ == 7 else 8, entrysize))
     data.extend(bytes((-len(data)) % 8))
     shoff = len(data)
     data.extend(b"".join(records))

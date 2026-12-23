@@ -21,13 +21,9 @@ ARG TARGETARCH
 RUN case "$TARGETARCH" in amd64|arm64) ;; *) echo 'Native linux/amd64 or linux/arm64 builder required' >&2; exit 1 ;; esac \
     && if [ "$BUILDARCH" != "$TARGETARCH" ]; then echo "Native linux/$TARGETARCH worker required; found BUILDARCH=$BUILDARCH" >&2; exit 1; fi \
     && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
-    ca-certificates curl gnupg git tar xz-utils unzip procps tini xdotool util-linux mount passwd \
+    ca-certificates curl gnupg git tar xz-utils unzip procps tini util-linux mount passwd \
     python3.14 python3.14-venv python3.14-dev nodejs npm openjdk-17-jdk libatk-wrapper-java-jni \
-    build-essential cmake libgl1 libegl1 libopengl0 libfontconfig1 libfreetype6 libdbus-1-3 \
-    libx11-xcb1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 \
-    libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-randr0 \
-    libxcb-render-util0 libxcb-shape0 libxcb-shm0 libxcb-sync1 \
-    libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 xvfb xauth \
+    build-essential cmake \
     && rm -rf /var/lib/apt/lists/*
 RUN set -eu; \
     temporary="$(mktemp -d)"; trap 'rm -rf "$temporary"' EXIT; \
@@ -45,8 +41,6 @@ RUN groupadd --gid 10001 barry && useradd --uid 10001 --gid 10001 --create-home 
 ENV HOME=/home/barry \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    QT_QPA_PLATFORM=offscreen \
-    BARRY_PYTHON_LICENSE=/usr/share/doc/python3.14-minimal/copyright \
     BARRY_LLVM_LIPO=/usr/bin/llvm-lipo-23
 COPY --chown=10001:10001 . /source/
 # Install OS browser libraries using only the maintained locked CLI, in disposable
@@ -163,19 +157,23 @@ FROM scratch AS delivery
 COPY --from=build /out/result/ /
 
 FROM build AS release
+ARG CI_SNAPSHOT
+ARG TEST_SUITES_JSON
 RUN --network=none PYTHONPATH=tools .venv/bin/python - <<'PY'
 import os
 from pathlib import Path
-from docker_distribution import archive_names
+from release_packages import verify_downloads
 from release_version import library_version
+from test import decode_suites_json
 
 if os.environ.get("CI_SNAPSHOT"):
     raise SystemExit("Snapshots are not release artifacts; use --target delivery.")
-output = Path('/out/result')
-for name in archive_names(library_version(Path.cwd())):
-    if not (output / name).is_file():
-        raise SystemExit('Release archives were not exported; use --target delivery to retain suite diagnostics.')
+output = Path("/out/result/packages")
+tested = bool(decode_suites_json(os.environ.get("TEST_SUITES_JSON") or "[]"))
+if not output.is_dir() or output.is_symlink():
+    raise SystemExit("Release packages were not exported; use --target delivery to retain suite diagnostics.")
+verify_downloads(output, library_version(Path.cwd()), tested=tested)
 PY
 
 FROM scratch AS artifacts
-COPY --from=release /out/result/*.tar.zst /
+COPY --from=release /out/result/packages/ /

@@ -53,7 +53,7 @@ import build_feedback as feedback
 
 ROOT = proof.ROOT
 PREFIX = ROOT / ".tools/native"
-SCOPES = ("rust", "rust-host-only", "native", "java", "wasm", "flutter", "python", "desktop", "ios", "android", "all")
+SCOPES = ("rust", "rust-host-only", "native", "java", "wasm", "flutter", "python", "ios", "android", "all")
 
 
 def run(args, *, env=None, cwd=ROOT, capture=False):
@@ -95,7 +95,7 @@ def selected_targets(scope):
         return tuple(key for key in native_tools.JNI_PLATFORMS if key.startswith("android-"))
     if scope == "ios":
         return native_tools.IOS_SLICES
-    if scope in ("rust-host-only", "desktop"):
+    if scope == "rust-host-only":
         return (host_key().replace("darwin-", "macos-"),)
     return ()
 
@@ -210,7 +210,7 @@ def require_executable(name, instruction):
 
 def preflight(scope, args, pins):
     """Check the complete selected authorization/prerequisite closure first."""
-    host_key()
+    host = host_key()
     full = args.scope is not None
     requested = selected_targets(scope)
     custody = None
@@ -218,7 +218,7 @@ def preflight(scope, args, pins):
         _, custody = llvm_lipo.select(verify_behavior=True)
     rust = full or args.rust_std or args.install_tools
     java = scope in ("java", "android", "all") and full or args.maven
-    python = scope in ("python", "desktop", "all") and full or args.python
+    python = scope in ("python", "all") and full or args.python
     wasm = scope in ("wasm", "flutter", "all") and full
     if rust and scope not in ("ios", "flutter"):
         for name in (os.environ.get("CC", "cc"), os.environ.get("CXX", "c++")):
@@ -236,7 +236,7 @@ def preflight(scope, args, pins):
             if "Apache Maven " + pins["maven"] not in run([mvn, "--version"], env={**os.environ, "JAVA_HOME": str(home)}, capture=True):
                 raise ValueError("existing Maven is not3.10.0; set BARRY_MAVEN to the pinned version or use a fresh installation")
     if python and sys.prefix == sys.base_prefix:
-        raise ValueError("Python package acquisition requires an existing virtualenv: python3 -m venv .venv; .venv/bin/python tools/provision_native.py --scope desktop")
+        raise ValueError("Python package acquisition requires an existing virtualenv: python3 -m venv .venv; .venv/bin/python tools/provision_native.py --scope python")
     if wasm or args.browser:
         from browser_runtime import resolve_node
         resolve_node()
@@ -249,6 +249,23 @@ def preflight(scope, args, pins):
         verify(args.ndk_archive, host_pins(pins)["ndk"])
     if args.ndk_archive and not needs_ndk:
         raise ValueError("the selected scope does not use the NDK; omit --ndk-archive")
+    if host.startswith("linux-"):
+        import android_ndk
+        bootstrap = full and not args.record
+        install = bootstrap or args.install_tools
+        archives = set(_native_archives(requested)) if install else set()
+        if wasm and (bootstrap or args.rust_std):
+            archives.add("wasm-bindgen-cli")
+        if (java and (bootstrap or args.maven) and not os.environ.get("BARRY_MAVEN")
+                and not (PREFIX / "maven/bin/mvn").is_file()):
+            archives.add("maven")
+        if needs_ndk and (install or args.ndk_archive) and android_ndk.discover(PREFIX) is None:
+            archives.add("ndk")
+        if archives:
+            selected = host_pins(pins)
+            destinations = (PREFIX / selected[name]["destination"] for name in sorted(archives))
+            for parent in sorted({path.parent for path in destinations if not path.exists()}):
+                android_ndk.check_exclusive_install(parent)
     return requested, custody
 
 
@@ -360,19 +377,28 @@ def install_crate(pins, name, binary, prefix):
     env["PATH"] = str(tc / "bin") + os.pathsep + env["PATH"]
     run([tc / "bin/cargo", "install", "--path", source, "--locked", "--root", prefix], env=env)
 
-def provision_native_tools(pins, requested):
-    """Acquire only cross-compilers required by the selected native products."""
+
+def _native_archives(requested):
     definitions = native_tools.targets()
     needs_zig = any(definitions[key]["family"] == "zig" or key.startswith("macos-") for key in requested)
-    needs_mingw = any(definitions[key]["family"] == "mingw" for key in requested)
+    if needs_zig and not os.environ.get("BARRY_ZIG"):
+        yield "zig"
+    if not os.environ.get("BARRY_LLVM_MINGW") and any(definitions[key]["family"] == "mingw" for key in requested):
+        yield "llvm-mingw"
+    if needs_zig and not os.environ.get("BARRY_CARGO_ZIGBUILD"):
+        yield "cargo-zigbuild"
+
+
+def provision_native_tools(pins, requested):
+    """Acquire only cross-compilers required by the selected native products."""
     selected = host_pins(pins)
-    for name, needed, override in (("zig", needs_zig, "BARRY_ZIG"), ("llvm-mingw", needs_mingw, "BARRY_LLVM_MINGW")):
-        if needed and not os.environ.get(override):
+    for name in _native_archives(requested):
+        if name == "cargo-zigbuild":
+            install_crate(pins, name, PREFIX / "bin/cargo-zigbuild", PREFIX)
+        else:
             destination = PREFIX / selected[name]["destination"]
             if not destination.exists():
                 extract(download(selected[name]), destination)
-    if needs_zig and not os.environ.get("BARRY_CARGO_ZIGBUILD"):
-        install_crate(pins, "cargo-zigbuild", PREFIX / "bin/cargo-zigbuild", PREFIX)
 
 
 def provision_node_packages():
@@ -415,7 +441,7 @@ def provision_maven(pins, *, android=False):
     run([*command, dependency + "go-offline"], env=env)
     ns = {"m": "http://maven.apache.org/POM/4.0.0"}
     coordinates = {"org.apache.maven.surefire:surefire-junit4:3.5.2"}
-    poms = ("src/java",) if android else ("src/java", "tools/consumers/java", "examples/java", "apps/barry-java-gui")
+    poms = ("src/java",) if android else ("src/java", "tools/consumers/java", "examples/java")
     for project in poms:
         root = ET.parse(ROOT / project / "pom.xml").getroot()
         for plugin in root.findall("m:build/m:plugins/m:plugin", ns):
@@ -429,14 +455,10 @@ def provision_maven(pins, *, android=False):
         run([*command, dependency + "get", "-Dartifact=" + coordinate, "-Dtransitive=true"], env=env)
 
 
-def provision_python(pins, *, scope="desktop"):
-    """Acquire exact packaging wheels separately from the unchanged GUI closure."""
-    if scope in ("python", "all"):
-        wheels = [download(pin) for pin in pins["python_packaging"].values()]
-        run([sys.executable, "-m", "pip", "install", "--no-index", "--no-deps", *wheels])
-    if scope != "python":
-        run([sys.executable, "-m", "pip", "install", "--cache-dir", ROOT / ".tools/pip/cache",
-             *(f"{name}=={version}" for name, version in pins["python"].items())])
+def provision_python(pins):
+    """Install only the authenticated packaging wheels in the selected virtualenv."""
+    wheels = [download(pin) for pin in pins["python_packaging"].values()]
+    run([sys.executable, "-m", "pip", "install", "--no-index", "--no-deps", *wheels])
 
 
 def installed_files(directory):
@@ -619,10 +641,7 @@ def record(pins, scope, requested, *, rust=False, wasm=False, java=False, python
         except ImportError as error:
             raise ValueError("missing Python packaging metadata support; explicitly provision --python in the selected venv") from error
         paths.update(proof.python_interpreter_paths())
-        expected_python = ({name: pin["version"] for name, pin in pins["python_packaging"].items()}
-                           if scope in ("python", "all") else {})
-        if scope != "python":
-            expected_python.update(pins["python"])
+        expected_python = {name: pin["version"] for name, pin in pins["python_packaging"].items()}
         pending = list(expected_python)
         while pending:
             name = pending.pop()
@@ -666,7 +685,12 @@ def record(pins, scope, requested, *, rust=False, wasm=False, java=False, python
         files.update(llvm_lipo.file_inventory(llvm_lipo.projected_files(lipo_custody)))
         files[llvm_lipo.DOCUMENT] = packaging_source["provenance"]
         llvm_lipo.validate_packaging(packaging_source, files)
-    if old.get("host") in (None, host):
+    # Do not roll superseded dependencies and notices into a new provisioning
+    # recipe. save_lock archives the previous receipt without modifying its tools.
+    recipe = "tools/native-provision.json"
+    if old.get("files", {}).get(recipe) not in (None, files.get(recipe)):
+        old = {}
+    if old and old.get("host") in (None, host):
         import android_ndk
         retired_jdks = android_ndk.retired_jdk_roots(old, ROOT, jdk) if jdk is not None else set()
         for name, facts in old.get("files", {}).items():
@@ -695,7 +719,7 @@ def record(pins, scope, requested, *, rust=False, wasm=False, java=False, python
             verify(path, pin)
             archives[name] = {"path": str(path), **proof.facts(path), "url": pin["url"],
                               "checksum_source": pin.get("checksum_source", pin["url"])}
-    if python and scope in ("python", "all"):
+    if python:
         for name, pin in pins["python_packaging"].items():
             path = PREFIX / "downloads" / pin["url"].rsplit("/", 1)[1]
             if not path.is_file():
@@ -786,7 +810,7 @@ def main():
     parser.add_argument("--install-tools", action="store_true", help="explicitly fetch pinned selected native cross-tools")
     parser.add_argument("--ndk-archive", type=Path, help="optional authenticated offline NDK27.2 host ZIP")
     parser.add_argument("--rust-std", action="store_true", help="explicitly acquire pinned compiler/std/Cargo-cache closure")
-    parser.add_argument("--python", action="store_true", help="explicitly install pinned GUI/packaging dependencies into current venv")
+    parser.add_argument("--python", action="store_true", help="explicitly install pinned Python packaging dependencies into current venv")
     parser.add_argument("--maven", action="store_true", help="explicitly fetch pinned Maven and external plugin/dependency closure")
     parser.add_argument("--browser", action="store_true", help="explicit locked npm and pinned Playwright engine acquisition/authentication")
     parser.add_argument("--record", action="store_true", help="authenticate installed scope without acquisition unless other actions are selected")
@@ -803,7 +827,7 @@ def main():
     wasm = (bootstrap or args.rust_std) and scope in ("wasm", "flutter", "all")
     rust = bootstrap or args.rust_std
     java = bootstrap and scope in ("java", "android", "all") or args.maven
-    python = bootstrap and scope in ("python", "desktop", "all") or args.python
+    python = bootstrap and scope in ("python", "all") or args.python
     if rust:
         with feedback.step("Preparing pinned Rust toolchains and target libraries", live=True):
             provision_rust(pins, requested, wasm=wasm)
@@ -825,17 +849,7 @@ def main():
             provision_maven(pins, android=scope == "android")
     if python:
         with feedback.step("Preparing pinned Python dependencies", live=True):
-            provision_python(pins, scope=scope)
-        if bootstrap and scope in ("desktop", "all"):
-            with feedback.step("Preparing desktop source and notice custody", live=True):
-                import provision_desktop_notices
-                pack = Path(os.environ.get("BARRY_DESKTOP_NOTICES", str(ROOT / ".tools/desktop-notices")))
-                if pack.exists():
-                    provision_desktop_notices.load(pack, {
-                        "python-" + platform.python_version(): platform.python_version(),
-                        "pyside-setup": importlib.metadata.version("PySide6")})
-                else:
-                    provision_desktop_notices.provision(pack, platform.python_version())
+            provision_python(pins)
     if args.browser:
         from browser_runtime import provision_browser
         with feedback.step("Preparing pinned browser packages and engines", live=True):
@@ -844,7 +858,7 @@ def main():
         with feedback.step("Recording authenticated provisioning custody", live=True):
             record(pins, scope, requested, rust=rust or scope in ("rust", "rust-host-only"),
                    wasm=wasm or scope in ("wasm", "flutter", "all"),
-                   java=java or scope in ("java", "android", "all"), python=python or scope in ("python", "desktop", "all"),
+                   java=java or scope in ("java", "android", "all"), python=python or scope in ("python", "all"),
                    browser=args.browser, ndk_archive=args.ndk_archive, ndk_setup=ndk_setup, lipo_custody=lipo_custody)
 
 

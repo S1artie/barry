@@ -7,7 +7,7 @@ decoder retains its separate grant, described below.
 
 These helpers belong only to the independent [C](../c/README.md) and
 [C++](../cpp/README.md) image examples. They are not part of Barry's public
-library, either GUI, or the regression/protocol consumers. Each example's CMake
+library or the regression/protocol consumers. Each example's CMake
 project compiles `image.c` and `details.c` directly. No full product build
 compiles teaching examples.
 
@@ -31,10 +31,11 @@ plane; failure frees intermediates and leaves a zeroed output. The loader:
   `(channel*alpha + 255*(255-alpha) + 127)/255`, then computes grayscale as
   `(299*r + 587*g + 114*b + 500)/1000`. It never rotates another RGBA frame.
 
-The policy follows the existing Java GUI normalizer. PNG/JPEG codecs and color
+The [Java file example](../java/README.md#pixels-output-and-exit-status) uses the
+same orientation, alpha and grayscale rules. PNG/JPEG codecs and color
 management need not produce bit-identical rasters across languages. Geometry
 always describes the normalized scanned plane, not the file's encoded axes.
-No TIFF-file codec, animation playback or GUI/display allocation is added.
+No TIFF-file codec, animation playback or display allocation is added.
 
 ## Complete presentation
 

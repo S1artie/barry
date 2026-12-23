@@ -6,7 +6,7 @@ Barry's example code is [MIT-licensed](../../LICENSE). Runtime JARs include
 [Barry on GitHub](https://github.com/S1artie/barry)
 
 This independent Java8-compatible Maven project reads the first frame of one PNG or
-JPEG and calls the public native `Scanner.scanGray` API exactly once. It has no Swing,
+JPEG and calls the public native `Scanner.scanGray` API exactly once. It has no
 protocol-tool or camera dependency. The full Barry build does **not** build this example.
 
 ## Install the supplied runtime
@@ -56,6 +56,9 @@ java -jar "target/barry-examples-$BARRY_VERSION.jar" \
 java --enable-native-access=ALL-UNNAMED -jar "target/barry-examples-$BARRY_VERSION.jar" \
   "/absolute/images with spaces/barcode.png"
 ```
+
+To try the shared SDK fixture, pass the absolute path to the extracted SDK's
+`examples/barry.png` instead. Expect one `CODE_39` read with text `BARRY`.
 
 To scan only MaxiCode, append `MAXICODE` after the image filename. Omitting the family
 selects all supported families and subtypes, with EAN/UPC supplements ignored and

@@ -42,7 +42,13 @@ public final class NativeLibrary {
      * Supplies an existing application-private mode 0700 Android extraction directory.
      *
      * <p>Pass a canonical {@code Context.getCodeCacheDir()} subdirectory, not shared or external
-     * storage. Desktop JVMs automatically use a private temporary extraction directory.
+     * storage. Prefer {@link #loadPackaged(File)} where available. Private loading uses a
+     * fresh verified copy per defining loader and holds its lease until process exit.
+     * Later private loads can remove identifiable abandoned copies. Never modify the
+     * directory while any app process is running. Stop all processes before manually
+     * clearing legacy, unmarked cache entries.
+     *
+     * <p>Desktop JVMs automatically use a private temporary extraction directory.
      *
      * @param privateDirectory existing canonical executable directory private to the application
      * @throws NullPointerException if {@code privateDirectory} is null
@@ -146,18 +152,26 @@ public final class NativeLibrary {
                     parent = new File(System.getProperty("java.io.tmpdir")).getAbsoluteFile();
                 }
                 files.validateParent(parent, platform.isAndroid());
-                final File extractionDirectory = files.createDirectory(parent.getCanonicalFile());
-                directory = Optional.of(extractionDirectory);
+                final File extractionDirectory = files.createDirectory(
+                        platform.isAndroid() ? parent : parent.getCanonicalFile());
                 stagedLibrary = new File(extractionDirectory, platform.fileName() + ".part");
-                partial = Optional.of(stagedLibrary);
                 publishedLibrary = new File(extractionDirectory, platform.fileName());
-                library = Optional.of(publishedLibrary);
+                // Private Android copies, even failed stages, are only collected under lease.
+                if (!platform.isAndroid()) {
+                    directory = Optional.of(extractionDirectory);
+                    partial = Optional.of(stagedLibrary);
+                    library = Optional.of(publishedLibrary);
+                }
                 try (final OutputStream output = files.createFile(stagedLibrary)) {
                     verify(input, Optional.of(output), manifest, platform);
                 }
             }
             files.seal(stagedLibrary);
             files.move(stagedLibrary, publishedLibrary);
+            if (platform.isAndroid()) {
+                loadAbsolute(publishedLibrary);
+                return;
+            }
             final Optional<File> ownedDirectory = directory;
             final Optional<File> ownedPartial = partial;
             final Optional<File> ownedLibrary = library;

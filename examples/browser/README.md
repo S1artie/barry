@@ -15,9 +15,13 @@ python3 examples/browser/serve.py --package "$PWD/dist/wasm" --port 8000
 ```
 
 Open <http://127.0.0.1:8000/>, choose an image and click **Scan**. Try another
-image without reloading. The page shows decoded text (or exact hex bytes when
-text is unavailable). An empty result means no reads from that call, not proof
-that the image contains no barcode. Stop the local server with Ctrl-C.
+image without reloading. Each submission has a 5,000 ms budget. The page shows
+all committed reads, even on a partial stop, with geometry in the oriented
+image, exact byte arrays where supplied and `null` for unavailable text. An
+empty result means no reads from that call, not proof that the image contains
+no barcode. Bad images leave a healthy worker reusable. After worker failure,
+click **Scan** to create a fresh worker and submit your selected image;
+nothing is retried automatically. Stop the local server with Ctrl-C.
 
 If you need to build the package, follow the
 [build prerequisites](../../docs/native-build.md#build-prerequisites), then

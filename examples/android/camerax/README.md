@@ -71,9 +71,11 @@ build.
 4. Tap **Stop** to end capture. Leaving the app also stops capture. Tap
    **Start** when you return to resume.
 
-The status shows reads and whether the scan completed or stopped early. A
-partial scan can still contain useful reads. An empty result doesn't prove
-there's no barcode in the frame.
+All families are enabled by default. Changing **Code 39 only** stops capture;
+tap **Start** to use the new selection. The scrollable status shows the frame
+timestamp, completion, stop reason, reads and exact payload bytes where available.
+Quoted empty text is distinct from unavailable text. A partial scan can still
+contain useful reads. An empty result doesn't prove there's no barcode in the frame.
 
 ## Follow one frame
 

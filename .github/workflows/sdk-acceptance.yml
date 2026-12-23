@@ -1,0 +1,159 @@
+# MIT License - see LICENSE file in the project root for details.
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Barry contributors
+name: Detached SDK acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Authorized Docker full build run ID in this repository
+        required: true
+        type: string
+      release:
+        description: Exact version with timestamp, commit and any failure suffix
+        required: true
+        type: string
+      pin:
+        description: Independently trusted SHA-256 of that run's SHA256SUMS
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  RELEASE: ${{ inputs.release }}
+  PIN: ${{ inputs.pin }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-26.04
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - id: select
+        shell: python
+        run: |
+          import json, os, re
+          if not re.fullmatch(r'\d+\.\d+\.\d+-\d{12}-[a-f0-9]{7}(-testsFailed)?', os.environ['RELEASE']):
+              raise SystemExit('Expected an exact Docker snapshot release')
+          if not re.fullmatch('[a-f0-9]{64}', os.environ['PIN']):
+              raise SystemExit('Expected exact lowercase SHA-256 pin')
+          jobs = []
+          def add(host, routes, hardware='desktop'):
+              for route in routes.split():
+                  package = 'python-source' if route.startswith('python-source-') else route.split('-')[0]
+                  name = 'barry-' + package + '-' + os.environ['RELEASE']
+                  name += '.zip' if package == 'xcframework' else '.tar.zst'
+                  jobs.append(dict(host=host, hardware=hardware, route=route, archive=name))
+          for system in ('linux', 'macos', 'windows'):
+              for cpu in ('x86_64', 'arm64'):
+                  host = system + '-' + cpu
+                  add(host, 'native rust java python flutter-desktop')
+                  if system == 'linux' or host == 'macos-arm64':
+                      add(host, 'python-source-host python-source-wheels')
+                  if system == 'macos':
+                      add(host, 'ios xcframework', 'simulator')
+              studio = system + ('-arm64' if system == 'macos' else '-x86_64')
+              add(studio, 'android-studio java-studio', 'studio')
+          for abi in ('arm64-v8a', 'x86_64'):
+              for page in (4096, 16384):
+                  add('linux-x86_64', 'android android-kotlin android-prefab android-camera java-android java-private',
+                      f'art-{abi}-{page}')
+          add('linux-x86_64', 'flutter-android', 'android-arm64')
+          add('macos-arm64', 'flutter-ios', 'simulator')
+          add('linux-x86_64', 'wasm flutter-web-js flutter-web-wasm', 'browser')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              print('matrix=' + json.dumps({'include': jobs}), file=f)
+          with open('requested.json', 'w') as f:
+              json.dump(dict(checksums_sha256=os.environ['PIN'], initial_status='unexecuted', targets=jobs), f)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: acceptance-request
+          path: requested.json
+          if-no-files-found: error
+
+  accept:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    # Disposable authorized images, with prerequisite tools only. No PR trigger, checkout caches or producer workdir.
+    runs-on: [self-hosted, sdk-consumer, '${{ matrix.host }}', '${{ matrix.hardware }}']
+    timeout-minutes: 180
+    steps:
+      - name: Fetch only the independent driver and probes
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/sdk_acceptance.py
+            /tools/sdk_acceptance_routes.py
+            /tools/sdk_acceptance_flutter.mjs
+            /tools/sdk_fixture.py
+            /tools/consumers/ios/build-smoke.sh
+            /tools/consumers/ios/BarrySmoke.swift
+            /tests/browser_sdk_smoke.mjs
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run }}
+          name: barry-distribution-${{ inputs.release }}-SHA256SUMS
+          path: downloads
+          skip-decompress: true
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run }}
+          name: ${{ matrix.archive }}
+          path: downloads
+          skip-decompress: true
+      - name: Prepare non-Barry dependencies, then run offline
+        shell: python
+        env:
+          HOST: ${{ matrix.host }}
+          ROUTE: ${{ matrix.route }}
+          HARDWARE: ${{ matrix.hardware }}
+          ARCHIVE: ${{ matrix.archive }}
+        run: |
+          import json, os, subprocess, sys
+          from pathlib import Path
+          downloads = Path('downloads')
+          report = Path('acceptance.json')
+          args = [sys.executable, '-I', 'tools/sdk_acceptance.py', '--prepare',
+                  '--archive', downloads / os.environ['ARCHIVE'], '--host', os.environ['HOST'],
+                  '--checksums', downloads / ('barry-distribution-' + os.environ['RELEASE'] + '-SHA256SUMS'),
+                  '--pin', os.environ['PIN'], '--route', os.environ['ROUTE'], '--evidence', report]
+          for key in ('DEVICE', 'BROWSER_TOOLS', 'CHROMIUM', 'STUDIO', 'LAUNCHER'):
+              if value := os.getenv('SDK_' + key):
+                  args += ['--' + key.lower().replace('_', '-'), value]
+          hardware = os.environ['HARDWARE']
+          if hardware.startswith('art-'):
+              args += ['--art-target', hardware.removeprefix('art-')]
+          job = subprocess.run(args)
+          if job.returncode:
+              raise SystemExit(job.returncode)
+          data = json.loads(report.read_bytes())
+          if data['status'] != 'passed':
+              raise SystemExit('Missing target success')
+      - name: Retain separate acceptance evidence, including failures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: acceptance-${{ matrix.host }}-${{ matrix.hardware }}-${{ matrix.route }}
+          path: acceptance.json
+          if-no-files-found: error
+
+  gate:
+    needs: [plan, accept]
+    if: always()
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Require every requested consumer job without changing the suite verdict
+        env:
+          PLAN: ${{ needs.plan.result }}
+          ACCEPT: ${{ needs.accept.result }}
+        run: test "$PLAN" = success && test "$ACCEPT" = success

@@ -76,8 +76,21 @@ const result = await scanner.scanGray(gray, width, height, stride, options);
   required policies to read an attached supplement. `itf.minLength` and
   `itf.maxLength` are inclusive digit bounds; omit the maximum for no limit.
   An explicit `maxLength: 0` excludes ITF reads. Neither option gates Find Regions
-  geometry after validation. `dataBar.readLinkedComponent` defaults to `true`;
-  turn it off for primary-only reads without changing Find Regions.
+  geometry after validation. Omit `dataBar.readLinkedComponent` or pass
+  `undefined` (including through a spread) to use the default `true`. Choose
+  `false` for primary-only reads without changing Find Regions. `null`, numbers
+  and strings are invalid even with `GS1_DATABAR` disabled.
+
+A TypeScript settings form can spread an optional selection directly:
+
+```ts
+import type {ScanOptions} from '@slartie/barry';
+
+function dataBarOptions(readLinkedComponent?: boolean): ScanOptions {
+  const settings = {readLinkedComponent};
+  return {symbologies: {enabled: ['GS1_DATABAR'], dataBar: {...settings}}};
+}
+```
 
 ## Pixels, results and two-stage decoding
 
@@ -142,7 +155,11 @@ text:
 | `OWNER_FAILED` | Discard stale deliveries and dispose of the failed owner. Start fresh only on request; don't automatically replay an image. |
 
 Unclassified errors return `undefined`. `scanner.status` distinguishes open,
-closing, closed and failed.
+closing, closed and failed. In the extracted SDK demo, a failed worker stops
+the camera, releases tracks and disables new submissions. **Restart scanner**
+opens a fresh worker in the same mode without replaying anything. Choose
+another image or explicitly start the camera. A bad image or denied camera
+permission does not require restarting a healthy worker.
 
 ## Deploy a bundled or threaded app
 
@@ -178,7 +195,11 @@ cached there: fix the cause and use a fresh realm.
 Prefer the worker factory for threads. Direct threaded use needs a dedicated
 owner Worker and a parent-serviced `fatalPort`. The parent must listen on each
 transferred `barry-helper-port` and terminate the owner/helper subtree on any
-`barry-helper-fatal`. Close all direct owners before `closeThreadPool()`.
+`barry-helper-fatal`. Close the parent's ports on teardown. Close all direct
+owners before `closeThreadPool()`. This is terminal in either mode, even if
+called before `init()`. During startup it rejects pending initialization with
+`CLOSED` immediately; imports and Wasm compilation may finish later but cannot
+publish an owner. Repeating shutdown is harmless. To restart, use a fresh realm.
 See the [declarations](../src/wasm/js/index.d.ts) for the full contract.
 
 ## Portable browser provisioning and authentication

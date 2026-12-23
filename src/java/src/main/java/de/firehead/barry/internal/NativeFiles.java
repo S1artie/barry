@@ -11,14 +11,13 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * Provides platform-specific private-file operations without linking Android APIs.
  *
  * <p>Backends fail closed when secure creation is unavailable. Returned streams belong to the
- * caller and must be closed before sealing or publication. This abstraction neither retains
- * paths nor cleans up extraction trees managed by the caller.
+ * caller and must be closed before sealing or publication. Desktop cleanup belongs to the
+ * caller; Android private extraction retains a process lease and collects abandoned copies.
  */
 public abstract class NativeFiles {
     /**
@@ -59,7 +58,7 @@ public abstract class NativeFiles {
      * Creates a fresh owner-private extraction directory beneath the parent.
      *
      * @param parent validated extraction parent
-     * @return new directory whose cleanup belongs to the caller
+     * @return new directory; Android reclamation is managed by the backend
      * @throws IOException if secure creation fails
      */
     public abstract File createDirectory(final File parent) throws IOException;
@@ -111,16 +110,22 @@ public abstract class NativeFiles {
             throw new IOException("Native path must be absolute, canonical, and free of symlinks: " + file);
     }
 
-    private static final class AndroidFiles extends NativeFiles {
+    private static final class AndroidFiles extends NativeFiles implements AndroidExtraction.Storage {
         private final Class<?> os;
         private final Class<?> constants;
+        // Linux UAPI value on both supported 64-bit Android ABIs. The OsConstants field
+        // was only made public at API 27; the kernel flag is required even on API 24.
+        private static final int CLOSE_ON_EXEC = 02000000;
+        private final AndroidExtraction extraction;
         AndroidFiles() throws IOException {
             try {
                 os = Class.forName("android.system.Os");
                 constants = Class.forName("android.system.OsConstants");
+                extraction = new AndroidExtraction(this, ((Number) call("getuid", new Class<?>[0])).longValue(),
+                        ((Number) call("getpid", new Class<?>[0])).longValue());
             } catch (final ReflectiveOperationException e) { throw new IOException("Android system filesystem API unavailable", e); }
         }
-        private Object call(final String name, final Class<?>[] types, Object... args) throws IOException {
+        private Object call(final String name, final Class<?>[] types, final Object... args) throws IOException {
             try { return os.getMethod(name, types).invoke(null, args); }
             catch (final ReflectiveOperationException e) {
                 final Throwable cause = e instanceof InvocationTargetException ? ((InvocationTargetException) e).getCause() : e;
@@ -136,35 +141,57 @@ public abstract class NativeFiles {
             catch (final ReflectiveOperationException e) { throw new IOException("Missing Android stat " + name, e); }
         }
         private Object stat(final File file, final int type) throws IOException {
-            canonical(file);
             final Object stat = call("lstat", new Class<?>[]{String.class}, file.getPath());
             if ((field(stat, "st_mode") & constant("S_IFMT")) != type)
                 throw new IOException("Unexpected native file type (symlinks forbidden): " + file);
+            canonical(file);
             return stat;
         }
         /** {@inheritDoc} */
         @Override
         public void validateParent(final File parent, final boolean applicationPrivate) throws IOException {
             final Object stat = stat(parent, constant("S_IFDIR"));
-            if (applicationPrivate && ((field(stat, "st_mode") & 0077) != 0
+            if (applicationPrivate && ((field(stat, "st_mode") & 07777) != 0700
                     || field(stat, "st_uid") != ((Number) call("getuid", new Class<?>[0])).longValue()))
                 throw new IOException("Android extraction requires an application-owned mode0700 directory: " + parent);
         }
         /** {@inheritDoc} */
         @Override
         public File createDirectory(final File parent) throws IOException {
-            final File directory = new File(parent, "barry-" + UUID.randomUUID().toString());
-            call("mkdir", new Class<?>[]{String.class, int.class}, directory.getPath(), 0700);
-            validateParent(directory, true);
-            return directory;
+            return extraction.createDirectory(parent);
         }
         /** {@inheritDoc} */
         @Override
         public OutputStream createFile(final File file) throws IOException {
-            final int flags = constant("O_WRONLY") | constant("O_CREAT") | constant("O_EXCL")
-                    | constant("O_NOFOLLOW") | constant("O_CLOEXEC");
-            final FileDescriptor fd = (FileDescriptor) call("open", new Class<?>[]{String.class, int.class, int.class}, file.getPath(), flags, 0600);
+            return extraction.stage(file);
+        }
+        private AndroidExtraction.Stat identity(final Object stat) throws IOException {
+            return new AndroidExtraction.Stat(field(stat, "st_dev"), field(stat, "st_ino"),
+                    field(stat, "st_uid"), field(stat, "st_mode"), field(stat, "st_nlink"),
+                    field(stat, "st_size"));
+        }
+        /** {@inheritDoc} */
+        @Override
+        public AndroidExtraction.Stat lstat(final File file) throws IOException {
+            return identity(call("lstat", new Class<?>[]{String.class}, file.getPath()));
+        }
+        /** {@inheritDoc} */
+        @Override
+        public void mkdir(final File directory) throws IOException {
+            call("mkdir", new Class<?>[]{String.class, int.class}, directory.getPath(), 0700);
+        }
+        /** {@inheritDoc} */
+        @Override
+        public FileOutputStream open(final File file, final Optional<AndroidExtraction.Stat> existing)
+                throws IOException {
+            final int flags = constant("O_WRONLY") | constant("O_NONBLOCK") | constant("O_NOFOLLOW")
+                    | CLOSE_ON_EXEC | (existing.isPresent() ? 0 : constant("O_CREAT") | constant("O_EXCL"));
+            final FileDescriptor fd = (FileDescriptor) call("open",
+                    new Class<?>[]{String.class, int.class, int.class}, file.getPath(), flags, 0600);
             try {
+                final AndroidExtraction.Stat opened = identity(call("fstat", new Class<?>[]{FileDescriptor.class}, fd));
+                opened.requireSame(lstat(file));
+                if (existing.isPresent()) existing.get().requireSame(opened);
                 // Android's FileOutputStream(fd) borrows, rather than owns, fd.
                 return new FileOutputStream(fd) {
                     private boolean closed;
@@ -187,7 +214,7 @@ public abstract class NativeFiles {
                         if (failure.isPresent()) throw failure.get();
                     }
                 };
-            } catch (RuntimeException | Error failure) {
+            } catch (final IOException | RuntimeException | Error failure) {
                 try { call("close", new Class<?>[]{FileDescriptor.class}, fd); }
                 catch (final IOException cleanup) { failure.addSuppressed(cleanup); }
                 throw failure;
@@ -196,13 +223,16 @@ public abstract class NativeFiles {
         /** {@inheritDoc} */
         @Override
         public void seal(final File file) throws IOException {
+            extraction.validatePayload(file, false);
             call("chmod", new Class<?>[]{String.class, int.class}, file.getPath(), 0400);
         }
         /** {@inheritDoc} */
         @Override
         public void move(final File source, final File destination) throws IOException {
+            extraction.validatePayload(source, true);
             if (destination.exists()) throw new IOException("Refusing existing native destination: " + destination);
             call("rename", new Class<?>[]{String.class, String.class}, source.getPath(), destination.getPath());
+            extraction.validatePayload(destination, true);
         }
         /** {@inheritDoc} */
         @Override

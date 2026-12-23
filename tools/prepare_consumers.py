@@ -41,7 +41,7 @@ _EXECUTION_SOURCES = tuple(ROOT / "tools" / name for name in (
     "generated_conformance.py", "generated_benchmark.py",
     "browser_runtime.py", "browser_process_consumer.mjs", "browser_runtime_pins.json",
     "macos_process_table.py", "native-provision.json", "native_build.py", "native_tools.py",
-    "native_audit.py", "artifact_readme.py", "product_versions.py"))
+    "native_audit.py", "artifact_readme.py", "sdk_contract.py", "sdk_native.py", "product_versions.py"))
 _IMPORT_SOURCE_IDENTITIES = {
     path.relative_to(ROOT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
     for path in (*_EXECUTION_SOURCES, *(ROOT / "src/python/src/barry").glob("*.py"),

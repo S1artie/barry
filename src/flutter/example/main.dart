@@ -32,15 +32,15 @@ void main() {
 Future<String> _scanExample() async {
   final scanner = await BarryScanner.open();
   try {
-    final result = await scanner.scanGray(
-      _code39Frame(),
-      options: ScanOptions(
-        symbologies: SymbologySelection(enabled: {Symbology.code39}),
-      ),
-    );
-    final reads = result.barcodes.map((barcode) => 'Code 39: ${barcode.text}');
+    final result = await scanner.scanGray(_code39Frame());
+    final reads = result.barcodes.map((barcode) {
+      final name = barcode.symbology == Symbology.code39
+          ? 'Code 39'
+          : barcode.symbology.name;
+      return '$name: ${barcode.text ?? barcode.payloadBytes}';
+    });
     return [
-      if (result.barcodes.isEmpty) 'No barcode read.',
+      if (result.complete && result.barcodes.isEmpty) 'No barcode read.',
       ...reads,
       if (!result.complete) 'Stopped early: ${result.stopReason.name}',
     ].join('\n');

@@ -10,6 +10,7 @@ consistency evidence, not publisher signatures or runtime qualification.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -39,7 +40,8 @@ def source_paths():
     sources.update(ROOT / name for name in (
         "tools/llvm_lipo.py", "tools/native_host_dependencies.py", "tools/native_test_fixtures.py",
         "tools/desktop_linux_licenses.py", "tools/desktop_macos_licenses.py",
-        "tools/artifact_readme.py", "tools/indexed_notices.py", "tools/release_version.py", "tools/product_versions.py"))
+        "tools/artifact_readme.py", "tools/sdk_contract.py", "tools/sdk_native.py",
+        "tools/indexed_notices.py", "tools/release_version.py", "tools/product_versions.py"))
     if (ROOT / "LICENSE").is_file():
         sources.add(ROOT / "LICENSE")
     sources.update(p for p in proof.files(ROOT / "src/rust/src", {".rs"})
@@ -512,29 +514,24 @@ def validate_archive(path, source):
         raise ValueError("XCFramework release archive is incomplete")
 
 
-def write_archive_members(archive, base, paths, *, link_root=None, preserve_modes=False, store_hardlinks=True):
+def write_archive_members(archive, base, paths, *, preserve_modes=False, store_hardlinks=True,
+                          archive_names: Mapping[Path, str] | None = None):
     """Write sorted, deterministic PAX members to an already-open tar."""
-    if link_root is not None:
-        link_root = link_root.resolve(strict=True)
     for path in sorted(paths):
-        symlink = path.is_symlink()
-        if symlink:
-            if link_root is None:
-                raise ValueError("symlink in XCFramework archive")
-            target = Path(os.readlink(path))
-            if target.is_absolute() or not path.resolve(strict=True).is_relative_to(link_root):
-                raise ValueError("archive symlink escapes the bundle")
-        info = archive.gettarinfo(str(path), path.relative_to(base).as_posix())
+        if path.is_symlink():
+            raise ValueError(f"symlink in archive: {path}")
+        name = path.relative_to(base).as_posix()
+        info = archive.gettarinfo(str(path), name if archive_names is None else archive_names.get(path, name))
         if not store_hardlinks:
             archive.inodes.clear()
-        if info is None or not (info.isreg() or info.isdir() or info.issym() or info.islnk()):
+        if info is None or not (info.isreg() or info.isdir() or info.islnk()):
             raise ValueError(f"unsupported archive member: {path}")
         info.uid = info.gid = info.mtime = 0
         info.uname = info.gname = ""
-        if preserve_modes and not symlink:
+        if preserve_modes:
             info.mode &= 0o777
         else:
-            info.mode = 0o777 if symlink else 0o755 if path.is_dir() or path.stat().st_mode & 0o111 else 0o644
+            info.mode = 0o755 if info.isdir() or info.mode & 0o111 else 0o644
         if info.isreg():
             with path.open("rb") as stream:
                 archive.addfile(info, stream)
@@ -542,21 +539,16 @@ def write_archive_members(archive, base, paths, *, link_root=None, preserve_mode
             archive.addfile(info)
 
 
-def reproducible_archive(source, destination, *, allow_internal_symlinks=False, preserve_modes=False,
-                         contents_only=False):
-    """Archive deterministically as gzip, optionally retaining bounded desktop links."""
+def reproducible_archive(source, destination):
+    """Write a deterministic gzip tarball rooted at the XCFramework directory."""
     from itertools import chain
     import gzip
 
     source = Path(source)
     source.resolve(strict=True)
-    paths = source.rglob("*")
-    if not contents_only:
-        paths = chain((source,), paths)
+    paths = chain((source,), source.rglob("*"))
     with destination.open("xb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as compressed, tarfile.open(fileobj=compressed, mode="w", format=tarfile.PAX_FORMAT) as archive:
-        write_archive_members(archive, source if contents_only else source.parent, paths,
-                              link_root=source if allow_internal_symlinks else None,
-                              preserve_modes=preserve_modes)
+        write_archive_members(archive, source.parent, paths)
 
 
 class NativeBuild:

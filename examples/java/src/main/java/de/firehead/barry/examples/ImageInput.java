@@ -37,13 +37,22 @@ final class ImageInput {
             this.pixels = pixels;
         }
 
-        /** @return normalized width in pixels */
+        /**
+         * Width after applying image orientation.
+         * @return normalized width in pixels
+         */
         int getWidth() { return width; }
 
-        /** @return normalized height in pixels */
+        /**
+         * Height after applying image orientation.
+         * @return normalized height in pixels
+         */
         int getHeight() { return height; }
 
-        /** @return call-confined borrowed pixels, not a defensive copy */
+        /**
+         * Borrow the grayscale raster for the synchronous scan.
+         * @return call-confined borrowed pixels, not a defensive copy
+         */
         byte[] getPixels() { return pixels; }
     }
 
@@ -100,7 +109,7 @@ final class ImageInput {
     }
 
     /**
-     * Ports the public Swing normalizer's white-alpha/luma policy and all eight EXIF mappings.
+     * Composites over white and writes oriented luminance using all eight EXIF mappings.
      * @param image first decoded frame, converted row-wise through default sRGB8
      * @param orientation validated EXIF transform in {@code 1..8}
      * @return original-resolution oriented grayscale, without another RGBA or display raster

@@ -8,7 +8,7 @@ wheel with its bundled native library, or a complete deployed browser asset tree
 the selected product's notices. The toolchains below are for **producing** the
 library, not prerequisites for opening a scanner from a built artifact.
 
-Run commands from this public repository root. `tools/build.py` is the single meta-build entrypoint; Cargo/cargo-zigbuild, Maven and PyInstaller remain its delegated build tools, not competing full-build systems. Builds never search a parent workspace or provision unrelated dependencies. For direct-host builds, the sole automatic setup exception is the pinned NDK and its package-required agreement when Android native products are selected. Source installation, other explicit provisioning, product builds and functional tests remain separate direct-host actions. Source build success, binary inspection and actual runtime scanning are separate evidence. **Independent teaching examples are never compiled by `build.py`, including `--target all`; see [their index](../examples/README.md).** Full-build protocol/regression consumers live under `tools/consumers/`.
+Run commands from this public repository root. `tools/build.py` is the single meta-build entrypoint; Cargo/cargo-zigbuild and Maven are delegated build tools, not competing full-build systems. Builds never search a parent workspace or provision unrelated dependencies. For direct-host builds, the sole automatic setup exception is the pinned NDK and its package-required agreement when Android native products are selected. Source installation, other explicit provisioning, product builds and functional tests remain separate direct-host actions. Source build success, binary inspection and actual runtime scanning are separate evidence. **Independent teaching examples are never compiled by `build.py`, including `--target all`; see [their index](../examples/README.md).** Full-build protocol/regression consumers live under `tools/consumers/`.
 
 - [Build prerequisites](#build-prerequisites)
 - [Setup and complete build](#setup-and-complete-build)
@@ -39,10 +39,18 @@ EAN/UPC supplement Ignore, no ITF digit bounds. All words are validated
 even with the corresponding parent disabled. A zero child mask excludes that
 family from work without changing the submitted selection.
 
-`BarryBarcode` has a 42,632-byte stride on supported 64-bit targets. The 40-byte `BarryQRInfo` has its
+Include [barry.h](../bindings/c/barry.h) in C11 or C++17 with the target's
+default packing. End any reduced `#pragma pack` scope first and remove `/Zp4`
+or `-fpack-struct`. The header checks public layouts without changing your
+packing state. A runtime version check cannot detect an undersized array.
+`BarryBarcode` has 8-byte alignment and a 42,632-byte stride on the supported
+64-bit targets. The 40-byte `BarryQRInfo` has its
 physical `subtype` at offset 36, separate from version, level and mask. Native
 level code `4` means `DETECTION_ONLY` (M1 only). `barry_barcode_pdf417()`
 selects the `PDF417` arm for Full (variant 1), Compact (2) and Micro (3).
+`barry_barcode_aztec()` returns null for null or non-Aztec input. Its pointer
+borrows the active detail from your record, not from the scanner. Keep that
+record alive and unchanged until you finish using the pointer.
 `barry_barcode_data_bar()` exposes the observed DataBar layout, not a request
 subtype. `barry_barcode_ean_upc()` and `barry_barcode_itf()` expose the
 retail and ITF arms. `barry_barcode_han_xin()` checks the Han Xin-only counted
@@ -72,6 +80,15 @@ The first eight products include C ABI16 and JNI12 in each shared library, witho
 
 Linux worktrees and tool caches require a case-sensitive filesystem. When running Linux under Docker on macOS, use a Docker volume rather than a case-insensitive APFS bind mount: the Linux NDK contains distinct `xt_RATEEST.h` and `xt_rateest.h` headers. Do not drop or rename either file to make extraction succeed.
 
+Fresh tool extraction on a Linux **producer** also needs libc `renameat2`
+(normally glibc 2.28+ or a backport), a kernel permitting it and a cache
+filesystem supporting `RENAME_NOREPLACE`. Setup probes exclusive publication
+before downloading tools. On failure, use a compatible host and filesystem,
+or authenticate already installed tools with `--scope <scope> --record`.
+A conflicting install is a separate error: preserve it and select a fresh
+destination. This is not a new binary runtime floor: Linux consumers still
+need glibc 2.17+. Quote source, virtualenv and cache paths containing spaces.
+
 ## Maintained Docker full build
 
 The root `Dockerfile` is an additive public-only Ubuntu26.04 route, not a
@@ -79,10 +96,9 @@ replacement build graph. It calls the same selected-venv
 `tools/build.py --target all`; direct-host provisioning and smaller targets
 below remain unchanged. Each native producer builds all eight JNI/native
 platforms and the three iOS slices, Java JARs, Android AAR, both browser modes,
-Python wheels and sdist, Swing and Flutter. The six Rust/C/C++ desktop product
-variants span macOS, Linux and Windows; only the frozen Qt app is Linux
-producer-local. This route does not build a frozen macOS app or independent
-examples, and does not set up mobile application SDKs or Gradle.
+Python wheels and sdist, and the Flutter package. The six Rust/C/C++ desktop
+product variants span macOS, Linux and Windows. This route does not build
+independent examples or set up mobile application SDKs or Gradle.
 
 ### Build and install into this checkout
 
@@ -120,15 +136,16 @@ images or caches. Allow worker disk space for the temporary provisioned image
 and the full build.
 
 On success, `dist/` contains the selected products, `README.md`, `LICENSE`,
-`publication.json` and `barry-distribution-<version>.tar.zst`, plus any report
-history in `dist/tests/`. Under the normal build/clean lock, the importer
-verifies both archives, checks the exact selection against the host checkout's
-source and Cargo configuration, and verifies the report when tests were requested.
+`publication.json`, and the individual downloads in `dist/packages/`, plus any
+report history in `dist/tests/`. Under the normal build/clean lock, the importer
+verifies the package set against the raw proof transport, checks the selection
+against the host checkout's source and Cargo configuration, and verifies the
+standalone HTML report when tests were requested.
 It installs the proof generation at its original ID in `build/releases/` and
 commits the selection by publishing `dist/publication.json` last. A conflicting
 generation or test-run ID, or an incompatible checkout/configuration, fails
 without replacing the previous selection. Errors before commit restore the old
-products and reports; if restoration itself fails, the error names the preserved
+products, downloads and reports; if restoration itself fails, the error names the preserved
 backup. Container builds preserve prior report history; save anything else you
 want to keep from the old `dist/` before a successful replacement. The raw
 archive is temporary on this route.
@@ -217,12 +234,7 @@ run in the second container with `--network=none`, including on ARM64.
 OS installation and namespace registration are image-only administrator work.
 All public pip/provision/build/test/export commands use UID/GID10001,
 `HOME=/home/barry` and the selected `.venv/bin/python`. Ubuntu owns Python3.14,
-Node22/npm and JDK17; there is no Python patch pin. The existing official HTTPS
-resolver must admit the running canonical final CPython >=3.12.0 and retain its
-exact schema2 metadata/source identity; wheel/freezer support is independently
-required. `/usr/share/doc/python3.14-minimal/copyright` supplies distro Python
-notice custody. Dpkg state, package copyrights and common-license texts remain
-available; no new Docker-specific Python resolver bypasses existing checks.
+Node22/npm and JDK17; there is no Python patch pin.
 
 The no-recommends OS install explicitly includes `libatk-wrapper-java-jni`:
 Ubuntu's JDK runtime inventory contains the accessibility bridge symlink, whose
@@ -231,7 +243,7 @@ remain errors; the container does not relax the Java inventory.
 
 The common root setup installs browser OS libraries through the maintained
 locked Playwright CLI in disposable storage. `environment` explicitly installs
-the editable Python distributions and complete native/browser closure, then
+the editable Python library and complete native/browser closure, then
 records it. Only `developer` adds the documented ML and independent reader
 dependencies during online preparation; installation errors are setup errors,
 not test results. `provision` explicitly refreshes current-worker/kernel browser
@@ -249,9 +261,8 @@ so kernel custody and tests cannot be satisfied by old layers. Cache only
 same-architecture environment layers, never mounted/shared venvs, node_modules,
 tools or receipts across architectures. The usable `base` and `environment`
 targets finish as barry. A deliberate OS refresh invalidates `base-common`,
-`base-ARCH` and all downstream stages. Python runtime/source-pack drift or a
-schema1 pack requires a fresh `environment-ARCH` rebuild, preserving the old
-layers/packs; do not rewrite a pack to fit the interpreter.
+`base-ARCH` and all downstream stages. Refresh the `environment-ARCH` layer
+when the Python environment changes.
 Podman provisions anew for every invocation; only the shared base can be cached.
 
 During `base-common` setup, the administrator installs native `llvm-23`
@@ -263,7 +274,7 @@ For these explicit refreshes, replace the build command's cache filter (with
 `ARCH=amd64` or `ARCH=arm64` matching its native worker):
 
 ```sh
-# Fresh Python acquisition pack/environment, preserving old cached layers:
+# Fresh Python environment, preserving old cached layers:
 --no-cache-filter "environment-$ARCH,provision-$ARCH,build-$ARCH"
 # Deliberate OS package refresh, then rebuild every architecture-specific phase:
 --no-cache-filter "base-common,base-$ARCH,environment-$ARCH,provision-$ARCH,build-$ARCH"
@@ -296,77 +307,169 @@ For direct Buildx, pass a JSON selector array, for example
 `--build-arg 'TEST_SUITES_JSON=["all"]'`; omitting it is equivalent to `[]`.
 Keep the matching native builder/platform, its ARM-only entitlement where
 applicable, and the two-stage cache filter from the commands above.
-The default `artifacts` target exports only the release archive pair and fails
-if a requested suite prevents release export. To retrieve detached reports,
-use `--target delivery` instead: it exports the archive pair alone for build-only,
-the pair plus `tests/` for a passing suite, or `tests/` alone for a failed suite
-or suite error. A successful `delivery` transport is **not** a passing verdict;
-use the checkout installer (`tools/build.py --docker` or `--podman`) for automatic
-verification and the suite's exit status. No target reruns tests to gate a release.
-The wrapper's opt-in `--snapshot-output DIR` uses verified archive transport
-even after a completed failed suite. It retains only the consumer archive and
-detached diagnostics, without installing a release. Direct `--target artifacts`
-does not accept snapshot mode.
+Match the output to the route and suite verdict:
 
-The version of both archives comes from the authenticated publication:
+| Outcome | Buildx `--target artifacts` | Buildx `--target delivery` | Verified checkout install | Detached `--snapshot-output DIR` |
+| --- | --- | --- | --- | --- |
+| Build only | 9 SDK tarballs, SwiftPM ZIP, overview and SHA-256 list, flat | `packages/` and internal raw transport | Products and `dist/packages/`; no new report | Requires a suite |
+| Suite passes (0) | Same 12 files plus HTML report | `packages/`, internal raw transport and `tests/` | Products, `dist/packages/` and `dist/tests/<run-id>/` | `DIR/packages/` and `DIR/tests/<run-id>/` |
+| Suite fails (1) | No release export | `tests/` only, unless snapshot mode also requested | New diagnostics only | Verified `DIR/packages/` marked `-testsFailed`, plus `DIR/tests/<run-id>/` |
+| Suite error or incomplete (2) | No release export | `tests/` only | New diagnostics only | `DIR/tests/<run-id>/` only |
 
-| Download | Contents |
-| --- | --- |
-| `barry-distribution-<version>.tar.zst` | Selected products, `README.md` and `LICENSE` at archive root; also `test-results.html` at the root when a suite passes. No root `publication.json`. |
-| `barry-distribution-raw-<version>.tar.zst` | Selected products, `README.md`, `LICENSE` and `publication.json` under `dist/`; the single generation under `build/releases/<generation>/`, with both Wasm proof trees and matching `README.md`, `LICENSE` and `publication.json`; and `build/container-build.json`. No enclosing checkout directory. |
+`--target artifacts` rejects snapshot mode. A successful `delivery` transport is
+**not** a passing verdict. Use `tools/build.py --docker` or `--podman` for automatic
+verification and the original suite exit status. No target reruns tests to gate
+a release. Detached snapshots never install a release.
 
-The root `LICENSE` in the consumer archive and `dist/LICENSE` in the raw archive
-both match the checkout grant.
-Barry source code and binaries are MIT-licensed; bundled third-party components
-retain their own licenses and notices.
+Start with `barry-distribution-<version>-README.md`. It links the exact
+`barry-<id>-<version>.tar.zst` downloads and, for tested sets, the standalone
+`barry-distribution-<version>-test-results.html`. The version comes from the
+authenticated publication. Choose `rust` for the Cargo source crate and prebuilt Rust libraries,
+`python` for runtime wheels, or `native` for C and C++ examples, CMake targets,
+libraries, headers and the shared C self-test. Each desktop download covers all six macOS, Linux and Windows process
+ABIs (`x86_64` and `arm64`). Inside the archive, choose the consuming process
+ABI, including under OS translation, rather than the machine's architecture.
+The six integration and source downloads remain separate: `android`, `ios`,
+`java`, `wasm`, `flutter` and `python-source`.
+Consumer tarballs omit producer receipts, linker logs and unpacked
+`notices/toolchains/` trees.
+The static C and C++ regression executables stay with the standalone Rust
+product. Each opaque wheel, JAR, AAR, crate and sdist retains its original bytes.
+Keep the applicable licenses and notices, including those inside dependencies.
 
-The raw archive's `build/container-build.json` uses schema 2 and records the
+The overview measures each archive in bytes; expanded sizes are regular-file
+totals, not filesystem allocation or build space. Use the root `README.md`
+for prerequisites and the first scan. `REFERENCE.md` covers integration,
+independent result lifetimes, format limits, deployment and upgrades.
+After the known-answer check, try your own files and the different-sized
+frames in `examples/cases/`. Expected values in `examples/cases.json` are
+for comparison **after** scanning, never recognition hints.
+
+Use the Java SDK's thin application and one runtime instead of a protocol
+launcher. For the protocol self-test, use the standalone Java build:
+keep `java/barry-consumers.jar` with `java/lib/barry-all-<version>.jar`.
+The internal raw transport retains both; the Java SDK contains neither.
+Use the Android kit for the AAR, not alongside a Barry JAR. Stage application
+license assets under `assets/barry/`, not `assets/barry-licenses/`.
+
+The Rust download includes one Cargo-generated `rust/barry-<version>.crate`.
+Extract it with `tar -xzf` and use the extracted directory as a Cargo `path`
+dependency with `default-features = false`. Cargo builds Barry for your
+target; the included `.rlib`s are for direct linking instead.
+
+The `barry-consumer` Rust protocol and regression executable is available in
+standalone builds and the internal raw transport, not in the Rust download.
+
+The Android tarball keeps the AAR under `android/` and both standalone ABI
+trees under `android/native/`, without a duplicate top-level `native/` tree.
+The iOS kit contains the expanded framework once. The single-root
+`barry-xcframework-<version>.zip` is the alternative SwiftPM URL download;
+its listed SHA-256 is also the `swift package compute-checksum` value. The
+standalone native build retains the separate slices and framework gzip.
+
+The Flutter SDK uses `flutter/LICENSE` as its sole Barry grant. Its compact
+`flutter/THIRD-PARTY-NOTICES.txt` carries the applicable third-party terms;
+the full build and registry retain the source inventories. Preserve mandatory
+source headers and expose the bundled terms with the application. Do not copy
+individual web assets from the other package: the entry point, asset directory
+hash and pubspec are specific to this view. A changed or unmapped component
+requires a new review before export. This does not resolve Apple rights.
+
+The internal `barry-distribution-raw-<version>.tar.zst` transport is not a
+consumer download. Its `build/container-build.json` uses schema 3 and records the
 actual `host`, exact `publication_sha256`, requested `suites` array,
-`attempt_sha256` (null for build-only), and `qualification:false`. The
+`attempt_sha256` (null for build-only), `qualification:false`, and the reviewed
+`flutter_obligations` mapping. The installer recomputes that mapping from the
+raw products and rejects mismatched terms, exclusions or origins. The
 staged release is still authenticated in a fresh process with staged tools and
 custody before export. The raw archive contains no test reports. It
 contains the proof closure, not a source or test replay workspace: it excludes
-the checkout, installed tools, caches and logs. Product notices remain included,
-and the frozen Qt GUI matches the producer's Linux architecture. Keep downloads
-from different producers separate rather than merging their products.
+the checkout, installed tools, caches and logs. The complete staged product
+notices remain in this internal transport.
+Keep downloads from different producers separate rather than merging their products.
 
-For product-only consumption of a download from a trusted source, extract the
-product archive into a new directory and read its `README.md`:
+### Verify and extract an SDK
+
+The 12-file build-only set is **untested**. Each archive identifies the exact
+publication and original suite verdict. A failed snapshot is never a release.
+The versioned `barry-distribution-<version>-SHA256SUMS` lists every other file
+once, including the overview and any report. From a complete download run
+`sha256sum -c "$sums"` (macOS: `shasum -a 256 -c "$sums"`), where `sums` names
+that list. For a single SDK or the SwiftPM ZIP, use the matching overview's
+**Verify before extraction** block from a trusted source. Set `archive` to its
+exact basename. Both blocks require one exact row and compare the entire digest
+before extraction. You need no sibling SDKs. A list from the same untrusted
+server is not authentication: use a trusted channel or a pinned signature.
+
+Ordinary builds do not sign. Only an authorized operator with an independently
+selected key may sign the final list with OpenSSH 8.2+; put `sig` outside the
+download directory. Verify **before** checking the hashes. Pin the public key's
+fingerprint independently; create `/trusted/allowed_signers` from that public key
+as `barry-release ssh-ed25519 <base64-public-key>`, never from the signature.
 
 ```sh
-archive=/absolute/path/to/barry-distribution-VERSION.tar.zst  # use the delivered version
-extracted=$(mktemp -d)
-tar --zstd -xpf "$archive" -C "$extracted"
+python3 tools/sign_downloads.py sign "$sums" --key /secure/release --signature "$sig"
+python3 tools/sign_downloads.py verify "$sums" --allowed-signers /trusted/allowed_signers --signature "$sig"
+# Equivalent consumer verification without a checkout:
+ssh-keygen -Y verify -f /trusted/allowed_signers -I barry-release -n barry-downloads -s "$sig" < "$sums"
 ```
+
+Run the whole block from a private downloads directory; set `sig` to the
+detached signature path if using a signature. Stop on any error. Use a new
+destination for each extraction. Snapshot suffixes apply to download names,
+not the `barry-<id>-<version>/` folders inside. The POSIX commands use awk,
+`sha256sum` or `shasum`, and `zstd` plus tar to preserve SDK modes. On Windows,
+use PowerShell 7.4+ with 7-Zip 24.09+ on PATH. The optional `makeZip` step
+creates a local Windows ZIP and checks its round trip against the original,
+including hidden members. It is not a release artifact or a POSIX transport.
+For graphical extraction, first run the verification block with an empty
+`dest`, then extract the Zstandard layer and the entire tar into separate
+fresh directories. Never merge with a previous extraction.
+
+Before running examples or creating any build state, enter the newly verified
+versioned folder. See `VERIFY.md` for optional inventory checks:
+
+- macOS/Linux: `sh verify.sh` (Perl 5.16+ with core JSON::PP and Digest::SHA).
+- Windows: `pwsh -NoProfile -File ./verify.ps1` (PowerShell 7.4+).
+- Python 3.11+: `python3 -I -B verify.py` (Windows `py -3 -I -B verify.py`).
+
+To check a different tree, run one of these commands **from a fresh trusted
+extraction**, adding the absolute path of the other versioned folder as its
+only argument. The checker compares that tree's manifest with the trusted
+one before checking the inventory. Do not execute code from the other tree.
+Open `README.md` for installation; `examples/` contains first-scan instructions
+and a Code 39 `BARRY` frame in raw and PNG forms.
+
+`MANIFEST.json` schema 1 contains `package`, `version`, `producer`,
+`publication_sha256`, `suites`, `run_id` (null if untested), `status`
+(`untested`, `passed` or `failed`) and `files`, sorted by root-relative path.
+Each file or directory records `kind` and numeric POSIX `mode`; files add
+`size` and `sha256`. No links are permitted. Windows does not check POSIX
+modes. The manifest excludes itself; the outer digest covers it. The framework's
+`SDK-BUILD.json` carries the same identity and verdict without the SDK inventory.
 
 Product-only extraction does not install a verified workspace selection. Do
 not extract raw over an existing checkout. Workspace installation and CI
-compare the consumer archive's products to raw `dist/` minus `dist/publication.json`,
-verify the root HTML against the detached attempt when a suite was requested,
+compare every archive to its exact raw product mapping, verify the package
+guides and overview, verify any standalone HTML against the detached attempt,
 and authenticate the raw proof closure and license before selecting it.
 
 Receipts are unsigned consistency evidence, not publisher signatures. Full
-native acceptance additionally consumes the wheel/C self-test and displayed
-frozen GUI on the matching native base/environment without producer tool
-installations; merely configuring Docker is not that evidence. Preserve the
-GUI's unchanged schema2 `notices/upstream/manifest.json`, installed exact Python
-version, required versions, resolved pins and adjacent metadata. This output is
-not the full loadable source-acquisition pack and does not claim source archives
-were shipped or acquired merely from retrieval instructions.
+native acceptance additionally consumes the wheel and C self-test on the
+matching native base/environment without producer tool installations;
+merely configuring Docker is not that evidence.
 
 The `Docker full build` workflow uses one native x86_64 `ubuntu-26.04` runner
 for PRs, pushes to any branch except `gh-pages`, and manual dispatch. It runs
 `tools/build.py --docker --suite all-small --snapshot-output DIR`, which runs
 the unit, generated-data, and integration tests with reduced decoder smoke.
-The workflow uploads the consumer snapshot on a passing or failed suite, with
-the compact UTC timestamp and short commit hash in both names and `-testsFailed`
-on failure. It uploads diagnostics alone on an incomplete suite, then enforces
-the original verdict.
+The workflow uploads each of the 13 snapshot files separately for a passing
+or completed failed suite. Every basename includes the compact UTC timestamp
+and short commit hash, plus `-testsFailed` on failure. It uploads diagnostics
+alone on an incomplete suite, then enforces the original verdict.
 The existing manual authorized-input direct-host and Linux-to-Apple consumers
-remain unchanged. Distro ownership
-and upstream notice packs do **not** clear Apple declaration rights or
-Qt/PySide/FFmpeg corresponding-source/replacement obligations; all
-[licensing holds](#licensing-and-authorization-boundaries) still apply.
+remain unchanged. Staged notices do **not** clear Apple declaration rights;
+all [licensing holds](#licensing-and-authorization-boundaries) still apply.
 
 ## Explicit provisioning
 
@@ -392,33 +495,23 @@ Qt/PySide/FFmpeg corresponding-source/replacement obligations; all
   scanner runtime dependency. See [browser custody](#browser-custody) for
   discovery, reprovisioning and Playwright engines; actual browser execution
   additionally needs appropriate host libraries.
-- **Frozen Qt (`desktop`, `all`):** the selected interpreter's exact upstream
-  [source and notice closure and desktop libraries](#desktop-os-notice-and-source-inputs).
-  Provisioning resolves official final CPython releases >=3.12.0 without
-  per-patch pins; compatible freezer and dependency wheels are separately
-  required. macOS also needs `codesign`. Displayed Linux tests require a display
-  or Xvfb with xauth. [Licensing holds](#licensing-and-authorization-boundaries)
-  are not cleared by notice acquisition.
 - **Pinned tools:** use [scoped provisioning](#scoped-provisioning-and-tool-custody)
   for Rust and threaded Wasm toolchains, native cross-tools, Maven and Python
   packaging. The [test prerequisites](testing.md#explicit-prerequisites) also
-  cover GUI/Node unit dependencies and the writers supplied through `.[dev]`.
+  cover Node unit dependencies and the writers supplied through `.[dev]`.
 
 ### Setup and complete build
 
 The following clean-checkout sequence assumes all administrator-managed OS and
 authorized inputs are already installed. Replace the absolute paths. Before
-`all`, also complete the [desktop inputs](#desktop-os-notice-and-source-inputs)
-and [licensing review](#licensing-and-authorization-boundaries) below.
+`all`, complete the [licensing review](#licensing-and-authorization-boundaries) below.
 
 ```sh
-# Explicit source install; use a Python patch release supported by the GUI pack.
+# Explicit source install:
 /absolute/python3.12.3/bin/python3 -m venv .venv
-.venv/bin/python -m pip install --only-binary=zint-bindings -e '.[dev]' -e ./apps/barry-python-gui
+.venv/bin/python -m pip install --only-binary=zint-bindings -e '.[dev]'
 # Optional override if automatic JDK discovery does not select the one you want:
 # export JAVA_HOME=/absolute/build-jdk17-or-newer
-# Where needed, prepare this schema1 manifest before freezing:
-# export BARRY_DESKTOP_SYSTEM_NOTICES=/absolute/system-notices.json
 # Linux arm64 Android selections only, after independent administrator setup:
 # export QEMU_LD_PREFIX=/absolute/confined-x86-runtime
 # export BARRY_ANDROID_HOST_PROVENANCE=/absolute/android-host-source-provenance.json
@@ -442,22 +535,20 @@ For only the Flutter path package:
 ```
 
 Assembly needs native and Wasm producer tools, not Flutter, Xcode, CocoaPods,
-a JDK or Qt. The [detached Flutter consumer](../tools/consumers/README.md#detached-flutter-app)
+or a JDK. The [detached Flutter consumer](../tools/consumers/README.md#detached-flutter-app)
 uses its own provisioned Flutter SDK.
 
 For an environment with all dependencies and packaging tools already provisioned,
-refresh both editable distributions explicitly offline:
+refresh the editable installation explicitly offline:
 
 ```sh
-.venv/bin/python -m pip install --no-index --no-deps --no-build-isolation \
-  -e . -e ./apps/barry-python-gui
+.venv/bin/python -m pip install --no-index --no-deps --no-build-isolation -e .
 ```
 
 Use the selected virtualenv interpreter. Editable refresh is contributor setup,
 not a build/test action; do not inject runtime sources into `PYTHONPATH`.
 See the [source guide](source-guide.md) for the editable layout.
-For setup failures, see [browser custody](#browser-custody) and
-[desktop notice acquisition](#desktop-os-notice-and-source-inputs).
+For browser setup failures, see [browser custody](#browser-custody).
 
 ### JDK and Android NDK discovery
 
@@ -506,7 +597,7 @@ package/license facts offline when no repository metadata cache exists.
 
 The full matrix uses native ARM64 Rust/Cargo, Zig0.14.1, cargo-zigbuild0.20.1,
 official LLVM-MinGW20261104/UCRT Linux-aarch64 and installed native llvm-lipo
-23.1.1+ (both AArch64 and X86 readers). Python/JDK17+/Node/Qt/Pillow/FFmpeg and Chromium,
+23.1.1+ (both AArch64 and X86 readers). Python/JDK17+/Node/Pillow and Chromium,
 Firefox and WebKit must also be native ARM64. The same eleven target slices,
 eight JNI products, Java8-compatible bytecode, glibc2.17/UCRT/deployment floors,
 API24/16KiB audits and Linux ARM64 Cortex-A53 erratum proof apply on every host.
@@ -574,7 +665,7 @@ Gradle and JDK remain native ARM64. SDK/cache tools are never rewritten.
 
 Missing or drifted compatibility prerequisites fail before NDK acquisition,
 agreement mutation, Barry compilation or publication. Non-Android selections
-(`rust`, `desktop`, `wasm`, `python`, `ios`, or non-Android native subsets) do not
+(`rust`, `wasm`, `python`, `ios`, or non-Android native subsets) do not
 require compatibility setup. Full `native`, `java`, `android` and `all` do.
 Offline reuse authenticates the same compatibility custody; NDK receipt
 continuation and retained scopes cannot bless unrelated tool/runtime drift.
@@ -597,15 +688,15 @@ Smaller explicit actions are independent; choose only the required scope:
 ```
 
 Scopes are `rust`, `rust-host-only`, `native`, `java`, `wasm`, `flutter`, `python`,
-`desktop`, `ios`, `android`, `all` (use `java` for `java-gui`). `rust` provisions
+`ios`, `android`, `all`. `rust` provisions
 the six desktop cross-targets; `rust-host-only` provisions only the producer ABI.
 Neither needs Java, Android, iOS or browser tools. `ios` needs the three stds and
 native llvm-lipo, not a JDK/browser/NDK/Apple SDK. `android` needs two NDK targets
 and Java compilation, not foreign desktop libraries or Gradle. `python` provisions six desktop native
 targets and Python packaging tools: build1.3.0, setuptools84.1.0, packaging25.0
 and pyproject-hooks1.2.0 from the pinned wheel URLs/SHA256 in
-`tools/native-provision.json`. It does not need JDK, Qt or a mobile SDK.
-`desktop` retains the pinned GUI closure. Explicit `--install-tools`, `--rust-std`, `--python`,
+`tools/native-provision.json`. It does not need a JDK or a mobile SDK.
+Explicit `--install-tools`, `--rust-std`, `--python`,
 `--maven` actions remain available; normal builds invoke none of them.
 `--scope SCOPE --record` authenticates already installed inputs without
 acquisition unless another acquisition action is explicitly added.
@@ -710,8 +801,8 @@ cache member is an actionable provisioning failure, not permission for a build
 to fetch unrelated tools. Only Android-selected entrypoints may acquire their
 required pinned NDK and agreement. `--record` alone authenticates current files;
 it never acquires or accepts. Overrides must select the complete compatible
-closure, not just a matching version. Keep acquisition evidence and notice packs with
-their authenticated tools.
+closure, not just a matching version. Keep acquisition evidence and notices
+with their authenticated tools.
 
 Generated tests use developer-only `zint-bindings==1.2.2` (Apache-2.0) with
 bundled libzint2.15.0 (BSD-3-Clause), installed through `.[dev]` above, plus the
@@ -739,8 +830,6 @@ after explicit provisioning and after build/test execution, including exported
 sources without Git metadata. Ignored receipts/output are outside that inventory.
 The existing Android-only NDK/agreement bootstrap exception remains unchanged;
 it does not permit browser or unrelated dependency acquisition during builds.
-Exact official Python source/notice acquisition and offline replay also remain
-unchanged; browser receipt migration does not replace or repair Python packs.
 
 ## Native linker boundaries
 
@@ -809,7 +898,7 @@ selection, license and notice paths, integration commands and library version.
 
 | Target | Products |
 | --- | --- |
-| `rust` | `rust/<platform>/`: standalone `libbarry.rlib` and Rust/C/C++ controls for six desktop process ABIs; matching C libraries, headers and link settings under `native/<platform>/` |
+| `rust` | `rust/barry-<version>.crate` and `rust/<platform>/` standalone `libbarry.rlib` and Rust/C/C++ controls for six desktop process ABIs; matching C libraries, headers and link settings under `native/<platform>/` |
 | `native` | `native/`: eight desktop/Android C/JNI platforms plus the three-slice `ios/Barry.xcframework` and archive |
 | `ios` | `native/ios/Barry.xcframework`, archive and three static slices |
 | `android` | `android/barry-<version>.aar`, with two JNI ABIs and Prefab, plus `android/native/` |
@@ -817,9 +906,7 @@ selection, license and notice paths, integration commands and library version.
 | `wasm` | `wasm/`: complete serial/threaded browser and worker package |
 | `flutter` | `flutter/`: installable path package with seven desktop/Android shared libraries, two iOS arm64 archives, a native owner hook and the complete browser tree |
 | `python` | `python/`: six macOS/Linux/Windows wheels with bundled libraries and a local source archive; matching `native/` proof inputs |
-| `desktop` | `desktop/barry-python-gui.app` (macOS), or `desktop/barry-python-gui/` and its archive (Linux), bundling the host library |
-| `java-gui` | `java-gui/barry-java-gui.jar` and sibling `java-gui/lib/barry-all-<version>.jar` |
-| `all` | Exactly `rust`, `native`, `java`, `android`, `wasm`, `python`, `desktop`, `java-gui` and `flutter` |
+| `all` | Exactly `rust`, `native`, `java`, `android`, `wasm`, `python` and `flutter` |
 | `clean` | Remove disposable compilation output and unrecorded caches; preserve sealed releases and installed dependencies |
 | `clean-all` | **Destructive:** empties `build/` and `dist/`, including products, logs, receipts and generated test data. See [cleanup boundaries and dry run](#cleaning-disposable-build-state). |
 
@@ -834,8 +921,6 @@ selection, license and notice paths, integration commands and library version.
 .venv/bin/python tools/build.py --target wasm
 .venv/bin/python tools/build.py --target flutter
 .venv/bin/python tools/build.py --target python
-.venv/bin/python tools/build.py --target desktop
-.venv/bin/python tools/build.py --target java-gui
 .venv/bin/python tools/build.py --target all
 ```
 
@@ -849,14 +934,14 @@ build flag is valid only with standalone `--target rust`. Both Rust modes publis
 `BARRY_NATIVE_RELEASE` for standalone Rust must authenticate at exactly the
 requested scope; the build never picks up unrelated `dist` files.
 
-The exact `all` selection remains `("rust", "native", "java", "android", "wasm",
-"python", "desktop", "java-gui", "flutter")`; native builds before Rust in the
-same transaction. It includes the full JNI matrix, three iOS slices, Android AAR,
-both browser modes, Python wheels and sdist, all six Rust variants, both desktop
-GUIs and Flutter package—not Flutter apps, private mobile apps or teaching examples.
+The exact `all` selection is `("rust", "native", "java", "android", "wasm",
+"python", "flutter")`; native builds before Rust in the same transaction.
+It includes the full JNI matrix, three iOS slices, Android AAR, both browser
+modes, Python wheels and sdist, all six Rust variants and the Flutter
+package—not Flutter apps, private mobile apps or teaching examples.
 Smaller selections do not inherit full-build or test prerequisites. Targets
 without the browser closure need no Node/npm; Rust/native/Python do not need
-a JDK or Qt. For local publication and proof paths see [products and receipts](#products-and-receipts).
+a JDK. For local publication and proof paths see [products and receipts](#products-and-receipts).
 
 Use `--no-publish` with `--target ios` or `--target android` when a local
 integration consumes the fresh `build_proof` paths printed by the producer.
@@ -882,7 +967,7 @@ before any scan. Verify a non-debuggable optimized release as well as minified d
 smokes: debuggable R8 builds disable optimization and obfuscation.
 
 Provision Python packaging and the six desktop native targets with
-`tools/provision_native.py --scope python`. No Android/iOS SDK, JDK or Qt is
+`tools/provision_native.py --scope python`. No Android/iOS SDK or JDK is
 needed. Packaging pins are build 1.3.0, setuptools 84.1.0, packaging 25.0 and
 pyproject-hooks 1.2.0. `python` creates an audited source archive and a private wheel template with
 `-m build --no-isolation` and `PIP_NO_INDEX=1`. It projects the six desktop
@@ -892,10 +977,7 @@ its already-selected native outputs; a standalone Python build can use
 release instead of rebuilding the six libraries. The source archive still
 retains public contributor inputs without compiled binaries. The wheels
 install `barry`, its ctypes CLI, `py.typed` and the matching ABI16 library.
-`[images]` adds codecs; the independent `barry-python-gui` distribution owns
-the GUI package, entrypoint and Pillow/PySide6 requirements.
-
-Desktop needs only the host C library and Python/Qt, not Java or a JNI matrix. macOS emits `dist/desktop/barry-python-gui.app`; Linux emits `dist/desktop/barry-python-gui/` and `dist/desktop/barry-python-gui.tar.gz`. Packaging audits actual Qt/FFmpeg members and rejects GPL/nonfree configurations; notice/source/replacement obligations remain separate from that technical audit. Native library bytes are restored after freezing and only the outer Mac app is ad-hoc signed. This is not notarization or physical-camera proof.
+`[images]` adds Pillow for the [file CLI and image adapter](python-desktop.md#optional-codecs-and-installed-typing).
 
 ### Build feedback and external parallelism
 
@@ -916,7 +998,7 @@ CARGO_BUILD_JOBS=4 .venv/bin/python tools/build.py --target rust
 
 After preflight, `all` can overlap up to two independent product stages under
 one release lock. Native and Wasm can start together; consumers wait for their
-authenticated inputs, and Java/Swing reserve exclusive Maven windows. The
+authenticated inputs, and Java reserves an exclusive Maven window. The
 executing worker, including a container, determines CPU capacity. A one-CPU
 worker runs serially; overlapping stages each get at most half the worker's
 Cargo capacity, capped by `CARGO_BUILD_JOBS` if set. Progress on stderr identifies
@@ -944,18 +1026,18 @@ clean is harmless. Logical bytes are not guaranteed physical/APFS space recovery
 | Disposable state | Exact public-root locations |
 | --- | --- |
 | Direct Cargo output | `target/` |
-| Meta-build Maven output | Exact project directories under `build/work/<generation>/{java,android,java-gui}/maven/`; direct legacy output in `src/java/target/`, `tools/consumers/java/target/`, `apps/barry-java-gui/target/` |
+| Meta-build Maven output | Exact project directories under `build/work/<generation>/{java,android}/maven/`; direct legacy output in `src/java/target/`, `tools/consumers/java/target/` |
 | Host/native compiler caches | `build/work/<generation>/<lane>/{cargo,zig-cache,zigbuild-cache}` for `rust` and the declared desktop/Android/iOS architecture lanes (also the exact legacy `build/releases/<generation>/work/` locations) |
 | Browser compiler caches | `build/work/<generation>/wasm/{serial,threads}/cargo/` (also the exact legacy release staging locations) |
-| Live Python bytecode | Maintained Python/app/example/helper/test/tool source trees only; no snapshot, generated, dependency, installation or environment traversal |
+| Live Python bytecode | Maintained Python/example/helper/test/tool source trees only; no snapshot, generated, dependency, installation or environment traversal |
 | Unrecorded acquisition caches | `.tools/pip/cache/http-v2/`, `.tools/npm/cache/_cacache/`; recorded product/provisioning overlaps are refused |
 
 Ordinary clean does not purge whole `build/`, `.cache/`, `.tools/` or arbitrary
 `target/` directories. Retained material includes `dist/`, sealed release files and historical
 snapshots, `build/logs/`, `build/transactions/`, proofs, receipts, failures and
-every unlisted work component, including PyInstaller staging/TOCs, generated drivers, bindgen output
-and packaged desktop copies. Source, model assets, `build/testdata/`, lockfiles,
-both editable distributions, installed tools, Cargo/Maven registries, browser
+every unlisted work component, including generated drivers and bindgen output.
+Source, model assets, `build/testdata/`, lockfiles, the editable installation,
+installed tools, Cargo/Maven registries, browser
 engines, SDKs, notices, source archives and provisioning receipts are preserved.
 Independent teaching examples are outside the meta-build: use their native build
 tools for their own cleanup. The public cleaner never searches a parent workspace.
@@ -990,10 +1072,7 @@ against changed live sources; keep their historical bytes rather than rewriting
 them or treating cleanup as renewed runtime/quality qualification.
 
 
-## Desktop OS, notice and source inputs
-
-Prepare these inputs before selecting `desktop` or `all`; the build is not an
-administrator package installer or a corresponding-source downloader.
+## Python runtime and Linux host prerequisites
 
 Shared Python runtime authentication uses `LIBDIR` and `INSTSONAME` from the
 selected interpreter's `sysconfig` (`LDLIBRARY` only when `INSTSONAME` is absent).
@@ -1001,96 +1080,18 @@ Ubuntu's versioned runtime, such as `libpython3.14.so.1.0`, does not require an
 unversioned development symlink. macOS framework runtimes retain their framework
 path; a missing configured runtime remains an error.
 
-Install Linux GUI OS dependencies explicitly before freezing, following
-[Qt's Linux requirements](https://doc.qt.io/qt-6/linux-requirements.html).
-For Ubuntu24.04 X11, `libxcb-icccm4` and `libxcb-keysyms1` are required in addition
-to the normal X11/OpenGL libraries. Headless displayed checks also need `xvfb`
-and `xauth`; `QT_QPA_PLATFORM=offscreen` unit tests do not prove an X11 launch.
-Normal Barry builds never install these administrator-managed packages.
-
-For example, on Ubuntu24.04, explicitly install the compiler/CMake and X11 Qt
-runtime prerequisites before provisioning:
+Install compiler and CMake prerequisites before provisioning. Normal Barry
+builds never install these administrator-managed packages. For example, on
+Ubuntu 24.04:
 
 ```sh
 sudo apt-get update
-sudo apt-get install --yes build-essential cmake \
-  libgl1 libegl1 libopengl0 libfontconfig1 libfreetype6 libdbus-1-3 \
-  libx11-xcb1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 \
-  libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-randr0 \
-  libxcb-render-util0 libxcb-shape0 libxcb-shm0 libxcb-sync1 \
-  libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 xvfb xauth
+sudo apt-get install --yes build-essential cmake
 ```
 
 Install browser-engine OS dependencies appropriate to the pinned Playwright
 release as well before browser execution; downloading engines does not install
 Linux system libraries. Other distributions must use their equivalent packages.
-
-Linux desktop tarballs retain executable permissions and relative symlinks that
-resolve inside the bundle. Absolute, dangling or escaping links are rejected.
-XCFramework archives keep the separate strict policy: no symlinks are allowed.
-
-`--scope desktop` and `--scope all` explicitly install PyInstaller6.16.0,
-PySide6/Qt6.12.0 and Pillow13.0.0, then acquire the version-bound upstream pack at
-`.tools/desktop-notices` under the public project root automatically, without
-an environment export. Optional `BARRY_DESKTOP_NOTICES` selects an alternative
-absolute path for both provisioning and offline builds. That pack retains
-Qt/PySide, FFmpeg, zstd and exact Python source archives and their notices.
-Explicit acquisition retains official python.org Sigstore-bundle SHA256 metadata
-and checks the exact release archive. It reads an HTTPS checksum, not a verified
-publisher signature; unavailable/invalid metadata fails without version substitution.
-Normal builds and `--scope desktop --record` stay offline. Schema1 or incomplete
-packs require explicit acquisition into a fresh absolute path with
-`tools/provision_desktop_notices.py --destination /absolute/fresh-pack --python-version X.Y.Z`,
-then `BARRY_DESKTOP_NOTICES=/absolute/fresh-pack`; existing packs are not repaired
-or overwritten. Use the actual selected interpreter's exact version.
-Pack acquisition does not establish that wheel/vendor binaries correspond to
-unmodified upstream sources. The actual bundled FFmpeg version/configuration and
-Qt module inventory are audited; GPL/nonfree codec configurations and forbidden
-optional modules fail.
-
-Linux dpkg owners need their exact installed package metadata, copyright files
-and referenced common-license texts available offline. macOS Homebrew owners
-need the audited package version's Cellar notices, recipe, installation receipt,
-source SBOM and configuration files. The currently audited owners are
-Python3.14.8, OpenSSL3.6.5, mpdecimal4.0.1 and zstd1.5.7_1. Homebrew zstd's
-incorporated MIT notices use the pinned archive already retained at
-`.tools/desktop-notices/zstd/v1.5.7.tar.gz` (or the selected notice pack's
-`zstd/v1.5.7.tar.gz`); an explicit absolute `BARRY_DESKTOP_ZSTD_SOURCE_ARCHIVE`
-can select the same authenticated bytes.
-Other Homebrew versions need the collector's supported audit extended;
-an explicit manifest cannot override actual Homebrew ownership. Non-Homebrew
-owners use an explicit matching manifest, never basename-based attribution.
-
-For non-dpkg/non-Homebrew/vendor native inputs, supply an absolute
-`BARRY_DESKTOP_SYSTEM_NOTICES` JSON manifest before the offline build:
-
-```json
-{
-  "schema": 1,
-  "libraries": [
-    {"path": "/absolute/libvendor.so", "sha256": "EXACT_SHA256", "size": 123,
-     "owner": "vendor:exact-version"}
-  ],
-  "owners": {
-    "vendor:exact-version": {
-      "metadata": {"version": "exact-version", "source": "exact source provenance"},
-      "source_instructions": "Corresponding source, patches, build and replacement instructions",
-      "notices": [
-        {"path": "/absolute/COPYING", "sha256": "EXACT_SHA256", "size": 456}
-      ]
-    }
-  }
-}
-```
-
-Use actual resolved library bytes, sizes and complete applicable notices, including
-incorporated source-header attributions; the illustrative hashes above are not
-valid inputs. Every supplied record is authenticated, even if not selected.
-Unknown or ambiguous ownership fails. Detailed collector contracts are in
-`tools/desktop_linux_licenses.py` and `tools/desktop_macos_licenses.py`; see
-[GUI distribution](gui-distribution.md) for exact source, notice and replacement
-obligations. A real display, desktop permissions and camera hardware are separate
-runtime prerequisites. The macOS app's ad-hoc signature is not notarization.
 
 ## Licensing and authorization boundaries
 
@@ -1102,14 +1103,9 @@ unmarked Apple `libSystem.tbd` and cargo-zigbuild0.20.1's embedded iconv/charset
 declarations retain an unresolved path-specific rights review. Neighboring
 APSL/BSD notices and Zig's MIT grant do not clear those files.
 
-Frozen Qt/PySide/FFmpeg binaries also require the exact producer source, patches
-and configuration, applicable notices, usable replacement/relinking and any
-required installation information. Upstream pack version equality is explicitly
-not proof of binary/source correspondence; copying notices alone is insufficient.
-Retain the shared-library replacement mechanism and do not prohibit LGPL-permitted
-debugging/reverse engineering. These legal holds are not waived by a successful
-local build, source export audit or technical module/license inspection. Apple
-SDKs, unrelated Android SDK packages and final device-signing permissions remain
+A successful local build, source export audit or technical license inspection
+does not waive these holds. Apple SDKs, unrelated Android SDK packages and
+final device-signing permissions remain
 separately authorized inputs. The required pinned NDK agreement is the only
 automatic acceptance exception, not a redistribution grant.
 
@@ -1119,10 +1115,10 @@ Each invocation takes a dist lock and stages exclusive final results under
 `build/releases/<generation>/`. Work, logs and publication transactions are
 private sibling trees under `build/`, keyed by the same generation. Publication
 authenticates and stages the new generation, then replaces the selected product
-paths, `dist/README.md` and `dist/LICENSE` without consulting the prior
-publication or checking the prior contents. Known legacy paths for the
-selected targets are retired; unrelated products remain untouched. Displaced
-products stay in the transaction backup and are restored if publication fails.
+paths, `dist/README.md` and `dist/LICENSE`. Retiring obsolete application
+outputs requires proof that the previous publication owned them. A collision
+with unrelated files blocks retirement. Displaced products stay in the
+transaction backup and are restored if publication fails.
 `dist/publication.json` switches
 last and selects only the new generation's products and proofs. Do not infer
 selection from other entries left in `dist/`.
@@ -1142,11 +1138,12 @@ build/test evidence, including the selected generation's overview, grant and
 publication. Prepared snapshots remain with `build/test-runs`.
 Later explicit provisioning never rewrites earlier snapshots or release evidence.
 Receipt consistency and isolated metadata fixtures do not establish full-platform
-build, browser execution, GUI/mobile runtime or quality qualification.
+build, browser execution, mobile runtime or quality qualification.
 
 ```text
 dist/README.md
 dist/LICENSE
+dist/rust/barry-<version>.crate
 dist/rust/<platform>/{libbarry.rlib,barry-consumer,barry-c-static,barry-c-shared,barry-cpp-smoke} # Windows EXEs end in .exe
 dist/native/native-manifest.json
 dist/native/<platform>/{shared-library,static-library,barry.h,link-settings.json,build.json,notices/}
@@ -1155,16 +1152,14 @@ dist/android/{barry-<version>.aar,native/}
 dist/java/{all,android,linux,macos,windows}/ # variant JAR and POM per directory
 dist/java/common/{barry-sources.jar,barry-javadoc.jar,notices/}
 dist/java/{barry-consumers.jar,lib/barry-all-<version>.jar}
-dist/java-gui/{barry-java-gui.jar,lib/barry-all-<version>.jar}
 dist/wasm/
 dist/python/{barry_scanner-<version>-py3-none-<platform>.whl,barry_scanner-<version>.tar.gz}
-dist/desktop/barry-python-gui.app/                         # macOS
-dist/desktop/{barry-python-gui/,barry-python-gui.tar.gz}   # Linux
+dist/flutter/
 dist/publication.json
 ```
 
 `<version>` is the `library_version` in the checkout or raw archive's
-`dist/publication.json`; the consumer archive also states it in `README.md`.
+`dist/publication.json`; each consumer archive also states it in its root `README.md`.
 
 Choose the Rust control for the consuming **process ABI**, not the producer or
 physical CPU. Run it from `dist/rust/<platform>/`. The shared C control takes
@@ -1174,8 +1169,8 @@ separate from the import libraries.
 
 Schema 3 native manifests/receipts declare a fixed-order `target_scope` and seal
 the root and per-result guides with the products. Schema 5 Rust proofs record
-the producer and target scope separately and bind each executable, standalone
-rlib and native sibling receipt. Other target proofs remain schema 4.
+the producer and target scope separately and bind the Cargo source crate,
+each executable, standalone rlib and native sibling receipt. Other target proofs remain schema 4.
 Proofs seal source/config/assets and artifacts without copying source snapshots.
 The schema 3 publication selects their shared `library_version`, distinct
 from its build generation ID.
@@ -1185,33 +1180,9 @@ notices, without opening the producer's compiler/JDK/cache paths. Local sealing
 additionally rechecks live producer tools. These are unsigned consistency
 records, not trusted publisher signatures or runtime qualification.
 
-Binary audits cover Mach-O/ELF/PE/static archives, Android API24 imports and16KiB LOAD/RELRO layout, exact XCFramework membership and byte-exact simulator-slice extraction. Apple floor/undefined-import checks cannot be waived because compilation succeeded. Every declared product is audited even when a consumer requires only a subset. Preserve the complete declared release.
+Binary audits cover Mach-O/ELF/PE/static archives, Android API24 imports and16KiB LOAD/RELRO layout, exact XCFramework membership and byte-exact simulator-slice extraction. Product trees and XCFramework archives must not contain symlinks. Apple floor/undefined-import checks cannot be waived because compilation succeeded. Every declared product is audited even when a consumer requires only a subset. Preserve the complete declared release.
 
 Windows static implementations may contain COFF references to allowlisted system DLLs. Those references must match the target machine, cannot satisfy Barry's required definitions, and never turn an import-only archive into a static implementation.
-
-### Run the desktop applications
-
-```sh
-# Frozen Qt app on macOS:
-dist/desktop/barry-python-gui.app/Contents/MacOS/barry-python-gui /absolute/image.png
-# Frozen Qt app on Linux:
-dist/desktop/barry-python-gui/barry-python-gui /absolute/image.png
-# Swing, with its manifest-selected barry-all JAR in the sibling lib/:
-"${JAVA_HOME:+$JAVA_HOME/bin/}java" --enable-native-access=ALL-UNNAMED \
-  -jar dist/java-gui/barry-java-gui.jar /absolute/image.png
-# Installed Qt GUI with the matching platform wheel:
-.venv/bin/barry-python-gui /absolute/image.png
-.venv/bin/python -m barry_gui /absolute/image.png
-```
-
-Only use `--enable-native-access=ALL-UNNAMED` on Java versions that support it;
-omit it on Java 8. Keep `dist/java-gui/lib/barry-all-<version>.jar` beside the
-Swing application as its manifest specifies. See the [Swing guide](java-samples.md#swing-gui)
-and [Python desktop guide](python-desktop.md#editable-development-and-the-optional-qt-desktop)
-for individual setup. Installed Qt use needs the separate GUI distribution and
-a compatible native library; it uses the matching wheel's library unless
-explicitly overridden with `BARRY_NATIVE_LIBRARY`. Opening an image does not
-run inference; click **Detect** or **Find Regions** explicitly.
 
 ## Consume matching artifacts
 
@@ -1235,8 +1206,10 @@ an invalid explicit path is an error, not permission to try another library.
 
 For Java, install the selected variant's JAR with its matching POM;
 the distributed basename (e.g. `all/barry-all.jar`) is intentionally stable.
-The packaged CLI and Swing apps use `lib/barry-all-<version>.jar` at the location
-declared by their manifests. The [Android picker](../examples/android/README.md)
+The [packaged protocol CLI](java-samples.md#packaged-protocol-regression-consumer)
+uses `lib/barry-all-<version>.jar` at the location declared by its manifest.
+For a file scan, use the [Java image CLI](../examples/java/README.md).
+The [Android picker](../examples/android/README.md)
 instead consumes the selected `barry-<version>.aar` directly. CameraX and Prefab are not needed
 for a Java still-image scan.
 
@@ -1274,4 +1247,4 @@ not establish runtime acceptance, especially camera permission or hardware use.
 .venv/bin/python tools/test.py --suite all --publication "$PWD/dist/publication.json"
 ```
 
-See [testing](testing.md) for unit/generated/integration/developer lanes, independent controls and actual browser consumers. Complete-test prerequisites are broader than any one product: the full test lane requires authenticated zint-bindings from `.[dev]`, stable Node20.0.0+, exactly provisioned browser engines/host closure, GUI test dependencies, real selected product receipts and appropriate host runtime inputs. It does not acquire dependencies or rebuild missing products. The commands above are instructions, not a claim that these checks have already passed. An ABI/API smoke or compiled mobile link is not a full quality gate. Compatible Mac/Android/iOS runtime execution, actual UI behavior, package inventories and numerical/ownership checks remain required; missing hardware/authorized SDKs must be reported as unexercised, not replaced by build claims. Neither build success nor functional generated controls authorize publication or establish physical-device, photographic, timing or general quality qualification.
+See [testing](testing.md) for unit/generated/integration/developer lanes, independent controls and actual browser consumers. Complete-test prerequisites are broader than any one product: the full test lane requires authenticated zint-bindings from `.[dev]`, stable Node20.0.0+, exactly provisioned browser engines/host closure, real selected product receipts and appropriate host runtime inputs. It does not acquire dependencies or rebuild missing products. The commands above are instructions, not a claim that these checks have already passed. An ABI/API smoke or compiled mobile link is not a full quality gate. Compatible Mac/Android/iOS runtime execution, application behavior, package inventories and numerical/ownership checks remain required; missing hardware/authorized SDKs must be reported as unexercised, not replaced by build claims. Neither build success nor functional generated controls authorize publication or establish physical-device, photographic, timing or general quality qualification.

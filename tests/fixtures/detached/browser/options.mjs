@@ -14,6 +14,7 @@ for (const op of ['scanGray', 'findRegionsGray', 'decodeRegionsGray']) {
   validateScanOptions(op);
   validateScanOptions(op, micro);
   validateScanOptions(op, {symbologies: {enabled: [], dataBar: {readLinkedComponent: false}}});
+  validateScanOptions(op, {symbologies: {enabled: [], dataBar: {readLinkedComponent: undefined}}});
 }
 for (const [op, options] of [
   ['scanGray', {budgetMS: 50}], ['findRegionsGray', {[Symbol('unexpected')]: 1}],

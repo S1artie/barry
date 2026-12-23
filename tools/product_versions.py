@@ -10,7 +10,6 @@ import hashlib
 import io
 import json
 from pathlib import Path, PurePosixPath
-import plistlib
 import re
 import stat
 import tarfile
@@ -144,9 +143,10 @@ def _maven_properties(data, source):
     return properties
 
 
-def _verify_launcher(launcher, library, artifact, version):
+def _verify_launcher(launcher, library, version):
     from java_product import PACKAGE
 
+    artifact = "barry-consumers"
     sibling = f"lib/barry-all-{version}.jar"
     _expect(library, launcher.parent / sibling, f"{launcher} sibling runtime")
     maven = f"META-INF/maven/{PACKAGE}/{artifact}"
@@ -170,7 +170,7 @@ def _verify_java(role, version):
         _maven_coordinates(ET.parse(pom).getroot(), pom, f"barry-{variant}", version)
         _verify_bundle(path, variant, version)
     launcher, library = role("java_consumer_jar"), role("java_consumer_library")
-    _verify_launcher(launcher, library, "barry-consumers", version)
+    _verify_launcher(launcher, library, version)
     with library.open("rb") as sibling, role("java_jar").open("rb") as selected:
         if hashlib.file_digest(sibling, "sha256").digest() != hashlib.file_digest(selected, "sha256").digest():
             raise ValueError(f"{library} does not contain the selected barry-all.jar")
@@ -246,48 +246,6 @@ def verify_flutter(package: Path, expected_version: str) -> None:
         raise ValueError(f"{package}: could not read Flutter version metadata: {error}") from error
 
 
-class _UniquePlistDict(dict):
-    def __setitem__(self, key, value):
-        if key in self:
-            raise ValueError(f"duplicate plist field: {key}")
-        super().__setitem__(key, value)
-
-
-def _verify_desktop(role, version):
-    bundle = role("desktop_bundle")
-    if bundle.suffix == ".app":
-        plist = bundle / "Contents/Info.plist"
-        info = plistlib.loads(plist.read_bytes(), dict_type=_UniquePlistDict)
-        if not isinstance(info, dict):
-            raise ValueError(f"{plist}: expected a property-list dictionary")
-        _expect(info.get("CFBundleShortVersionString"), version, f"{plist} CFBundleShortVersionString")
-        return
-    native = bundle / "_internal/native"
-    manifest = native / "native-manifest.json"
-    receipts = list(native.glob("*/build.json"))
-    if len(receipts) != 1 or receipts[0].parent.name not in ("linux-x86_64", "linux-arm64"):
-        raise ValueError(f"{native}: expected one host Linux receipt")
-    receipt, = receipts
-    platform = receipt.parent.name
-    documents = {manifest: manifest.read_bytes(), receipt: receipt.read_bytes()}
-    metadata = _json(documents[manifest])
-    _native_version(metadata, manifest, version)
-    artifacts = metadata.get("artifacts")
-    if (not isinstance(artifacts, dict) or not isinstance(artifacts.get(platform), dict)
-            or artifacts[platform].get("receipt") != f"{platform}/build.json"):
-        raise ValueError(f"{manifest}: no matching receipt for {platform}")
-    metadata = _json(documents[receipt])
-    _native_version(metadata, receipt, version)
-    _expect(metadata.get("target"), platform, f"{receipt} target")
-    archive = role("desktop_archive")
-    archive_prefix = f"{bundle.name}/_internal/native/"
-    expected = {f"{bundle.name}/{path.relative_to(bundle).as_posix()}": data for path, data in documents.items()}
-    archived = _tar_metadata(archive, lambda name: name.startswith(archive_prefix) and (
-        name.endswith("/build.json") or name == f"{archive_prefix}native-manifest.json"))
-    if archived != expected:
-        raise ValueError(f"{archive}: archived native version metadata differs from the selected Linux bundle")
-
-
 def verify_product(target: str, products_directory: Path, roles: Mapping[str, str], expected_version: str) -> None:
     """Check the selected product bytes without opening source manifests or tools.
 
@@ -313,10 +271,6 @@ def verify_product(target: str, products_directory: Path, roles: Mapping[str, st
             _verify_python(role, version)
         elif target == "java":
             _verify_java(role, version)
-        elif target == "java-gui":
-            launcher, library = role("java_gui_jar"), role("java_gui_library")
-            _verify_launcher(launcher, library, "barry-java-gui", version)
-            _verify_bundle(library, "all", version)
         elif target == "android":
             _verify_android(role("android_aar"), role("android_native_package"), version)
         elif target in ("wasm", "wasm-threads"):
@@ -325,10 +279,8 @@ def verify_product(target: str, products_directory: Path, roles: Mapping[str, st
             package = role("flutter_package")
             _expect(role("flutter_pubspec"), package / "pubspec.yaml", "Flutter pubspec role")
             verify_flutter(package, version)
-        elif target == "desktop":
-            _verify_desktop(role, version)
         else:
             raise ValueError(f"unsupported version-bearing product target: {target}")
-    except (KeyError, OSError, EOFError, ET.ParseError, plistlib.InvalidFileException, tarfile.TarError,
+    except (KeyError, OSError, EOFError, ET.ParseError, tarfile.TarError,
             zipfile.BadZipFile, RuntimeError) as error:
         raise ValueError(f"{target}: could not read product version metadata in {directory}: {error}") from error

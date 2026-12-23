@@ -18,6 +18,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import tomllib
 
 from release_version import PYTHON_ARCHIVE_STEM, java_api_baseline_name, library_version, validate_version
@@ -25,17 +26,16 @@ from release_version import PYTHON_ARCHIVE_STEM, java_api_baseline_name, library
 ROOT = Path(__file__).resolve().parents[1]
 STABLE = "1.99.1"
 NIGHTLY = "nightly-2026-10-23"
-TARGETS = ("rust", "java", "wasm", "wasm-threads", "python", "desktop", "java-gui", "android", "flutter")
+RUST_CRATE_PACKAGE_ARGS = ("package", "--offline", "--locked", "--allow-dirty", "--package", "barry")
+_RUST_NOTICES = ("LICENSE-Code128", "NOTICE-Code128", "NOTICE-LinearFormats",
+                 "NOTICE-MaxiCode", "NOTICE-PDF417", "NOTICE-DotCode", "NOTICE-HanXin")
+TARGETS = ("rust", "java", "wasm", "wasm-threads", "python", "android", "flutter")
 MAVEN_PRODUCT_GROUP = Path("de/firehead/barry")
 PRODUCER_TARGETS = {
     "aarch64-apple-darwin": "macos-arm64",
     "x86_64-unknown-linux-gnu": "linux-x86_64",
     "aarch64-unknown-linux-gnu": "linux-arm64",
 }
-DESKTOP_MACOS = {"desktop_binary": "barry-python-gui.app/Contents/MacOS/barry-python-gui",
-                 "desktop_bundle": "barry-python-gui.app"}
-DESKTOP_LINUX = {"desktop_binary": "barry-python-gui/barry-python-gui", "desktop_bundle": "barry-python-gui",
-                 "desktop_archive": "barry-python-gui.tar.gz"}
 THREAD_FLAGS = ("-C", "target-feature=+atomics,+bulk-memory", "-C", "link-arg=--shared-memory",
                 "-C", "link-arg=--import-memory", "-C", "link-arg=--max-memory=4294967296",
                 "-C", "link-arg=--export=__wasm_init_tls", "-C", "link-arg=--export=__tls_size",
@@ -52,8 +52,6 @@ ROLES = {
     "wasm": {"browser_entry": "wasm/index.mjs", "browser_worker": "wasm/worker-entry.mjs", "browser_wasm": "wasm/serial/barry_wasm_bg.wasm", "browser_package": "wasm"},
     "wasm-threads": {"browser_entry": "wasm/index.mjs", "browser_worker": "wasm/worker-entry.mjs", "browser_wasm": "wasm/threads/barry_wasm_bg.wasm", "browser_package": "wasm"},
     "flutter": {"flutter_package": "flutter", "flutter_pubspec": "flutter/pubspec.yaml"},
-    "desktop": DESKTOP_MACOS if platform.system() == "Darwin" else DESKTOP_LINUX,
-    "java-gui": {"java_gui_jar": "barry-java-gui.jar"},
     "android": {"android_native_package": "android/native"},
 }
 
@@ -120,17 +118,24 @@ def _local_link(path):
     return path.is_symlink() or path.is_junction()
 
 
-def artifact_roles(target: str, *, version: str | None = None, host: str | None = None,
-                   rust_keys=None) -> dict[str, str]:
+def rust_crate_filename(version: str) -> str:
+    return f"barry-{validate_version(version)}.crate"
+
+
+def _require_target(target: str) -> None:
+    if target not in TARGETS:
+        raise ValueError(f"invalid build target scope: {target}")
+
+
+def artifact_roles(target: str, *, version: str | None = None, rust_keys=None) -> dict[str, str]:
     """Resolve delivery names from the selected version and target scope."""
+    _require_target(target)
     if target == "rust":
-        return {f"{key}/{role}": f"{key}/{name}" for key in _rust_keys(rust_keys)
-                for role, name in rust_variant_roles(key).items()}
-    if host is not None and target == "desktop":
-        if host not in PRODUCER_TARGETS:
-            raise ValueError(f"unsupported artifact producer host: {host}")
-        return DESKTOP_MACOS if host == "aarch64-apple-darwin" else DESKTOP_LINUX
-    if target not in ("java", "java-gui", "android", "python"):
+        version = library_version(ROOT) if version is None else version
+        return {"rust_source_crate": rust_crate_filename(version),
+                **{f"{key}/{role}": f"{key}/{name}" for key in _rust_keys(rust_keys)
+                   for role, name in rust_variant_roles(key).items()}}
+    if target not in ("java", "android", "python"):
         return ROLES[target]
     version = library_version(ROOT) if version is None else validate_version(version)
     if target == "python":
@@ -139,8 +144,7 @@ def artifact_roles(target: str, *, version: str | None = None, host: str | None 
                 "python_sdist": f"python/{PYTHON_ARCHIVE_STEM}-{version}.tar.gz"}
     if target == "android":
         return {**ROLES[target], "android_aar": f"android/barry-{version}.aar"}
-    library = "java_gui_library" if target == "java-gui" else "java_consumer_library"
-    return {**ROLES[target], library: f"lib/barry-all-{version}.jar"}
+    return {**ROLES[target], "java_consumer_library": f"lib/barry-all-{version}.jar"}
 
 
 def canonical(value) -> bytes:
@@ -185,23 +189,22 @@ def facts(path: Path) -> dict:
     return {"sha256": sha, "size": path.stat().st_size}
 
 
-def files(directory: Path, suffixes=None, *, allow_internal_symlinks=False) -> tuple[Path, ...]:
-    """Enumerate sorted members with an optional suffix filter and link policy.
-
-    Source links are rejected by default. Explicit frozen-bundle callers may
-    retain links resolving within this directory; facts() records those links
-    themselves rather than silently substituting their target contents.
-    """
-    if _local_link(directory) or not directory.is_dir():
+def _directory_entries(directory: Path):
+    """Walk sources and products without traversing or recording link aliases."""
+    if _local_link(directory):
+        raise ValueError(f"symlink in authenticated directory: {directory}")
+    if not directory.is_dir():
         raise ValueError(f"required source directory missing: {directory}")
-    result = []
     for path in sorted(directory.rglob("*")):
-        if path.is_junction() or (path.is_symlink() and
-                                   (not allow_internal_symlinks or not path.resolve().is_relative_to(directory.resolve()))):
+        if _local_link(path):
             raise ValueError(f"symlink in authenticated directory: {path}")
-        if (path.is_file() or path.is_symlink()) and (suffixes is None or path.suffix in suffixes):
-            result.append(path)
-    return tuple(result)
+        yield path
+
+
+def files(directory: Path, suffixes=None) -> tuple[Path, ...]:
+    """Enumerate sorted regular files, optionally selecting suffixes."""
+    return tuple(path for path in _directory_entries(directory)
+                 if (suffixes is None or path.suffix in suffixes) and path.is_file())
 
 
 def installed_files(directory: Path) -> tuple[Path, ...]:
@@ -240,12 +243,14 @@ def inventory(paths, base=None) -> dict:
 def _targets(required_targets):
     """Require a nonempty, distinct supported proof scope, preserving its order."""
     values = tuple(required_targets)
-    if not values or len(set(values)) != len(values) or any(t not in TARGETS for t in values):
+    if not values or len(set(values)) != len(values):
         raise ValueError("invalid build target scope")
+    for target in values:
+        _require_target(target)
     return values
 
 
-def source_paths(required_targets=("rust",), *, host=None, version=None) -> tuple[Path, ...]:
+def source_paths(required_targets=("rust",), *, version=None) -> tuple[Path, ...]:
     """Independently enumerate maintained inputs, never a proof-supplied subset."""
     targets = _targets(required_targets)
     recipe = {ROOT / name for name in ("Cargo.toml", "tools/release_version.py", "tools/product_versions.py")}
@@ -254,13 +259,13 @@ def source_paths(required_targets=("rust",), *, host=None, version=None) -> tupl
         paths = recipe | {ROOT / member.relative for member in check_release.audit()}
         remaining = tuple(target for target in targets if target != "python")
         if remaining:
-            paths.update(source_paths(remaining, host=host, version=version))
+            paths.update(source_paths(remaining, version=version))
         return tuple(sorted(paths))
     if "flutter" in targets:
         import native_build
         import package_flutter
         remaining = set(targets) - {"flutter"}
-        paths = set(source_paths(tuple(sorted(remaining | {"wasm", "wasm-threads"})), host=host, version=version))
+        paths = set(source_paths(tuple(sorted(remaining | {"wasm", "wasm-threads"})), version=version))
         paths.update(native_build.source_paths())
         paths.update(package_flutter.source_paths())
         paths.update(ROOT / name for name in ("Cargo.toml", "Cargo.lock", "tools/package_flutter.py"))
@@ -268,46 +273,45 @@ def source_paths(required_targets=("rust",), *, host=None, version=None) -> tupl
     paths = recipe | {ROOT / "src/rust/Cargo.toml", ROOT / "tools/build.py",
                       ROOT / "tools/build_clean.py", ROOT / "tools/rust_build_proof.py",
                       ROOT / "tools/build_feedback.py", ROOT / "tools/artifact_readme.py",
+                      ROOT / "tools/sdk_contract.py",
                       ROOT / "tools/functional_workers.py"}
+    jni = "java" in targets or "android" in targets
     for path in files(ROOT / "src/rust/src", {".rs"}):
         relative = path.relative_to(ROOT / "src/rust/src")
-        if "assets" in relative.parts or path.name in ("regression_tests.rs", "regression_vectors.rs", "numerical_tests.rs"):
+        if "assets" in relative.parts:
             continue
-        if relative == Path("ffi.rs") and not set(targets) & {"rust", "java", "java-gui", "desktop", "android"}:
+        if "rust" in targets:
+            paths.add(path)
             continue
-        if relative == Path("jni.rs") and not set(targets) & {"java", "java-gui", "android"}:
+        if path.name in ("regression_tests.rs", "regression_vectors.rs", "numerical_tests.rs"):
+            continue
+        if not jni and len(relative.parts) == 1 and path.name in ("ffi.rs", "jni.rs"):
             continue
         if relative.parent == Path("execution") and path.name in {"native.rs", "arm64.rs", "serial.rs", "threads.rs"}:
-            admitted = {"rust": {"native.rs", "arm64.rs"}, "desktop": {"native.rs"}, "java": {"native.rs", "arm64.rs"},
-                        "java-gui": {"native.rs", "arm64.rs"}, "android": {"native.rs", "arm64.rs"},
+            admitted = {"java": {"native.rs", "arm64.rs"}, "android": {"native.rs", "arm64.rs"},
                         "wasm": {"serial.rs"}, "wasm-threads": {"threads.rs"}}
-            if (normalize_architecture() == "arm64" if host is None else host.startswith("aarch64-")):
-                admitted["desktop"].add("arm64.rs")
             if not any(path.name in admitted[target] for target in targets):
                 continue
         paths.add(path)
     for target in targets:
+        if target in ("rust", "java"):
+            paths.add(ROOT / "tools/raw_protocol.py")
         if target == "rust":
+            paths.add(ROOT / "tools/sdk_native.py")
             paths.update(files(ROOT / "tools/consumers/rust/src", {".rs"}))
             paths.update(ROOT / name for name in ("tools/consumers/rust/Cargo.toml", "bindings/c/barry.h", "tools/consumers/c/barry_consumer.c", "tools/consumers/cpp/barry_smoke.cpp",
                                                    "src/rust/README.md"))
-        elif target in ("java", "java-gui", "android"):
+        elif target in ("java", "android"):
             paths.update(files(ROOT / "src/java/src/main", {".java", ".xml", ".properties"}))
             paths.update(files(ROOT / "tools/consumers/java/src/main", {".java"}))
             paths.update(ROOT / name for name in ("src/java/pom.xml", "tools/consumers/java/pom.xml", "tools/stage_java_natives.py",
-                         "tools/compile_java_android.py", "tools/indexed_notices.py", "tools/java_product.py",
-                         "tools/native_build.py", "tools/native_tools.py", "tools/native_audit.py", "tools/native-targets.json",
-                         "tools/zig_link.py", "tools/provision_native.py", "tools/native-provision.json", "tools/android_ndk.py",
-                         "tools/android_host.py"))
+                         "tools/compile_java_android.py", "tools/indexed_notices.py", "tools/java_product.py"))
             selected_version = library_version(ROOT) if version is None else validate_version(version)
             paths.update((ROOT / "tools/java_api_baseline.py", ROOT / "src/java/api" / java_api_baseline_name(selected_version)))
             if target == "android":
                 paths.add(ROOT / "tools/package_android.py")
             else:
                 paths.add(ROOT / "tools/package_java.py")
-            if target == "java-gui":
-                paths.update(files(ROOT / "apps/barry-java-gui/src/main", {".java"}))
-                paths.add(ROOT / "apps/barry-java-gui/pom.xml")
         elif target.startswith("wasm"):
             paths.update(files(ROOT / "src/wasm/src", {".rs"}))
             paths.update(files(ROOT / "src/wasm/js"))
@@ -317,27 +321,13 @@ def source_paths(required_targets=("rust",), *, host=None, version=None) -> tupl
             paths.update(ROOT / name for name in (
                 "tools/browser_runtime.py", "tools/native-provision.json", "tools/browser_runtime_pins.json"))
             paths.update(ROOT / name for name in ("LICENSE-ASSETS.json", "THIRD-PARTY-NOTICES.md"))
-        else:
-            paths.update(files(ROOT / "apps/barry-python-gui/src/barry_gui", {".py"}))
-            paths.update((ROOT / "src/python/src/barry").glob("*.py"))
-            paths.update(ROOT / name for name in (
-                "pyproject.toml", "apps/barry-python-gui/pyproject.toml",
-                "apps/barry-python-gui/README.md", "apps/barry-python-gui/LICENSE"))
-            paths.add(ROOT / "docs/gui-distribution.md")
-            paths.add(ROOT / "tools/pyinstaller_hooks/hook-PySide6.QtGui.py")
-            paths.update(ROOT / name for name in (
-                "tools/desktop_licenses.py", "tools/desktop_linux_licenses.py",
-                "tools/desktop_macos_licenses.py", "tools/provision_desktop_notices.py",
-                "tools/desktop-notice-pins.json"))
-        if target in ("rust", "desktop"):
+        if target in ("rust", "java", "android"):
             paths.update(ROOT / name for name in ("tools/native_build.py", "tools/native_tools.py",
                          "tools/native_audit.py", "tools/native-targets.json", "tools/zig_link.py",
                          "tools/provision_native.py", "tools/native-provision.json", "tools/android_ndk.py",
-                         "tools/android_host.py"))
-        if target in ("rust", "desktop", "java", "java-gui", "android"):
-            paths.update(ROOT / name for name in (
-                "tools/llvm_lipo.py", "tools/native_host_dependencies.py", "tools/native_test_fixtures.py",
-                "tools/desktop_linux_licenses.py", "tools/desktop_macos_licenses.py"))
+                         "tools/android_host.py", "tools/llvm_lipo.py", "tools/native_host_dependencies.py",
+                         "tools/native_test_fixtures.py", "tools/desktop_linux_licenses.py",
+                         "tools/desktop_macos_licenses.py"))
     for directory in {path.parent for path in paths if path.name == "Cargo.toml"}:
         paths.update(directory.glob("*.rs"))
     return tuple(sorted(paths))
@@ -346,13 +336,61 @@ def source_paths(required_targets=("rust",), *, host=None, version=None) -> tupl
 def asset_paths(root: Path | None = None) -> tuple[Path, ...]:
     """Enumerate immutable assets and mandatory notices under one explicit root."""
     root = ROOT if root is None else Path(root)
-    notices = ("LICENSE-Code128", "NOTICE-Code128", "NOTICE-LinearFormats", "NOTICE-MaxiCode",
-               "NOTICE-PDF417", "NOTICE-DotCode", "NOTICE-HanXin")
-    return (root / "LICENSE",) + files(root / "src/rust/src/assets") + tuple(root / "src/rust" / name for name in notices)
+    return (root / "LICENSE",) + files(root / "src/rust/src/assets") + tuple(root / "src/rust" / name for name in _RUST_NOTICES)
+
+
+def rust_crate_sources() -> dict[str, Path]:
+    """Map shipped Cargo source and notice members to the authenticated checkout."""
+    crate = ROOT / "src/rust"
+    return {"Cargo.toml.orig": crate / "Cargo.toml", "LICENSE": ROOT / "LICENSE",
+            **{name: crate / name for name in ("README.md", *_RUST_NOTICES)},
+            **{path.relative_to(crate).as_posix(): path for path in files(crate / "src", {".rs"})}}
+
+
+def verify_rust_source_crate(path: Path, version: str, inputs: dict[str, dict]) -> None:
+    """Check Cargo's standalone archive without extracting or running its contents."""
+    file_name = rust_crate_filename(version)
+    if path.name != file_name or _local_link(path) or not path.is_file() or (
+            os.name != "nt" and stat.S_IMODE(path.stat().st_mode) != 0o644):
+        raise ValueError(f"missing regular Rust source crate or incorrect mode: {path}")
+    root = file_name.removesuffix(".crate") + "/"
+    required = inputs.keys() | {"Cargo.toml", "Cargo.lock"}
+    allowed = required | {".cargo_vcs_info.json"}
+    seen = set()
+    try:
+        with tarfile.open(path, "r|gz") as archive:
+            for entry in archive:
+                relative = entry.name.removeprefix(root)
+                if (relative == entry.name or relative in seen or not entry.isfile()
+                        or relative not in allowed):
+                    raise ValueError(f"unexpected Rust source crate member: {entry.name}")
+                seen.add(relative)
+                if relative in inputs:
+                    with archive.extractfile(entry) as stream:
+                        actual = {"size": entry.size, "sha256": hashlib.file_digest(stream, "sha256").hexdigest()}
+                    if not _same_evidence(actual, inputs[relative]):
+                        raise ValueError(f"Rust source crate member differs from the checkout: {relative}")
+                elif relative == "Cargo.toml":
+                    if entry.size > 1024 * 1024:
+                        raise ValueError("oversized Rust source crate manifest")
+                    with archive.extractfile(entry) as stream:
+                        manifest = tomllib.loads(stream.read().decode("utf-8"))
+                    package = manifest["package"]
+                    expected = {"name": "barry", "version": version, "rust-version": STABLE,
+                                "license": "MIT", "license-file": "LICENSE", "readme": "README.md"}
+                    if ("workspace" in manifest or not isinstance(package, dict)
+                            or any(package.get(key) != value for key, value in expected.items())):
+                        raise ValueError("Rust source crate manifest does not describe this standalone Barry release")
+    except (OSError, EOFError, KeyError, TypeError, tarfile.TarError) as error:
+        raise ValueError(f"invalid Rust source crate {path}: {error}") from error
+    missing = required - seen
+    if missing:
+        raise ValueError(f"missing Rust source crate members: {', '.join(sorted(missing))}")
 
 
 def execution_config(target: str) -> dict:
-    """Lock the target dependency closure without binding Rust to GUI-only edits."""
+    """Lock the selected target's dependency closure."""
+    _require_target(target)
     if target == "python":
         from package_python import WHEEL_TAGS
         return {"python": tomllib.loads((ROOT / "pyproject.toml").read_text()),
@@ -369,8 +407,8 @@ def execution_config(target: str) -> dict:
     workspace = tomllib.loads((ROOT / "Cargo.toml").read_text())
     lock = tomllib.loads((ROOT / "Cargo.lock").read_text())
     packages = lock["package"]
-    start = {"rust": ["barry", "barry-consumer"], "java": ["barry"], "java-gui": ["barry"],
-             "android": ["barry"], "wasm": ["barry-wasm"], "wasm-threads": ["barry-wasm"], "desktop": ["barry"]}[target]
+    start = {"rust": ["barry", "barry-consumer"], "java": ["barry"], "android": ["barry"],
+             "wasm": ["barry-wasm"], "wasm-threads": ["barry-wasm"]}[target]
     selected = {}
     pending = list(start)
     while pending:
@@ -384,7 +422,7 @@ def execution_config(target: str) -> dict:
             if key not in selected:
                 dependencies = package.get("dependencies", ())
                 if package["name"] == "barry":
-                    admitted = {"wasm-bindgen", "rayon", "wasm-bindgen-rayon", "wasm-bindgen-futures"} if target == "wasm-threads" else {"wasm-bindgen"} if target == "wasm" else {"jni-sys"} if target in ("java", "java-gui", "android") else set()
+                    admitted = {"wasm-bindgen", "rayon", "wasm-bindgen-rayon", "wasm-bindgen-futures"} if target == "wasm-threads" else {"wasm-bindgen"} if target == "wasm" else {"jni-sys"} if target in ("java", "android") else set()
                     dependencies = [d for d in dependencies if d.split()[0] in admitted]
                 selected[key] = {**package, "dependencies": list(dependencies)}
                 pending.extend(dependencies)
@@ -557,6 +595,7 @@ def tool_paths(target: str, *, rust_keys=None) -> tuple[Path, ...]:
     separate from products. Resolve installed prerequisites without downloads;
     missing tools or unprovisioned target closures remain explicit failures.
     """
+    _require_target(target)
     if target == "rust":
         from native_tools import HostTools
         return tuple(sorted(HostTools(_rust_keys(rust_keys)).paths))
@@ -578,19 +617,15 @@ def tool_paths(target: str, *, rust_keys=None) -> tuple[Path, ...]:
         paths.update(files(tc / "lib/rustlib" / rust_target / "lib", {".rlib", ".so", ".dylib"}))
     if target == "wasm-threads":
         paths.update(files(tc / "lib/rustlib/src/rust/library", {".rs", ".toml", ".lock"}))
-    commands = ((str(maven_executable()),) if target in ("java", "java-gui", "android") else
-                ("codesign",) if target == "desktop" and platform.system() == "Darwin" else ())
-    for name in commands:
-        resolved = shutil.which(name)
-        if not resolved:
-            raise ValueError(f"required packaging executable unavailable: {name}")
-        paths.add(Path(resolved).resolve())
-    if target in ("java", "java-gui", "android"):
+    if target in ("java", "android"):
+        mvn = maven_executable()
+        if not shutil.which(str(mvn)):
+            raise ValueError(f"required packaging executable unavailable: {mvn}")
+        paths.add(mvn.resolve())
         jdk = java_home()
         paths.update((jdk / "bin/java", jdk / "bin/javac", jdk / "bin/javap"))
         paths.update(files(ROOT / "src/java/src/main", {".xml", ".properties"}))
         paths.update(maven_prerequisites(maven_repository()))
-        mvn = maven_executable()
         environment = dict(os.environ, JAVA_HOME=str(jdk))
         version = subprocess.check_output(
             [str(mvn), "-B", "-Dstyle.color=never", "--version"], env=environment, text=True)
@@ -610,27 +645,6 @@ def tool_paths(target: str, *, rust_keys=None) -> tuple[Path, ...]:
         paths.add(ROOT / ".tools/wasm-bindgen/bin/wasm-bindgen")
         paths.update(files(ROOT / "tools/browser/node_modules/esbuild"))
         paths.update(files(ROOT / "tools/browser/node_modules/@esbuild"))
-    if target == "desktop":
-        notice_pack = Path(os.environ.get("BARRY_DESKTOP_NOTICES", str(ROOT / ".tools/desktop-notices")))
-        if not (notice_pack / "manifest.json").is_file():
-            raise ValueError("desktop dependency notices missing; explicitly run tools/provision_desktop_notices.py --destination .tools/desktop-notices")
-        paths.update(files(notice_pack))
-        paths.update((Path(sys.executable).absolute(), Path(sys.executable).resolve()))
-        import sysconfig
-        stdlib = Path(sysconfig.get_path("stdlib"))
-        paths.update(p.resolve() for p in stdlib.rglob("*") if p.is_file() and
-                     not {"site-packages", "__pycache__"} & set(p.relative_to(stdlib).parts) and
-                     p.suffix in {".py", ".so", ".dylib", ".txt"})
-        for directory in (Path(sys.prefix) / "lib").glob("python*/site-packages"):
-            for package in ("PyInstaller", "_pyinstaller_hooks_contrib", "altgraph", "macholib", "packaging",
-                            "PySide6", "shiboken6", "PIL"):
-                paths.update(p.resolve() for p in (directory / package).rglob("*") if p.is_file() and "__pycache__" not in p.parts)
-    if target == "desktop":
-        from native_tools import HostTools
-        key = {"aarch64-apple-darwin": "macos-arm64",
-               "x86_64-unknown-linux-gnu": "linux-x86_64",
-               "aarch64-unknown-linux-gnu": "linux-arm64"}[host]
-        paths.update(HostTools((key,)).paths)
     return tuple(sorted(paths))
 
 
@@ -638,40 +652,43 @@ def projected_products(directory: Path, target: str) -> Path:
     """Return the canonical product subtree, never intermediates or metadata siblings."""
     if target in ("android", "python", "wasm", "flutter"):
         return directory / target
-    if target in ("rust", "java", "desktop", "java-gui"):
+    if target in ("rust", "java"):
         return directory
     raise ValueError(f"no independent publication for {target}")
 
 
-def product_members(directory: Path, *, desktop=False) -> tuple[Path, ...]:
-    """Permit links only within each actual frozen desktop application."""
-    if _local_link(directory):
-        raise ValueError(f"symlinked product directory: {directory}")
-    if not desktop:
-        return files(directory)
+def check_product_name(relative: str) -> None:
+    """Reject retired application payloads even inside a retained product tree."""
+    if not confined_posix(relative):
+        raise ValueError(f"invalid product member: {relative}")
+    for part in relative.casefold().split("/"):
+        if (part.startswith(("barry-python-gui", "barry-java-gui"))
+                or part in ("barry_gui", "java-gui", "barry.app", "barry.tar.gz", "qt-module-audit.json")):
+            raise ValueError(f"retired application member: {relative}")
+
+
+def product_members(directory: Path) -> tuple[Path, ...]:
+    """Inventory only regular product files; check directory names as well."""
     result = []
-    for path in sorted(directory.iterdir()):
-        if _local_link(path):
-            raise ValueError(f"symlinked desktop product: {path}")
-        if path.is_dir():
-            result.extend(files(path, allow_internal_symlinks=path.name in
-                                ("barry-python-gui", "barry-python-gui.app")))
-        elif path.is_file():
+    for path in _directory_entries(directory):
+        check_product_name(path.name)
+        if path.is_file():
             result.append(path)
-        else:
-            raise ValueError(f"unexpected desktop product: {path}")
+        elif not path.is_dir():
+            raise ValueError(f"unexpected product member: {path}")
     return tuple(result)
 
 
 def published_inventory(path: Path, name: str) -> dict:
-    """Inventory one canonical projection with its confined symlink policy."""
+    """Inventory a regular file or a supported, link-free product projection."""
+    check_product_name(name)
     if _local_link(path):
         raise ValueError(f"symlinked canonical product: {path}")
     if path.is_file():
         return facts(path)
-    if name in ("Barry", "Barry.app", "barry-python-gui", "barry-python-gui.app"):
-        return inventory(files(path, allow_internal_symlinks=True), path)
-    return inventory(product_members(path, desktop=name == "desktop"), path)
+    if name not in ("native", "Barry.xcframework") and (name not in TARGETS or name == "wasm-threads"):
+        raise ValueError(f"no independent publication for {name}")
+    return inventory(product_members(path), path)
 
 
 def selected_generation(paths, root: Path | None = None) -> Path:
@@ -721,6 +738,7 @@ def command_records(proof: dict, generation: str) -> list:
 
 def runtime_for(target: str) -> dict:
     """Declare the selected deployment contract, not discovered runtime or quality."""
+    _require_target(target)
     if target == "python":
         from package_python import WHEEL_TAGS
         return {"profile": "platform-python-ctypes", "abi": 16, "options_contract": 6,
@@ -732,7 +750,7 @@ def runtime_for(target: str) -> dict:
     common = {"flags": [], "options_contract": 6, "protocol_version": 11,
               "execution_profile": "shared-pool-v2", "allocation": "caller-controlled",
               "auto_participants": "min(2,available-cpus)", "supported_symbologies": 0xfee70}
-    if target in ("java", "java-gui", "android"):
+    if target in ("java", "android"):
         return {**common, "profile": "native-android-v12" if target == "android" else "native-jni-v12",
                 "warmup": False, "abi": 16, "jni": 12}
     if target.startswith("wasm"):
@@ -743,29 +761,24 @@ def runtime_for(target: str) -> dict:
                 "rustflags": list(THREAD_FLAGS) if threaded else [],
                 "build_std": "panic_abort,std" if threaded else None,
                 "required_wasm_features": ["simd128"]}
-    return {**common, "profile": "python-native-desktop-v11" if target == "desktop" else "owned-rust-v11",
-            "abi": 16}
+    return {**common, "profile": "owned-rust-v11", "abi": 16}
 
 
 def artifact_paths(directory: Path, target: str):
-    """Select exact artifact members, sharing Wasm package files but not other modes.
-
-    Frozen desktop layouts alone admit confined internal symlinks. Other
-    product trees retain the ordinary no-source-symlink inventory policy.
-    """
-    if target == "desktop":
-        return product_members(directory, desktop=True)
+    """Select exact artifact members, sharing Wasm package files but not other modes."""
+    _require_target(target)
+    selected = product_members(directory)
     if target.startswith("wasm"):
         mode = "threads" if target.endswith("threads") else "serial"
-        selected = files(directory)
         if any(p.relative_to(directory).parts[0] != "wasm" for p in selected):
             raise ValueError("unexpected member outside the Wasm package")
         return tuple(p for p in selected if p.relative_to(directory / "wasm").parts[0] not in ({"serial", "threads"} - {mode}))
-    return product_members(directory)
+    return selected
 
 
 def required_product_files(target: str) -> set[str]:
     """Require final guides and delivery files independently of the recorded inventory."""
+    _require_target(target)
     if target == "rust":
         return {"README.md", "LICENSE", f"notices/rust/{STABLE}/COPYRIGHT-library.html",
                 *(f"notices/barry/{path.name}" for path in asset_paths() if path.parent.name != "assets")}
@@ -914,7 +927,8 @@ def _validate_rust_commands(info, tools, commands, generation):
     compile_logs = ("build.log", "c-static.log", "c-shared.log", "cpp.log")
     rows = {(row["lane"], PurePosixPath(row["log"]).name): row for row in commands}
     version_key = ("rust", "rustc-version.log")
-    if set(rows) != {version_key, *((f"rust/{key}", log) for key in info["targets"] for log in compile_logs)}:
+    crate_key = ("rust", "source-crate.log")
+    if set(rows) != {version_key, crate_key, *((f"rust/{key}", log) for key in info["targets"] for log in compile_logs)}:
         raise ValueError("Rust command scope differs from its exact variant lanes")
     union, producer_root = {}, None
     release = PurePosixPath("build/releases") / generation
@@ -1060,6 +1074,16 @@ def _validate_rust_commands(info, tools, commands, generation):
             or not tool_is_recorded(version["command"][0], producer_root, tools)
             or not _same_evidence(union, tools)):
         raise ValueError("Rust producer tool inventory differs from the exact target union")
+    crate = rows[crate_key]
+    env = crate["environment"]
+    cargo = _producer_path(crate["command"][0])
+    if (crate["purpose"] != "package" or crate["command"][1:] != list(RUST_CRATE_PACKAGE_ARGS)
+            or cargo != _producer_path(version["command"][0]).with_name("cargo")
+            or not tool_is_recorded(cargo.as_posix(), producer_root, tools)
+            or env.get("RUSTC") != version["command"][0] or env.get("RUSTUP_TOOLCHAIN") != STABLE
+            or env.get("CARGO_NET_OFFLINE") != "true" or env.get("RUSTFLAGS") != ""
+            or env.get("CARGO_TARGET_DIR") != (producer_root / "build/work" / generation / "rust/cargo").as_posix()):
+        raise ValueError("Rust source crate command differs from its pinned offline packaging lane")
 
 
 def toolchain_identity(toolchains: dict) -> str:
@@ -1074,6 +1098,7 @@ def producer_tools(toolchains: dict, target: str) -> dict:
     to exist. Local sealing additionally checks these exact files with
     authenticate_producer(). Neither route is a publisher signature.
     """
+    _require_target(target)
     channel = "python" if target == "python" else NIGHTLY if target == "wasm-threads" else STABLE
     if (type(toolchains) is not dict or toolchains.get("channel") != channel
             or toolchains.get("identity") != toolchain_identity(toolchains)):
@@ -1147,14 +1172,7 @@ def authenticate_build(build_proof, *, required_targets=("rust",), java_launcher
     if proof["library_version"] != version:
         raise ValueError(f"{proof_path}: library_version must be {version}")
     tools = producer_tools(proof.get("toolchains"), target)
-    compiler = proof["toolchains"].get("rustc_verbose")
-    host = None
-    if target in ("rust", "desktop"):
-        hosts = [line.removeprefix("host: ") for line in compiler.splitlines() if line.startswith("host: ")]
-        if len(hosts) != 1 or hosts[0] not in PRODUCER_TARGETS:
-            raise ValueError("invalid recorded compiler producer host")
-        host = hosts[0]
-    expected_sources = inventory(source_paths(targets, host=host, version=version))
+    expected_sources = inventory(source_paths(targets, version=version))
     expected_assets = {} if target == "python" else inventory(asset_paths())
     if not _same_evidence(proof.get("sources"), expected_sources) or not _same_evidence(proof.get("assets"), expected_assets):
         raise ValueError("source/assets membership or contents changed")
@@ -1166,8 +1184,12 @@ def authenticate_build(build_proof, *, required_targets=("rust",), java_launcher
         raise ValueError("target runtime/profile/flags changed")
     info, rust_keys = None, None
     if target == "rust":
+        compiler = proof["toolchains"]["rustc_verbose"]
+        hosts = [line.removeprefix("host: ") for line in compiler.splitlines() if line.startswith("host: ")]
+        if len(hosts) != 1 or hosts[0] not in PRODUCER_TARGETS:
+            raise ValueError("invalid recorded compiler producer host")
         info = proof["rust_build_info"]
-        rust_keys = _rust_receipt_scope(info, host)
+        rust_keys = _rust_receipt_scope(info, hosts[0])
         _validate_rust_commands(info, tools, commands, proof_path.parent.parent.name)
     if target == "java" and java_launcher is not None:
         launcher = Path(java_launcher)
@@ -1179,12 +1201,12 @@ def authenticate_build(build_proof, *, required_targets=("rust",), java_launcher
         raise ValueError("target artifact membership or contents changed")
     if not required_product_files(target) <= artifacts.keys():
         raise ValueError("required final product guides or deployment files are missing")
-    roles = artifact_roles(target, version=version, host=host, rust_keys=rust_keys)
+    roles = artifact_roles(target, version=version, rust_keys=rust_keys)
     if not _same_evidence(proof.get("artifacts"), roles):
         raise ValueError("target artifact role membership changed")
     for role, relative in roles.items():
         path = directory / relative
-        if role in ("browser_package", "desktop_bundle", "android_native_package", "flutter_package"):
+        if role in ("browser_package", "android_native_package", "flutter_package"):
             if not path.is_dir():
                 raise ValueError(f"missing packaged directory: {role}")
         elif relative not in artifacts:
@@ -1194,15 +1216,20 @@ def authenticate_build(build_proof, *, required_targets=("rust",), java_launcher
     from product_versions import verify_product
     verify_product(target, directory, roles, version)
     if target == "rust":
-        if ({path.name for path in directory.iterdir()} != {*rust_keys, "README.md", "LICENSE", "notices"}
+        crate = roles["rust_source_crate"]
+        if ({path.name for path in directory.iterdir()} != {*rust_keys, "README.md", "LICENSE", "notices", crate}
                 or artifacts["LICENSE"] != expected_assets["LICENSE"]
                 or not any(name.startswith("notices/toolchains/") for name in artifacts)
                 or any(PurePosixPath(name).name.casefold() in {
                     "libbarry.a", "libbarry.so", "libbarry.dylib", "libbarry.dll.a",
                     "barry.dll", "libbarry.dll", "barry.lib", "barry-static.lib", "libbarry.rlib",
-                } for name in artifacts if name.startswith("notices/"))
-                or any(not confined_posix(name) for name in artifacts)):
+                } for name in artifacts if name.startswith("notices/"))):
             raise ValueError("Rust product inventory differs from the desktop and notices layout")
+        crate_inputs = {}
+        for member, path in rust_crate_sources().items():
+            relative = path.relative_to(ROOT).as_posix()
+            crate_inputs[member] = expected_sources[relative] if relative in expected_sources else expected_assets[relative]
+        verify_rust_source_crate(directory / crate, version, crate_inputs)
         for path in asset_paths():
             if path.parent.name != "assets":
                 relative = path.relative_to(ROOT).as_posix()

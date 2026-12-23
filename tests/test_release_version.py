@@ -35,7 +35,7 @@ class ReleaseVersionTests(unittest.TestCase):
             patch_number += 1
         self.next_version = f"2.10.{patch_number}"
         self.manifests = {"Cargo.toml", "Cargo.lock", "examples/rust/Cargo.lock", "pyproject.toml",
-                          release_version.GUI_PYTHON, release_version.NPM, release_version.PUBSPEC,
+                          release_version.NPM, release_version.PUBSPEC,
                           release_version.LICENSE_INDEX, *release_version.CARGO_MEMBERS,
                           *release_version.JAVA_POMS, *release_version.FLUTTER_LOCKS}
         for name in self.manifests | self.old_seals | {"tools/release_version.py", "tools/build_clean.py"}:
@@ -87,10 +87,8 @@ class ReleaseVersionTests(unittest.TestCase):
         self.assertEqual(self.cli("check"), self.next_version)
         changed = self.snapshot()
         expected = dict(prior)
-        for name in ("Cargo.toml", "pyproject.toml", release_version.GUI_PYTHON):
+        for name in ("Cargo.toml", "pyproject.toml"):
             expected[name] = prior[name].replace(b'\"' + pin + b'\"', b'\"' + next_pin + b'\"', 1)
-        name = release_version.GUI_PYTHON
-        expected[name] = expected[name].replace(b'barry-scanner==' + pin + b'\"', b'barry-scanner==' + next_pin + b'\"', 1)
         name = release_version.NPM
         expected[name] = prior[name].replace(b'\"version\": \"' + pin + b'\"', b'\"version\": \"' + next_pin + b'\"', 1)
         name = release_version.PUBSPEC

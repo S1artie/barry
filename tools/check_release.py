@@ -73,7 +73,7 @@ CODE_ROOTS = (
     "examples/cpp/", "examples/java/", "examples/ios/", "examples/android/",
     "examples/browser/", "examples/common/", "examples/python/",
     *(f"apps/{app}/" for app in sorted(FLUTTER_APPS)),
-    "apps/barry-java-gui/", "apps/barry-python-gui/", "tools/", "tests/", ".github/workflows/",
+    "tools/", "tests/", ".github/workflows/",
 )
 HASH_SUFFIXES = frozenset({".py", ".sh", ".toml", ".yaml", ".yml", ".properties", ".pro", ".cmake"})
 SLASH_SUFFIXES = frozenset({".rs", ".c", ".h", ".cpp", ".hpp", ".cc", ".java",
@@ -89,6 +89,10 @@ DOCKERFILE_SYNTAX = (
 # The vendored image decoder retains its own digest-pinned source grant.
 THIRD_PARTY_SOURCE = "examples/common/stb_image.h"
 THIRD_PARTY_SOURCE_SHA256 = "deb4f18c9ca21b751a1323019031c94c0bf5ca1d2929ef5913cc56f00aab6e91"
+# Independently pin the Rust example's complete lock (except Barry's release
+# number) and its asset rows, including source digests, grants and supplements.
+RUST_EXAMPLE_SOURCE = "tools/sdk_rust_crates/"
+RUST_EXAMPLE_SHA256 = "f080d7864f308e794cbabedd3385ffeacbebe720834689138ee006c73f5f1d12"
 # High-confidence signatures, not entropy heuristics that flag binary fixtures or
 # generated arrays. Matches are never included in errors, logs or reports.
 SECRET_PATTERNS = (
@@ -117,7 +121,6 @@ REQUIRED_NOTICES = (
     *("src/rust/" + name for name in CORE_NOTICE_NAMES), "src/python/src/barry/LICENSE-Code128",
     "tests/barry_testdata/LICENSE-Segno", "src/python/src/barry/NOTICE-Code128",
     "src/python/src/barry/NOTICE-LinearFormats", "tests/barry_testdata/NOTICE-SyntheticTestdata",
-    "apps/barry-python-gui/LICENSE",
     FLUTTER_TEMPLATE, GRADLE_TEMPLATE, "apps/barry-flutter-common/NOTICE-Gradle",
 )
 
@@ -193,13 +196,9 @@ def flutter_template_source(name):
                              ".gitignore", ".metadata", "analysis_options.yaml"})
 
 
-def license_index():
-    """Load exact license exceptions without executing any project imports.
-
-    Header exceptions are limited to immutable Rust arrays, approved parse-only
-    fixtures, the digest-pinned image decoder and identified Flutter runner files.
-    """
-    path = ROOT / "LICENSE-ASSETS.json"
+def read_license_entries(root):
+    """Read the exact source's asset map, rejecting ambiguous rows."""
+    path = root / "LICENSE-ASSETS.json"
     if path.is_symlink() or not path.is_file():
         reject("LICENSE-ASSETS.json", "missing regular path-bound license index")
     try:
@@ -208,7 +207,16 @@ def license_index():
         reject("LICENSE-ASSETS.json", "invalid UTF-8 JSON")
     if not isinstance(value, dict) or value.get("schema_version") != 1 or not isinstance(value.get("entries"), dict):
         reject("LICENSE-ASSETS.json", "expected schema_version 1 and entries mapping")
-    entries = value["entries"]
+    return value["entries"]
+
+
+def license_index():
+    """Load exact license exceptions without executing any project imports.
+
+    Header exceptions are limited to immutable Rust arrays, approved parse-only
+    fixtures, the digest-pinned image decoder and identified Flutter runner files.
+    """
+    entries = read_license_entries(ROOT)
     for name, entry in entries.items():
         if not confined_name(name) or excluded(PurePosixPath(name).parts):
             reject("LICENSE-ASSETS.json", "invalid or excluded exception path")
@@ -371,8 +379,26 @@ def audit_file(path, name, entries):
                   before.st_atime_ns, digest.hexdigest())
 
 
+def rust_example_inputs(root, entries):
+    """Authenticate the isolated Cargo graph and provenance before using any archive."""
+    assets = {name: row for name, row in entries.items()
+              if name.startswith(RUST_EXAMPLE_SOURCE) or name.endswith(".crate")
+              or row["kind"] == "rust-example-crate"}
+    lock = root / "examples/rust/Cargo.lock"
+    if lock.resolve() != lock or not lock.is_file():
+        reject("examples/rust/Cargo.lock", "missing regular Rust example lock")
+    normalized = re.sub(rb'(?m)^name = "barry"\nversion = "\d+\.\d+\.\d+"$',
+                        b'name = "barry"', lock.read_bytes())
+    digest = hashlib.sha256(normalized)
+    digest.update(json.dumps(assets, sort_keys=True, separators=(",", ":")).encode())
+    if digest.hexdigest() != RUST_EXAMPLE_SHA256:
+        reject(RUST_EXAMPLE_SOURCE, "Rust example lock, archives or grants differ from reviewed inputs")
+    return normalized, assets
+
+
 def audit_notices(names, entries):
     """Check source package notice inputs; generated products are not prerequisites."""
+    rust_example_inputs(ROOT, entries)
     for name in REQUIRED_NOTICES:
         if name not in names:
             reject(name, "required source/package license or attribution is missing")
@@ -385,7 +411,7 @@ def audit_notices(names, entries):
     license_text = (ROOT / "LICENSE").read_text(encoding="utf-8")
     if not all(piece in license_text for piece in (COPYRIGHT, "Permission is hereby granted, free of charge", "THE SOFTWARE IS PROVIDED")):
         reject("LICENSE", "canonical MIT grant or requested copyright is missing")
-    for name in ("src/rust/Cargo.toml", "pyproject.toml", "apps/barry-python-gui/pyproject.toml"):
+    for name in ("src/rust/Cargo.toml", "pyproject.toml"):
         value = tomllib.loads((ROOT / name).read_text(encoding="utf-8"))
         metadata = value["package"] if name.endswith("Cargo.toml") else value["project"]
         license_value = metadata.get("license")
@@ -407,8 +433,7 @@ def audit_notices(names, entries):
     if not {"LICENSE", "LICENSE-ASSETS.json", "THIRD-PARTY-NOTICES.md", "notices/"} <= set(package.get("files", [])):
         reject("src/wasm/package.json", "npm inclusion must retain license/index/notices")
     ns = {"m": "http://maven.apache.org/POM/4.0.0"}
-    for name in ("src/java/pom.xml", "tools/consumers/java/pom.xml",
-                 "examples/java/pom.xml", "apps/barry-java-gui/pom.xml"):
+    for name in ("src/java/pom.xml", "tools/consumers/java/pom.xml", "examples/java/pom.xml"):
         tree = ET.parse(ROOT / name)
         if not any(element.text == "MIT License" for element in tree.findall("m:licenses/m:license/m:name", ns)):
             reject(name, "Maven package must declare MIT License")

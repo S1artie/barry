@@ -6,8 +6,8 @@
 The all lane is unit + generated + integration, never developer, quality or
 historical qualification. Product selection comes only from Build.publish's exact current
 publication document. There is no newest-release, parent-workspace or installed
-editable-package fallback. Cargo's explicitly requested test command is the sole
-compilation performed by this runner; product libraries are never rebuilt.
+editable-package fallback. Integration examples may compile small consumers of
+the authenticated artifacts; product libraries are never rebuilt.
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ import uuid
 from raw_protocol import SYMBOLOGY_NAMES
 
 FOCUSED_UNSET = ("BARRY_TEST_BACKEND", "BARRY_NATIVE_LIB", "BARRY_NATIVE_LIBRARY", "BARRY_BUILD_PROOF",
-                 "BARRY_RUST_CONSUMER_COMMANDS")
+                 "BARRY_RUST_CONSUMER_COMMANDS", "BARRY_SDK_JAVA_DIST", "BARRY_SDK_NATIVE_DIST")
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -184,7 +184,7 @@ def publication_products(path, *, required_products=REQUIRED_PRODUCTS, selection
         raise ValueError("--publication must be a schema 3 Build.publish selection")
     version = validate_version(selected["library_version"], f"{path}: library_version")
     scope = selected["target_scope"]
-    allowed = {"rust", "native", "java", "android", "wasm", "flutter", "python", "desktop", "java-gui", "ios"}
+    allowed = {"rust", "native", "java", "android", "wasm", "flutter", "python", "ios"}
     if (not isinstance(scope, list) or not scope or any(not isinstance(key, str) or key not in allowed for key in scope)
             or len(set(scope)) != len(scope)):
         raise ValueError("publication target_scope is empty, duplicate or unknown")
@@ -247,7 +247,7 @@ def publication_products(path, *, required_products=REQUIRED_PRODUCTS, selection
     expected = set(scope) - {"native", "ios"}
     if "wasm" in expected:
         expected.add("wasm-threads")
-    native_expected = bool({"native", "rust", "ios", "java", "java-gui", "android", "desktop", "python"} & set(scope))
+    native_expected = bool({"native", "rust", "ios", "java", "android", "python"} & set(scope))
     if set(proofs) != expected or ("native" in documents) != native_expected:
         raise ValueError("publication scope differs from exact proof/native receipt inventory")
     missing = set(required_products) - set(proofs)
@@ -323,19 +323,14 @@ def _python_prerequisites(suite):
         raise RuntimeError("Barry source package is not installed from this checkout; run "
                            ".venv/bin/python -m pip install --no-index --no-deps --no-build-isolation -e .")
     required = ("PIL", "numpy")
-    if suite in ("unit", "all"):
-        required += ("PySide6",)
     if suite == "developer":
         required += ("zint", "zxingcpp")
     if sys.platform == "darwin" and suite in ("unit", "integration", "all"):
         required += ("psutil",)
     missing = [name for name in required if importlib.util.find_spec(name) is None]
     if missing:
-        extras = ".[dev]"
-        if suite in ("unit", "all"):
-            extras += " plus ./apps/barry-python-gui"
         raise RuntimeError("Missing Python test prerequisites: " + ", ".join(missing)
-                           + f". Explicitly install {extras} into this interpreter ({sys.executable})"
+                           + f". Explicitly install .[dev] into this interpreter ({sys.executable})"
                            + (" and the optional independent-reader package zxing-cpp" if suite == "developer" else "")
                            + "; the runner never installs packages.")
 
@@ -344,10 +339,7 @@ def _environment(suite):
     """Bind imports only to this public checkout and its explicitly selected tools."""
     env = os.environ.copy()
     # Do not inherit an outer test-support directory or unrelated editable source.
-    paths = ["tools", "tests"]
-    if suite in ("unit", "all"):
-        paths.append("apps/barry-python-gui/src")
-    env["PYTHONPATH"] = os.pathsep.join(str(ROOT / directory) for directory in paths)
+    env["PYTHONPATH"] = os.pathsep.join(str(ROOT / directory) for directory in ("tools", "tests"))
     env["PYTHONNOUSERSITE"] = "1"
     env["BARRY_PUBLIC_TEST_SUITE"] = suite
     # The Rust phase selects its own bounded libtest thread count per shard.
@@ -529,6 +521,10 @@ def main():
                 env["PATH"] = str(toolchain / "bin") + os.pathsep + env.get("PATH", "")
             if integration:
                 env.update(BARRY_TEST_BACKEND="rust", BARRY_BUILD_PROOF=str(proofs["rust"]))
+                if "java" in proofs:
+                    env["BARRY_SDK_JAVA_DIST"] = str(ROOT / "dist")
+                if selection.products["rust"]["rust_build_info"]["scope"] == "desktop":
+                    env["BARRY_SDK_NATIVE_DIST"] = str(ROOT / "dist")
                 for target, path in proofs.items():
                     env[f"BARRY_{target.upper().replace('-', '_')}_BUILD_PROOF"] = str(path)
             scheduled = suite != "developer"

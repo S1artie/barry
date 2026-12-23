@@ -125,7 +125,9 @@ def main(argv=None) -> int:
                     }[info["linkage"]]
                 if record.dotcode_info is not None or record.han_xin_info is not None:
                     barcode["display_text"] = barcode_payload_display(record)
-        print(json.dumps(document, allow_nan=False, ensure_ascii=False))
+        # ASCII escapes survive legacy redirected streams without losing text.
+        # Flush here so an actual pipe or disk failure returns a CLI error.
+        print(json.dumps(document, allow_nan=False, ensure_ascii=True), flush=True)
     except ImportError as error:
         print(f"barry: {error}. Image input requires the 'images' extra.", file=sys.stderr)
         return 1

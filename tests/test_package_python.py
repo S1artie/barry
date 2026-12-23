@@ -8,6 +8,7 @@ from email.parser import BytesHeaderParser
 import hashlib
 from io import StringIO
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -79,6 +80,40 @@ def write_native(root):
 def _members(wheel):
     with ZipFile(wheel) as archive:
         return {name: archive.read(name) for name in archive.namelist()}
+
+
+class ImageDependencyTests(unittest.TestCase):
+    def test_offline_pip_rejects_missing_hash_and_substituted_pillow_wheel(self):
+        import sdk_python
+
+        with tempfile.TemporaryDirectory(prefix="Python kit ") as directory:
+            root = Path(directory)
+            lock = root / "pillow.txt"
+            shipped = sdk_python.files(VERSION)["examples/pillow.txt"].decode()
+            pin = next(line.split()[0] for line in shipped.splitlines() if line.startswith("Pillow=="))
+            version = pin.removeprefix("Pillow==")
+            wheel = root / f"pillow-{version}-py3-none-any.whl"
+            # A matching project and version must not authorize different bytes.
+            with ZipFile(wheel, "w") as archive:
+                metadata = f"pillow-{version}.dist-info"
+                archive.writestr(f"{metadata}/METADATA", f"Metadata-Version: 2.1\nName: Pillow\nVersion: {version}\n")
+                archive.writestr(f"{metadata}/WHEEL", "Wheel-Version: 1.0\nTag: py3-none-any\n")
+            for command, requirements, diagnostic in (
+                (["download", "--dest", "prepared"], shipped, "do not match"),
+                (["install", "--target", "installed"], shipped, "do not match"),
+                (["install", "--target", "installed"], pin, "hashes are required"),
+            ):
+                with self.subTest(command=command, diagnostic=diagnostic):
+                    lock.write_text(requirements)
+                    result = subprocess.run(
+                        [sys.executable, "-I", "-m", "pip", "--isolated", "--disable-pip-version-check",
+                         *command, "--no-index", "--only-binary=:all:", "--require-hashes",
+                         "--find-links", ".", "-r", lock.name],
+                        cwd=root, capture_output=True, text=True, timeout=15)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(diagnostic, result.stderr.lower())
+                    self.assertFalse((root / "prepared" / wheel.name).exists())
+                    self.assertFalse((root / "installed" / metadata).exists())
 
 
 class PlatformWheelTests(unittest.TestCase):

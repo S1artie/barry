@@ -28,6 +28,13 @@ Barry implements *production-quality* camera image based barcode decoding tech i
 ## Use Barry in an application
 
 Start with the [examples](examples/README.md) to scan your first image.
+With a [standalone SDK download](docs/native-build.md#verify-and-extract-an-sdk),
+choose by **process** OS and architecture in the distribution overview. Check
+the exact archive against trusted checksums before extraction. `VERIFY.md`
+covers fresh-tree checks with or without Python. Start at `examples/README.md`
+for the known-answer scan, then try your own frames. `REFERENCE.md` covers
+formats, partial reads, deployment and upgrades. No checkout or registry copy
+of Barry is needed.
 
 | Platform or language | Start here |
 | --- | --- |
@@ -36,12 +43,13 @@ Start with the [examples](examples/README.md) to scan your first image.
 | Java desktop | [Java library guide](docs/java-library.md) · [Maven Central](https://central.sonatype.com/artifact/de.firehead.barry/barry-all) |
 | Android | [Image picker](examples/android/README.md) · [CameraX example for live scanning](examples/android/camerax/README.md) · [Maven Central](https://central.sonatype.com/artifact/de.firehead.barry/barry-android) |
 | iOS | [Swift/Xcode camera scanner](examples/ios/README.md) using the static `Barry.xcframework` |
-| Python | [Python library and desktop guide](docs/python-desktop.md) · [PyPI](https://pypi.org/project/barry-scanner/) |
+| Python | [Python library and CLI guide](docs/python-desktop.md) · [PyPI](https://pypi.org/project/barry-scanner/) |
 | Browser | [Browser library guide](docs/browser-library.md) · [npm](https://www.npmjs.com/package/@slartie/barry) |
 | Flutter | [Flutter library guide](src/flutter/README.md) · [pub.dev](https://pub.dev/packages/barry) |
 
-For complete app samples, see [Qt](apps/barry-python-gui/README.md),
-[Swing](docs/java-samples.md#swing-gui), [Flutter mobile](apps/barry-flutter-mobile/README.md)
+To scan an image file, use the [Python CLI](examples/python/README.md) or
+[Java CLI](examples/java/README.md). For complete app samples, see
+[Flutter mobile](apps/barry-flutter-mobile/README.md)
 and the [Flutter workbench](apps/barry-flutter-gui/README.md).
 
 ## Formats
@@ -97,6 +105,6 @@ what results contain, and how to select formats and subtypes.
 ## License
 
 Barry source code and binaries are released under the [MIT License](LICENSE).
-Third-party tables, dependencies, codecs and Qt retain
+Third-party tables, dependencies and codecs retain
 their own licenses and notices. Developer-only zint-bindings (Apache-2.0) bundles
 libzint (BSD-3-Clause); neither is bundled in Barry's runtime library or relabeled MIT.

@@ -40,7 +40,7 @@ class PrivateBuildStateTests(unittest.TestCase):
         preserved = [receipt, *(self.file(path) for path in (
             "build/releases/current/failure.json", "build/releases/old/rust/snapshot/tool.rs",
             "build/logs/current/rust/build.log", "build/transactions/current/prior-dist/old.bin",
-            "build/work/current/desktop/pyinstaller/Analysis-00.toc", "build/work/current/unknown/cargo/object",
+            "build/work/current/python/archives/metadata.json", "build/work/current/unknown/cargo/object",
             "build/work/unowned/rust/cargo/object"))]
         before = {path: path.read_bytes() for path in preserved}
         preview = build_clean.clean(self.root, dry_run=True)

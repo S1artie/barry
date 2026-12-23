@@ -288,10 +288,16 @@ class HostTools:
                 # suffix and leaves linker selection to that compiler driver.
                 env.pop(f"CC_{triple}", None)
                 env.pop("CARGO_BIN_EXE_cargo-zigbuild", None)
-                entry = "#!" + sys.executable + "\nimport sys\nsys.path.insert(0, " + repr(str(ROOT / "tools")) + ")\n"
+                # A kernel shebang cannot quote a venv path. Keep sys.argv[0]
+                # in the lane so rust_cc can authenticate its CC wrapper there.
+                entry = "import sys\nsys.path.insert(0, " + repr(str(ROOT / "tools")) + ")\n"
                 for name, function in (("zig-driver", "main"), ("zig-clang", "rust_cc")):
                     launcher = work / name
-                    launcher.write_text(entry + f"from zig_link import {function}\nraise SystemExit({function}())\n")
+                    script = launcher.with_suffix(".py")
+                    script.write_text(entry + f"from zig_link import {function}\nraise SystemExit({function}())\n",
+                                      encoding="utf-8")
+                    command = shlex.join([sys.executable, "-I", str(script)])
+                    launcher.write_bytes(os.fsencode(f'#!/bin/sh\nexec {command} "$@"\n'))
                     launcher.chmod(0o755)
                 env[f"CARGO_TARGET_{triple.upper()}_LINKER"] = str(work / "zig-clang")
                 env["BARRY_REAL_ZIG"] = str(self.zig)

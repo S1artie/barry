@@ -1,7 +1,7 @@
 # MIT License - see LICENSE file in the project root for details.
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Barry contributors
-"""Stdlib-only, borrowed-pixel consumer of Barry's version-15 C ABI."""
+"""Stdlib-only, borrowed-pixel consumer of Barry's version-16 C ABI."""
 from __future__ import annotations
 
 import ctypes as c
@@ -268,14 +268,9 @@ def _discover(key: str) -> Path:
             "barry.dll" if key.startswith("windows-") else "libbarry.so")
     # Wheels and zip importers may need materializing a package resource. Keep
     # its extraction alive for the entire process, including scanner teardown.
-    for package, directory in (("barry", "_native"), ("barry_gui", "native")):
-        try:
-            resource = resources.files(package).joinpath(directory, key, name)
-            if resource.is_file():
-                return _RESOURCE_LIFETIME.enter_context(resources.as_file(resource))
-        except (ModuleNotFoundError, FileNotFoundError):
-            pass
-    executable = Path(sys.executable).resolve()
+    resource = resources.files("barry").joinpath("_native", key, name)
+    if resource.is_file():
+        return _RESOURCE_LIFETIME.enter_context(resources.as_file(resource))
     module = Path(__file__).resolve()
     root = module.parents[2]
     if len(module.parents) > 4:
@@ -283,12 +278,7 @@ def _discover(key: str) -> Path:
         if (module == (checkout / "src/python/src/barry/native.py").resolve()
                 and (checkout / "pyproject.toml").is_file()):
             root = checkout
-    candidates = [
-        executable.parent.parent / "Resources" / "native" / key / name,
-        Path(getattr(sys, "_MEIPASS", executable.parent)) / "barry_gui" / "native" / key / name,
-        root / "dist" / "native" / key / name,
-    ]
-    return next((path for path in candidates if path.is_file()), candidates[2])
+    return root / "dist" / "native" / key / name
 
 
 def _load_library(path: str | Path | None, *, operation: str) -> tuple[c.CDLL, BackendInfo]:
