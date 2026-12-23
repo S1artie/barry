@@ -231,14 +231,16 @@ def _seal_path(version):
     return f"src/java/api/{java_api_baseline_name(version)}"
 
 
-def _require_changelog_version(contents: bytes, requested: str) -> None:
+def _changelog_text(contents: bytes) -> str:
     try:
-        text = contents.decode("utf-8")
+        return contents.decode("utf-8")
     except UnicodeDecodeError:
         raise ValueError(f"{CHANGELOG}: expected UTF-8") from None
 
+
+def _headings(text: str):
+    """Yield Barry's level-two chapter titles and source spans outside code fences."""
     fence = ""
-    titles = []
     for match in re.finditer(r"[^\r\n]+", text):
         line = match[0]
         if fence:
@@ -247,11 +249,42 @@ def _require_changelog_version(contents: bytes, requested: str) -> None:
         elif opening := re.match(r"`{3,}|~{3,}", line):
             fence = opening[0]
         elif line.startswith(("## ", "##\t")):
-            titles.append(line[2:].strip(" \t"))
-            if len(titles) == 2:
-                break
-    if titles != ["Next", f"v{requested}"]:
+            yield line[2:].strip(" \t"), match.start(), match.end()
+
+
+def _require_changelog_version(contents: bytes, requested: str) -> None:
+    headings = _headings(_changelog_text(contents))
+    titles = (title for title, _, _ in headings)
+    if next(titles, None) != "Next" or next(titles, None) != f"v{requested}":
         raise ValueError(f"{CHANGELOG}: add '## v{requested}' as the first release heading below '## Next' before running set")
+
+
+def release_notes(root: Path, version: str) -> str:
+    """Extract the newest version's unique, nonempty Markdown body without rewriting it."""
+    tag = f"v{validate_version(version)}"
+    text = _changelog_text(_read(root.absolute() / CHANGELOG))
+    headings = _headings(text)
+    first = next(headings, None)
+    chapter = next(headings, None)
+    if not first or first[0] != "Next" or not chapter or chapter[0] != tag:
+        raise ValueError(f"{CHANGELOG}: expected '## {tag}' immediately below '## Next'")
+    end = len(text)
+    for title, start, _ in headings:
+        if title == tag:
+            raise ValueError(f"{CHANGELOG}: duplicate '## {tag}'")
+        if end == len(text):
+            end = start
+
+    # Trim only whole blank lines, retaining indentation, hard breaks and line endings.
+    begin = None
+    for line in re.compile(r"[^\r\n]+").finditer(text, chapter[2], end):
+        if not line[0].isspace():
+            if begin is None:
+                begin = line.start()
+            end = line.end()
+    if begin is None:
+        raise ValueError(f"{CHANGELOG}: empty notes for {tag}")
+    return text[begin:end]
 
 
 def _plan(root: Path, requested: str | None = None):

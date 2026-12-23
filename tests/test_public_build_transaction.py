@@ -3065,6 +3065,45 @@ class DockerDistributionInstallTests(BuildCleanFixture):
                                             suites=suites)
         self.assertEqual(self.report.read_bytes(), html.encode())
 
+    def test_tag_candidate_uses_the_installed_all_report_and_publication_only(self):
+        from github_candidate import select_downloads
+
+        dist = self.root / "dist"
+        suites = ("all",)
+        self.make_delivery(suites=suites, scheduled=True, elapsed_ms=1300.5)
+        code = self.install(suites=suites, verifier=self.assert_staged)
+        selected = select_downloads(dist, self.version, code, tag="v" + self.version, sha="a" * 40)
+        self.assertEqual(selected["test_run"], FIXTURE_RUN_ID)
+        self.assertEqual(selected["publication_sha256"], self.attempt["publication_sha256"])
+        self.assertEqual(selected["packages"], dist / "packages")
+        self.assert_packages(selected["packages"])
+        for path in (dist / "publication.json", dist / "tests" / FIXTURE_RUN_ID / "test-results.html"):
+            with self.subTest(path=path):
+                data = path.read_bytes()
+                path.write_bytes(b"stale")
+                with self.assertRaisesRegex(ValueError, "original passing"):
+                    select_downloads(dist, self.version, code, tag="v" + self.version, sha="a" * 40)
+                path.write_bytes(data)
+        self.file("dist/tests/20261128T010203Z-111111111111/runner.log", b"earlier job")
+        with self.assertRaises(ValueError):
+            select_downloads(dist, self.version, code, tag="v" + self.version, sha="a" * 40)
+
+    def test_failed_or_incomplete_tag_never_uploads_previous_packages(self):
+        from github_candidate import select_downloads
+
+        base = self.outer
+        for status in (1, 2):
+            with self.subTest(status=status):
+                self.make_workspace(base / f"tag-{status}")
+                self.file("dist/packages/old.tar.zst", b"stale")
+                self.make_delivery(suites=("all",), exit_code=status)
+                code = self.install(suites=("all",))
+                self.assertEqual(code, status)
+                dist = self.root / "dist"
+                selected = select_downloads(dist, self.version, code, tag="v" + self.version, sha="a" * 40)
+                self.assertEqual(selected, {"diagnostics": dist / "tests"})
+                self.assertTrue((selected["diagnostics"] / FIXTURE_RUN_ID / "attempt.json").is_file())
+
     def test_authenticates_and_preserves_staged_report_instead_of_rereading_transport(self):
         import container_test_reports
 
@@ -4011,6 +4050,10 @@ class DockerDistributionInstallTests(BuildCleanFixture):
         else:
             self.assertNotIn("Snapshot packages:", result.stdout)
             self.assertNotIn("fixture host verifier reached", result.stdout)
+        from github_candidate import select_downloads
+        selected = select_downloads(snapshot, self.version, status, tag=None, sha=commit)
+        self.assertEqual(selected, {"packages": snapshot / "packages"} if status < 2 else
+                         {"diagnostics": snapshot / "tests"})
         self.assertEqual(expected, {path.name for path in snapshot.iterdir()})
         self.assertEqual({FIXTURE_RUN_ID}, {path.name for path in run.parent.iterdir()})
         self.assertEqual(before, self.workspace())

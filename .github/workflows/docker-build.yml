@@ -7,6 +7,7 @@ on:
   pull_request:
   push:
     branches-ignore: [gh-pages]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -16,51 +17,26 @@ jobs:
   build:
     name: Docker linux-x86_64
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      candidate: ${{ steps.seal.outputs.candidate }}
+      previous: ${{ steps.seal.outputs.previous }}
+      commit: ${{ steps.build.outputs.sha }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - name: Build the distribution and run all-small tests
+          ref: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.ref || '' }}
+          fetch-depth: ${{ github.event_name == 'push' && github.ref_type == 'tag' && '0' || '1' }}
+      - name: Build Docker distribution (all for release tags, all-small for snapshots)
         id: build
-        shell: bash
         env:
           BARRY_CI_GOOGLE_MAVEN_MIRROR: '1'
-        run: |
-          set -euo pipefail
-          staging=$(mktemp -d "$RUNNER_TEMP/barry-snapshot.XXXXXX")
-          delivery=$staging/delivery
-          verdict=0
-          python3.14 tools/build.py --docker --suite all-small --snapshot-output "$delivery" \
-            --snapshot-commit "$GITHUB_SHA" || verdict=$?
-          printf 'verdict=%s\n' "$verdict" >> "$GITHUB_OUTPUT"
-
-          packages=$delivery/packages
-          if [[ -e "$packages" || -L "$packages" ]]; then
-            if [[ ! -d "$packages" || -L "$packages" ]] || (( verdict != 0 && verdict != 1 )); then
-              echo 'Snapshot packages require a completed test attempt' >&2
-              exit 1
-            fi
-            python3.14 - "$delivery" "$verdict" "$GITHUB_SHA" <<'PY'
-          import sys
-          from pathlib import Path
-          sys.path.insert(0, "tools")
-          from docker_distribution import _snapshot_suffix
-          from release_packages import verify_downloads
-          from release_version import library_version
-          from test import validate_run_id
-          delivery = Path(sys.argv[1])
-          run, = (delivery / "tests").iterdir()
-          suffix = _snapshot_suffix(validate_run_id(run.name), int(sys.argv[2]), sys.argv[3])
-          verify_downloads(delivery / "packages", library_version(Path.cwd()), tested=True, suffix=suffix)
-          PY
-            printf 'packages=%s\n' "$packages" >> "$GITHUB_OUTPUT"
-          elif (( verdict == 0 )); then
-            echo 'Passing attempt is missing its snapshot packages' >&2
-            exit 1
-          elif [[ -d "$delivery/tests" ]]; then
-            printf 'diagnostics=%s\n' "$delivery/tests" >> "$GITHUB_OUTPUT"
-          fi
+        run: python3.14 tools/github_candidate.py build
       - name: Upload Rust
+        id: rust
         if: ${{ !cancelled() && steps.build.outputs.packages != '' }}
         uses: actions/upload-artifact@v7
         with:
@@ -68,6 +44,7 @@ jobs:
           archive: false
           if-no-files-found: error
       - name: Upload Python wheels
+        id: python
         if: ${{ !cancelled() && steps.build.outputs.packages != '' }}
         uses: actions/upload-artifact@v7
         with:
@@ -75,6 +52,7 @@ jobs:
           archive: false
           if-no-files-found: error
       - name: Upload Native
+        id: native
         if: ${{ !cancelled() && steps.build.outputs.packages != '' }}
         uses: actions/upload-artifact@v7
         with:
@@ -82,6 +60,7 @@ jobs:
           archive: false
           if-no-files-found: error
       - name: Upload Android
+        id: android
         if: ${{ !cancelled() && steps.build.outputs.packages != '' }}
         uses: actions/upload-artifact@v7
         with:
@@ -89,6 +68,7 @@ jobs:
           archive: false
           if-no-files-found: error
       - name: Upload iOS
+        id: ios
         if: ${{ !cancelled() && steps.build.outputs.packages != '' }}
         uses: actions/upload-artifact@v7
         with:
@@ -96,6 +76,7 @@ jobs:
           archive: false
           if-no-files-found: error
       - name: Upload SwiftPM XCFramework
+        id: xcframework
         if: ${{ !cancelled() && steps.build.outputs.packages != '' }}
         uses: actions/upload-artifact@v7
         with:
@@ -103,6 +84,7 @@ jobs:
           archive: false
           if-no-files-found: error
       - name: Upload SHA-256 checksums
+        id: checksums
         if: ${{ !cancelled() && steps.build.outputs.packages != '' }}
         uses: actions/upload-artifact@v7
         with:
@@ -110,6 +92,7 @@ jobs:
           archive: false
           if-no-files-found: error
       - name: Upload Java
+        id: java
         if: ${{ !cancelled() && steps.build.outputs.packages != '' }}
         uses: actions/upload-artifact@v7
         with:
@@ -117,6 +100,7 @@ jobs:
           archive: false
           if-no-files-found: error
       - name: Upload Wasm
+        id: wasm
         if: ${{ !cancelled() && steps.build.outputs.packages != '' }}
         uses: actions/upload-artifact@v7
         with:
@@ -124,6 +108,7 @@ jobs:
           archive: false
           if-no-files-found: error
       - name: Upload Flutter
+        id: flutter
         if: ${{ !cancelled() && steps.build.outputs.packages != '' }}
         uses: actions/upload-artifact@v7
         with:
@@ -131,6 +116,7 @@ jobs:
           archive: false
           if-no-files-found: error
       - name: Upload Python source
+        id: python_source
         if: ${{ !cancelled() && steps.build.outputs.packages != '' }}
         uses: actions/upload-artifact@v7
         with:
@@ -138,6 +124,7 @@ jobs:
           archive: false
           if-no-files-found: error
       - name: Upload the distribution overview
+        id: overview
         if: ${{ !cancelled() && steps.build.outputs.packages != '' }}
         uses: actions/upload-artifact@v7
         with:
@@ -145,13 +132,14 @@ jobs:
           archive: false
           if-no-files-found: error
       - name: Upload the test report
+        id: report
         if: ${{ !cancelled() && steps.build.outputs.packages != '' }}
         uses: actions/upload-artifact@v7
         with:
           path: ${{ steps.build.outputs.packages }}/barry-distribution-*-test-results.html
           archive: false
           if-no-files-found: error
-      - name: Upload incomplete test diagnostics
+      - name: Upload available test diagnostics
         if: ${{ !cancelled() && steps.build.outputs.diagnostics != '' }}
         uses: actions/upload-artifact@v7
         with:
@@ -163,3 +151,41 @@ jobs:
         env:
           VERDICT: ${{ steps.build.outputs.verdict }}
         run: exit "$VERDICT"
+      - name: Bind all uploads to this tested release
+        id: seal
+        if: ${{ success() && steps.build.outputs.tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPLOAD_STEPS: ${{ toJSON(steps) }}
+        run: python3.14 tools/github_candidate.py seal
+
+  release:
+    name: Publish reviewed GitHub Release
+    needs: build
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      github.event.created && !github.event.deleted && github.ref_protected &&
+      vars.BARRY_RELEASE_ENABLED == 'true' && needs.build.outputs.candidate != '' &&
+      needs.build.outputs.commit != '' && needs.build.outputs.previous != ''
+    runs-on: ubuntu-26.04
+    environment: github-release
+    concurrency:
+      group: github-release-${{ github.repository }}-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Check out the tested commit, not a mutable ref
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          ref: ${{ needs.build.outputs.commit }}
+      - name: Verify review, acceptance and original downloads before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BARRY_RELEASE_ENABLED: ${{ vars.BARRY_RELEASE_ENABLED }}
+          BARRY_RELEASE_READY: ${{ vars.BARRY_RELEASE_READY }}
+          CANDIDATE: ${{ needs.build.outputs.candidate }}
+          PREVIOUS_REVIEWS: ${{ needs.build.outputs.previous }}
+        run: python3.14 tools/github_release.py

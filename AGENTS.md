@@ -8,7 +8,7 @@ Scope: this standalone public source tree. Start with [README.md](README.md) for
 - Use standard Python installation (editable for source development). Do not add `src/python/src` or the runtime package directory to `PYTHONPATH`; only the documented source-only helper roots may be exposed as needed. Do not add an import shim or a parent-workspace fallback. Keep generated output under this checkout's `build/` by default.
 - Preserve the byte-preserving Git attributes: no LFS or text normalization.
 - Put new public non-code files in `LICENSE-ASSETS.json`; keep the standalone sdist manifest in sync where applicable. Use the [source audit](docs/release-check.md#check-and-export) for changes to the export surface.
-- Add one concise, user-facing `- ` bullet per significant change under `## Next` in [CHANGELOG.md](CHANGELOG.md). Leave the release number to the maintainer.
+- Write [CHANGELOG.md](CHANGELOG.md) for people who use Barry. Add one concise `- ` bullet under `## Next` per significant change users can observe or need to act on. Explain what they can now do, what changed for them, or how to migrate. Omit purely internal work, including GitHub Actions, CI, release automation and refactoring. If internal work changes what users receive, describe only that outcome. Leave the release number to the maintainer.
 
 ## Build and tool custody
 

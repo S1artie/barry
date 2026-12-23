@@ -88,11 +88,46 @@ tool installations/declarations are excluded from source export. Their identitie
 and upstream notices must still accompany products where the build stages them;
 copying notices alone does not establish redistribution authority.
 
+## GitHub Releases from version tags
+
+The Docker workflow distinguishes **creation of a protected version tag** from
+a branch build of the same commit. Only the former can offer a release.
+The following is an operator procedure, not part of local builds or source export.
+
+1. Prepare the version in the public repository. In `CHANGELOG.md`, keep `## Next`
+   first and put the matching release section directly below it. For example,
+   `## v1.1.3` supplies the notes for `v1.1.3`. Include a nonempty body and only
+   one matching heading. The body ends at the next level-two heading outside
+   a code fence or at EOF. The release title is exactly `v1.1.3`.
+2. Run `python3 tools/release_version.py check` against the proposed commit.
+   The canonical version in `Cargo.toml` and all projected versions must be
+   `1.1.3` in this example. The workflow never changes versions or creates
+   tags. Only an authorized maintainer may create a new lightweight or
+   annotated protected tag on a reviewed commit. Do not move or reuse tags.
+3. Inspect the tagged **Docker full build** run. It runs `--docker --suite all`,
+   not `all-small`. A failed run keeps available test diagnostics, never
+   release downloads. Success provides nine SDK tarballs, one SwiftPM ZIP,
+   the overview, SHA-256 list and report as 13 individual Actions artifacts.
+   The names use the version alone, e.g. `barry-rust-1.1.3.tar.zst`.
+4. Follow [the approval and acceptance procedure](testing.md#docker-functional-builds).
+   Do not approve while redistribution rights, including the Apple hold above,
+   or required platform checks are unresolved. **Approve and deploy** authorizes
+   only that reviewed candidate. The job checks the same bytes and existing tag,
+   verifies a draft before publishing, and reports the release URL. It never
+   rebuilds, signs or deploys to registries.
+
+For a partial upload, an existing draft/release or a missing acknowledgement,
+inspect the reported ID, remote asset inventory, hashes and tag before taking
+any further action. A lost response does not imply a failed write. Do not
+retry the write, delete assets, overwrite a release or promote another run.
+Disabling the release path and cancelling pending approvals leaves existing
+downloads and releases untouched.
+
 ## Historical manual public-only CI
 
 The former `.github/workflows/build.yml` is not part of the current checkout.
 The record below summarizes the operator authorization and three stages for
-the retained products; the maintained automatic Docker build runs `all-small` via
+the retained products; the maintained Docker workflow runs `all-small` for snapshots and `all` for release tags via
 [`docker-build.yml`](testing.md#docker-functional-builds).
 
 1. Audit/export on Linux, then transfer a tarball of **only that public tree**.

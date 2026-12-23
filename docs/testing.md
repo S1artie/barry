@@ -189,7 +189,7 @@ both architectures the runner executes once, as UID/GID10001 without
 capabilities, in the same network-isolated invocation as compilation. Loopback
 and Unix IPC remain available. The source state is checked again after tests.
 
-The `Docker full build` workflow on native x86_64 `ubuntu-26.04` runs
+For snapshots, `Docker full build` on native x86_64 `ubuntu-26.04` runs
 `tools/build.py --docker --suite all-small --snapshot-output DIR`: unit,
 generated-data, and integration tests with reduced decoder smoke. PRs,
 pushes to any branch except `gh-pages`, and manual dispatch upload nine SDK
@@ -237,6 +237,92 @@ choose a platform file from the standalone overview, [extract it into an empty
 directory](native-build.md#tests-artifacts-and-consumption), and read its root guide.
 Installation checks do not run Linux products on the host; actual Ubuntu26
 runtime and namespace teardown require separate observations.
+
+### Reviewing a tagged Docker build
+
+A new protected `vX.Y.Z` tag takes the full `--docker --suite all` path.
+It must match the source version and newest release chapter. See the
+[release guide](release-check.md) before tagging. A passing run offers
+the same 13 files individually, with plain versions; a failed suite offers
+diagnostics, **not** release packages. A tag, a snapshot (including manual
+dispatch on a tag), or a green suite alone never authorizes publication.
+
+**Administrator setup, before enabling releases:**
+
+1. Protect release tags with rulesets. Restrict creation to authorized
+   maintainers tagging reviewed commits; forbid updates, deletions and
+   bypass. Review the workflows and tools on those commits. Restrict access
+   to the disposable SDK runners and authorize their inputs separately.
+2. Pre-create the `github-release` environment. Under **Deployment branches
+   and tags** select only one **Tag** rule, `v*.*.*`, and no branches.
+   Configure **Required reviewers** with the individual maintainers allowed
+   to release (a team alone is insufficient). Use **Prevent self-review**
+   for independent review. If the person pushing or rerunning the build must
+   also approve it, explicitly permit self-review and list them as a reviewer.
+   Disable **Allow administrators to bypass configured protection rules**.
+3. Check those settings in GitHub before setting the Actions **environment**
+   variable `BARRY_RELEASE_READY` to `true` only on `github-release`. Do
+   not define it at repository or organization scope. This certifies the
+   setup, including the bypass setting, which GitHub's environment REST
+   response does not always expose. Set the **repository** Actions variable
+   `BARRY_RELEASE_ENABLED` to `true` last. Keep the path disabled if the
+   plan or repository cannot enforce these controls. Clear readiness before
+   changing protections. Only the protected publication job needs repository
+   contents write access; do not provision a personal token.
+
+**Reviewer checklist for each candidate:**
+
+1. Find the waiting **Docker full build** run. Check its repository, tag,
+   commit, run ID and attempt, original suite run and HTML verdict, and
+   the proposed changelog body against the tagged source. Inspect the 13
+   original downloads, overview links and all 12 checksum entries. Verify
+   the SHA-256 of `barry-distribution-X.Y.Z-SHA256SUMS` against the **build
+   summary**, not a digest derived solely from the downloads.
+2. While the producer is waiting, manually dispatch [Detached SDK acceptance](#independent-final-download-acceptance)
+   on that exact protected tag. From this repository, with `PRODUCER_RUN`
+   and `PIN` set to the Docker run ID and trusted lowercase list digest,
+   for example:
+
+   ```sh
+   gh workflow run sdk-acceptance.yml --ref v1.1.3 -f run="$PRODUCER_RUN" -f release=1.1.3 -f pin="$PIN"
+   ```
+
+   Review that run's `requested.json`: check repository, producer ID,
+   attempt, commit, version, checksum pin and all targets. Require success
+   for every consumer, its retained evidence and the `gate` job on that
+   same SDK run and attempt. Check all separately required physical-device,
+   runtime, camera, IDE and other observations. Unexecuted targets, missing
+   evidence or unresolved failures are not passes.
+3. Complete the [source and release checks](release-check.md), product and
+   provenance review and redistribution clearance for these exact bytes,
+   including third-party grants, notices and corresponding-source duties.
+   In particular the Zig-bundled Apple `libSystem.tbd` grant remains
+   unresolved unless independently cleared. A copied notice, a technical
+   pass or the approval comment cannot resolve a hold. Stop and reject the
+   deployment if any required decision is missing.
+4. Only after clearance, on the **Docker** run choose **Review deployments**
+   and select `github-release`. Enter exactly one line in the comment and
+   choose **Approve and deploy**. For producer run `123`, attempt `3`, and
+   SDK run `246`, attempt `1`, the comment is:
+
+   ```text
+   clearance=approved producer=123/3 sdk=246/1
+   ```
+
+   Substitute the actual numeric run IDs (not display numbers) and
+   attempts. This records your affirmative release and rights decision.
+   The job checks a fresh review by a required reviewer and the matching
+   successful SDK evidence before creating any draft. Verify the resulting
+   release URL and the original files after publication.
+
+To stop promotion, disable `BARRY_RELEASE_ENABLED` and cancel pending runs.
+Never bypass a missing review or rerun only the publisher. A different
+producer attempt requires new evidence and approval. If evidence expires,
+the tag moves, or an upload or acknowledgement fails, stop. Record the run,
+attempt, tag, release or draft ID and observed state. Inspect GitHub read-only
+and compare the remote assets and checksums before deciding on recovery.
+Do not retry uncertain writes, replace a release, repair a draft by publishing
+partial files, delete evidence, retag or substitute another run.
 
 ## Independent final-download acceptance
 
@@ -337,13 +423,18 @@ redistribution or original suite pass follows from a compile or link.
 Acceptance never edits the release or creates a new report download.
 
 The manual [Detached SDK acceptance workflow](../.github/workflows/sdk-acceptance.yml)
-takes an authorized Docker workflow run ID, exact suffixed release and trusted
-list digest. Use only a reviewed revision on disposable `sdk-consumer`
+takes an authorized Docker workflow run ID, exact release and trusted list
+digest. For [a waiting tag](#reviewing-a-tagged-docker-build) use the plain
+version without `v` on the tag itself. For snapshot inspection keep the UTC
+timestamp, commit prefix and any `-testsFailed` suffix; the request remains
+in the `acceptance-request` ZIP. The planner records the selected producer
+attempt. Use only a reviewed revision on disposable `sdk-consumer`
 runners labelled by host and hardware as in the matrix. Set runner variables
 `SDK_DEVICE`, `SDK_STUDIO`, `SDK_BROWSER_TOOLS`, `SDK_CHROMIUM` and
 `SDK_LAUNCHER` where applicable (an actual isolation launcher is needed for
 connected Windows runners). Studio rows are attended. Each job downloads
-only its exact file and checksum list. The request inventory starts every
+only its exact file and checksum list as raw files, including the unopened
+SwiftPM ZIP. The request inventory starts every
 row as unexecuted: a missing runner, missing evidence or nonzero outcome
 blocks promotion. Keep the separately uploaded diagnostics and require
 the matrix gate **in addition to** the original suite verdict, rights review

@@ -11,7 +11,7 @@ on:
         required: true
         type: string
       release:
-        description: Exact version with timestamp, commit and any failure suffix
+        description: Plain release version on its protected tag, or exact suffixed snapshot
         required: true
         type: string
       pin:
@@ -33,49 +33,32 @@ jobs:
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/github_sdk_plan.py
+            /tools/github_api.py
+            /tools/release_version.py
+            /tools/sdk_acceptance_routes.py
+            /tools/sdk_fixture.py
       - id: select
-        shell: python
-        run: |
-          import json, os, re
-          if not re.fullmatch(r'\d+\.\d+\.\d+-\d{12}-[a-f0-9]{7}(-testsFailed)?', os.environ['RELEASE']):
-              raise SystemExit('Expected an exact Docker snapshot release')
-          if not re.fullmatch('[a-f0-9]{64}', os.environ['PIN']):
-              raise SystemExit('Expected exact lowercase SHA-256 pin')
-          jobs = []
-          def add(host, routes, hardware='desktop'):
-              for route in routes.split():
-                  package = 'python-source' if route.startswith('python-source-') else route.split('-')[0]
-                  name = 'barry-' + package + '-' + os.environ['RELEASE']
-                  name += '.zip' if package == 'xcframework' else '.tar.zst'
-                  jobs.append(dict(host=host, hardware=hardware, route=route, archive=name))
-          for system in ('linux', 'macos', 'windows'):
-              for cpu in ('x86_64', 'arm64'):
-                  host = system + '-' + cpu
-                  add(host, 'native rust java python flutter-desktop')
-                  if system == 'linux' or host == 'macos-arm64':
-                      add(host, 'python-source-host python-source-wheels')
-                  if system == 'macos':
-                      add(host, 'ios xcframework', 'simulator')
-              studio = system + ('-arm64' if system == 'macos' else '-x86_64')
-              add(studio, 'android-studio java-studio', 'studio')
-          for abi in ('arm64-v8a', 'x86_64'):
-              for page in (4096, 16384):
-                  add('linux-x86_64', 'android android-kotlin android-prefab android-camera java-android java-private',
-                      f'art-{abi}-{page}')
-          add('linux-x86_64', 'flutter-android', 'android-arm64')
-          add('macos-arm64', 'flutter-ios', 'simulator')
-          add('linux-x86_64', 'wasm flutter-web-js flutter-web-wasm', 'browser')
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
-              print('matrix=' + json.dumps({'include': jobs}), file=f)
-          with open('requested.json', 'w') as f:
-              json.dump(dict(checksums_sha256=os.environ['PIN'], initial_status='unexecuted', targets=jobs), f)
+        env:
+          PRODUCER_RUN: ${{ inputs.run }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3.14 tools/github_sdk_plan.py
       - uses: actions/upload-artifact@v7
         with:
+          # Keep the snapshot ZIP. For releases upload requested.json itself,
+          # so its artifact digest attests the exact producer and matrix.
           name: acceptance-request
           path: requested.json
+          archive: ${{ contains(inputs.release, '-') }}
           if-no-files-found: error
 
   accept:
+    name: acceptance-${{ matrix.host }}-${{ matrix.hardware }}-${{ matrix.route }}
     needs: plan
     strategy:
       fail-fast: false
