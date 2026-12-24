@@ -90,7 +90,8 @@ export async function startWorkers(module, memory, builder) {
   const ready = [];
   try {
     for (let index = 0; index < count; index++) {
-      if (state !== 'starting') throw new Error('Barry helper failed during initialization');
+      // A synchronous post failure already rejected readiness with its cause.
+      if (state !== 'starting') break;
       const helper = new Worker(new URL('./rayon-helper.mjs', import.meta.url), {
         type: 'module', name: `barry-rayon-helper-${index + 1}`
       });

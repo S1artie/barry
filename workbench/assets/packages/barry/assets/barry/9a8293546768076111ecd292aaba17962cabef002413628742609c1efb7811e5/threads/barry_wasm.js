@@ -4,10 +4,10 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
-// build/work/20261217T121750Z-149c9eb78181/wasm/threads/bindgen/barry_wasm.js
+// build/work/20261224T010626Z-e0739b3e3970/wasm/threads/bindgen/barry_wasm.js
 import { startWorkers } from "../thread-pool.mjs";
 
-// build/work/20261217T121750Z-149c9eb78181/wasm/threads/bindgen/snippets/barry-09f92d8d54008f64/inline0.js
+// build/work/20261224T010626Z-e0739b3e3970/wasm/threads/bindgen/snippets/barry-8d1c992ad76fc900/inline0.js
 var inline0_exports = {};
 __export(inline0_exports, {
   barryEpochMilliseconds: () => barryEpochMilliseconds
@@ -19,7 +19,7 @@ function barryEpochMilliseconds() {
   return barryRealmOrigin + barryPerformanceNow();
 }
 
-// build/work/20261217T121750Z-149c9eb78181/wasm/threads/bindgen/snippets/barry-09f92d8d54008f64/inline1.js
+// build/work/20261224T010626Z-e0739b3e3970/wasm/threads/bindgen/snippets/barry-8d1c992ad76fc900/inline1.js
 var inline1_exports = {};
 __export(inline1_exports, {
   barry_dedicated_worker: () => barry_dedicated_worker,
@@ -32,7 +32,7 @@ function barry_dedicated_worker() {
   return typeof DedicatedWorkerGlobalScope !== "undefined" && globalThis instanceof DedicatedWorkerGlobalScope;
 }
 
-// build/work/20261217T121750Z-149c9eb78181/wasm/threads/bindgen/snippets/barry-09f92d8d54008f64/inline2.js
+// build/work/20261224T010626Z-e0739b3e3970/wasm/threads/bindgen/snippets/barry-8d1c992ad76fc900/inline2.js
 var inline2_exports = {};
 __export(inline2_exports, {
   barry_observed_hardware_cpus: () => barry_observed_hardware_cpus
@@ -42,7 +42,7 @@ function barry_observed_hardware_cpus() {
   return Number.isSafeInteger(value) && value > 0 && value <= 4294967295 ? value : 0;
 }
 
-// build/work/20261217T121750Z-149c9eb78181/wasm/threads/bindgen/barry_wasm.js
+// build/work/20261224T010626Z-e0739b3e3970/wasm/threads/bindgen/barry_wasm.js
 var WasmRegionDecoder = class {
   __destroy_into_raw() {
     const ptr = this.__wbg_ptr;
@@ -593,10 +593,10 @@ function __wbg_get_imports(memory) {
   return {
     __proto__: null,
     "./barry_wasm_bg.js": import0,
-    "./snippets/barry-09f92d8d54008f64/inline0.js": inline0_exports,
-    "./snippets/barry-09f92d8d54008f64/inline1.js": inline1_exports,
-    "./snippets/barry-09f92d8d54008f64/inline1.js": inline1_exports,
-    "./snippets/barry-09f92d8d54008f64/inline2.js": inline2_exports
+    "./snippets/barry-8d1c992ad76fc900/inline0.js": inline0_exports,
+    "./snippets/barry-8d1c992ad76fc900/inline1.js": inline1_exports,
+    "./snippets/barry-8d1c992ad76fc900/inline1.js": inline1_exports,
+    "./snippets/barry-8d1c992ad76fc900/inline2.js": inline2_exports
   };
 }
 function wasm_bindgen_9850a6d9e2ac92fd___convert__closures_____invoke___js_sys_cf2ddb75e8a8d0df___futures__task__wait_async_polyfill__MessageEvent______true_(arg0, arg1, arg2) {

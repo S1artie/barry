@@ -23,6 +23,8 @@ export {supportedSymbologies};
 // failed promise: selecting a different artifact would hide a deployment error.
 let selectedExecution;
 let initialization;
+let rejectStartup;
+let startupPort;
 let binding;
 let memory;
 let commonTimeOrigin;
@@ -95,6 +97,7 @@ function requireThreadEnvironment() {
  * @throws Conflicting initialization or unavailable SIMD/isolation rejects.
  */
 export default async function init(options = {}) {
+  assertPoolOpen();
   const execution = executionOption(options);
   if (execution === 'threads') requireThreadEnvironment();
   const hardware = globalThis.navigator?.hardwareConcurrency;
@@ -123,61 +126,101 @@ export default async function init(options = {}) {
     if (!Number.isFinite(origin) || origin < 0 || origin > realmTimeOrigin + performance.now()) {
       throw tagError(new RangeError('invalid browser clock origin'), 'INVALID_ARGUMENT');
     }
+    assertPoolOpen(); // Option getters can call closeThreadPool.
     selectedExecution = execution;
     participantCapacity = participants;
     availableCpus = hardware;
     commonTimeOrigin = origin;
-    initialization = (async () => {
-      if (execution === 'threads') {
-        // Keep the same URL-based singleton as the separately shipped Wasm glue.
-        poolTransport = await import(new URL('./thread-pool.mjs', import.meta.url).href);
-        if (poolTransport.workerProtocolVersion !== workerProtocolVersion) {
-          throw new Error('incompatible Barry thread-pool protocol; rebuild the complete browser package (worker13)');
-        }
-        poolTransport.configureThreadPool({commonTimeOrigin, fatalPort, participants});
-      }
-      const url = execution === 'threads'
-        ? new URL('./threads/barry_wasm.js', import.meta.url)
-        : new URL('./serial/barry_wasm.js', import.meta.url);
-      const loaded = await import(url.href);
-      await loaded.default();
-      if (loaded.optionsContractVersion?.() !== optionsContractVersion ||
-          loaded.ownerProfileProtocolVersion13?.() !== workerProtocolVersion ||
-          loaded.supportedSymbologies?.() !== supportedSymbologyMask) {
-        throw new Error('incompatible Barry Wasm capability/options/protocol; rebuild the complete browser package (options6/worker13)');
-      }
-      loaded.initializeClock(commonTimeOrigin);
-      if (execution === 'threads') await loaded.initializeThreadPool(commonTimeOrigin, participants);
-      if (execution === 'threads' && poolTransport.threadPoolHelperCount() !== participants - 1) {
-        throw new Error('threaded helper readiness does not match requested capacity');
-      }
-      memory = loaded.wasmMemory();
-      binding = loaded;
-      return Object.freeze({ Scanner, RegionDecoder, execution, participantCapacity: participants,
-        optionsContractVersion, supportedSymbologies });
-    })().catch(error => {
-      try { poolTransport?.closeThreadPool(); } catch { /* retain the first initialization failure */ }
-      throw tagError(error, 'INITIALIZATION_FAILED');
+    startupPort = fatalPort;
+    // Import and Wasm compilation cannot be aborted. Settle callers immediately
+    // on close, but keep observing startup so late resources are released.
+    initialization = new Promise((resolve, reject) => {
+      rejectStartup = reject;
+      initialize(execution, participants).then(resolve, reject);
     });
   }
+  assertPoolOpen();
   return initialization;
+}
+
+function closedError() { return tagError(new Error('Barry module is closed'), 'CLOSED'); }
+function assertPoolOpen() {
+  if (poolClosed) throw closedError();
+}
+
+async function initialize(execution, participants) {
+  let loaded;
+  try {
+    if (execution === 'threads') {
+      // Use the same URL-based singleton as the separately shipped Wasm glue.
+      poolTransport = await import(new URL('./thread-pool.mjs', import.meta.url).href);
+      assertPoolOpen();
+      if (poolTransport.workerProtocolVersion !== workerProtocolVersion) {
+        throw new Error('incompatible Barry thread-pool protocol; rebuild the complete browser package (worker13)');
+      }
+      poolTransport.configureThreadPool({commonTimeOrigin, fatalPort: startupPort, participants});
+      startupPort = undefined; // The transport now owns it.
+    }
+    const url = new URL(`./${execution}/barry_wasm.js`, import.meta.url);
+    const artifact = await import(url.href);
+    assertPoolOpen();
+    await artifact.default();
+    loaded = artifact;
+    assertPoolOpen();
+    if (loaded.optionsContractVersion?.() !== optionsContractVersion ||
+        loaded.ownerProfileProtocolVersion13?.() !== workerProtocolVersion ||
+        loaded.supportedSymbologies?.() !== supportedSymbologyMask) {
+      throw new Error('incompatible Barry Wasm capability/options/protocol; rebuild the complete browser package (options6/worker13)');
+    }
+    loaded.initializeClock(commonTimeOrigin);
+    if (execution === 'threads') {
+      await loaded.initializeThreadPool(commonTimeOrigin, participants);
+      assertPoolOpen();
+      if (poolTransport.threadPoolHelperCount() !== participants - 1) {
+        throw new Error('threaded helper readiness does not match requested capacity');
+      }
+    }
+    memory = loaded.wasmMemory();
+    binding = loaded;
+    return Object.freeze({Scanner, RegionDecoder, execution, participantCapacity: participants,
+      optionsContractVersion, supportedSymbologies});
+  } catch (error) {
+    // Rust rejects close while starting. Only close this unpublished binding
+    // once its own asynchronous initialization has settled.
+    try { releasePool(loaded); } catch { /* retain the first initialization failure */ }
+    throw tagError(error, 'INITIALIZATION_FAILED');
+  } finally {
+    rejectStartup = undefined;
+  }
+}
+
+function releasePool(loaded) {
+  const transport = poolTransport, port = startupPort;
+  poolTransport = startupPort = undefined;
+  try {
+    if (loaded && selectedExecution === 'threads') loaded.closeThreadPool();
+  } finally {
+    try { transport?.closeThreadPool(); }
+    finally { port?.close(); }
+  }
 }
 
 /** Idempotently shut down the module-wide stack after all direct owners close.
  * Individual owners never close this shared pool; shutdown permanently forbids
- * new owners, while already copied result records remain usable.
+ * new owners, while already copied result records remain usable. Before readiness
+ * this cancels pending initialization with CLOSED, even during module loading.
  */
 export function closeThreadPool() {
   if (poolClosed) return;
   poolClosed = true;
+  rejectStartup?.(closedError());
+  rejectStartup = undefined;
   try {
-    try {
-      if (binding && selectedExecution === 'threads') binding.closeThreadPool();
-    } finally {
-      poolTransport?.closeThreadPool();
-    }
+    releasePool(binding);
   } catch (error) {
     throw fatalError(error);
+  } finally {
+    binding = memory = undefined;
   }
 }
 
@@ -254,11 +297,12 @@ class Owner {
   /** Allocate the selected native owner; constructors never inspect pixels. */
   constructor(options, decoder) {
     const execution = executionOption(options, selectedExecution);
+    assertPoolOpen();
     if (!binding) throw tagError(new Error('Barry module is not initialized'), 'INITIALIZATION_FAILED');
-    if (poolClosed) throw tagError(new Error('Barry module is closed'), 'CLOSED');
     if (execution === 'threads') requireThreadEnvironment();
     if (execution !== selectedExecution) throw tagError(new Error('execution mode does not match initialized module'), 'INVALID_ARGUMENT');
     const participants = participantOption(options, participantCapacity);
+    assertPoolOpen();
     try {
       this.#native = decoder ? new binding.WasmRegionDecoder(participants) : new binding.WasmScanner(participants);
     } catch (error) {

@@ -105,7 +105,7 @@ export function scanOptions(options = {}, localization, supplied = false) {
     const subtypes = settings?.subtypes;
     result[field] = subtypes === undefined ? (1 << bits.size) - 1 : maskOf(subtypes, bits, `${family} subtype`);
     if (family === 'dataBar' && settings && Object.hasOwn(settings, 'readLinkedComponent')) {
-      const readLinkedComponent = settings.readLinkedComponent;
+      const {readLinkedComponent = true} = settings;
       if (typeof readLinkedComponent !== 'boolean') throw new RangeError('invalid DataBar readLinkedComponent');
       dataBarReadLinkedComponent = Number(readLinkedComponent);
     }
