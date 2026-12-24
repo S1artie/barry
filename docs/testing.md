@@ -283,18 +283,12 @@ dispatch on a tag), or a green suite alone never authorizes publication.
    including third-party grants, notices and corresponding-source duties.
    In particular the Zig-bundled Apple `libSystem.tbd` grant remains
    unresolved unless independently cleared. A copied notice, a technical
-   pass or the approval comment cannot resolve a hold. Stop and reject the
+   pass or deployment approval cannot resolve a hold. Stop and reject the
    deployment if any required decision is missing.
 3. Only after clearance, on the **Docker** run choose **Review deployments**
-   and select `github-release`. Copy the exact one-line comment from the
-   build summary and choose **Approve and deploy**. For Docker run ID `123`
-   (not the display number), attempt `3`, the comment is:
-
-   ```text
-   clearance=approved producer=123/3
-   ```
-
-   This records your affirmative release and rights decision. The job
+   and select `github-release`. Choose **Approve and deploy** to confirm
+   your release and redistribution decision for this attempt. Comments
+   are optional and do not affect authorization. The job
    verifies a fresh review by a required reviewer for the active attempt
    before creating any draft. Verify the resulting release URL and the
    original files after publication.

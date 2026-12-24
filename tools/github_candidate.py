@@ -16,7 +16,7 @@ import github_tag
 import release_packages
 from docker_distribution import _snapshot_suffix
 from github_api import GitHub
-from github_review import clearance_comment, review_history
+from github_review import review_history
 from release_version import library_version
 from rust_build_proof import facts
 from test import validate_run_id
@@ -138,9 +138,9 @@ def seal():
               f"Docker `all` passed: `{result['test_run']}` · [HTML report]({base}/artifacts/{report['id']})\n\n"
               f"Producer run `{candidate['run_id']}`, attempt `{candidate['attempt']}` · "
               f"SHA256SUMS pin `{result['pin']}`.\n\n"
-              f"Review the original downloads and confirm redistribution rights. Only after clearance, "
-              f"approve `github-release` in **Review deployments** with this exact comment:\n\n"
-              f"```text\n{clearance_comment(candidate)}\n```\n\n"
+              "Review the original downloads and confirm redistribution rights. Only after clearance, "
+              "select `github-release` in **Review deployments** and choose **Approve and deploy**. "
+              "No comment is required.\n\n"
               f"### Release notes\n\n{notes}", file=summary)
 
 

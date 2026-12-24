@@ -97,9 +97,8 @@ class DeploymentTests(unittest.TestCase):
         self.environment = dict(target, protection_rules=[self.required],
                                 deployment_branch_policy=dict(protected_branches=False, custom_branch_policies=True))
         self.policies = dict(total_count=1, branch_policies=[dict(type='tag', name='v*.*.*')])
-        self.review = dict(environments=[target], state='approved', user=dict(id=9, type='User'),
-                           comment='clearance=approved producer=123/3')
-        self.history = [dict(self.review, comment='clearance=approved producer=123/1'),
+        self.review = dict(environments=[target], state='approved', user=dict(id=9, type='User'), comment='')
+        self.history = [dict(self.review),
                         dict(self.review, state='rejected', comment='earlier attempt')]
         api.documents.update({
             'actions/runs/123/approvals': self.history,
@@ -115,15 +114,26 @@ class DeploymentTests(unittest.TestCase):
         with patch.dict(record, changes), self.assertRaises(ValueError):
             authorize(self.api, self.candidate, self.previous)
 
-    def test_one_fresh_approval_without_an_sdk_run_regardless_of_history_order(self):
+    def test_first_approval_needs_no_comment_or_special_text(self):
+        self.history.clear()
+        previous = review_history(self.api, 123)
+        self.history.append(self.review)
+        for comment in ('', 'Reviewed the downloads', None):
+            with self.subTest(comment=comment), patch.dict(self.review, comment=comment):
+                authorize(self.api, self.candidate, previous)
+        del self.review['comment']
+        authorize(self.api, self.candidate, previous)
+
+    def test_one_identical_new_approval_counts_regardless_of_history_order(self):
         authorize(self.api, self.candidate, self.previous)
         stale = review_history(self.api, 123)
         with self.assertRaises(ValueError):
             authorize(self.api, self.candidate, stale)
         self.history.append(dict(self.review))
         with self.assertRaises(ValueError):
-            authorize(self.api, self.candidate, stale)
+            authorize(self.api, self.candidate, self.previous)
         self.history.pop()
+        self.check_denied(self.history[0], comment='edited prior review')
         self.history.pop(0)
         with self.assertRaises(ValueError):
             authorize(self.api, self.candidate, self.previous)
@@ -131,15 +141,10 @@ class DeploymentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             authorize(self.api, self.candidate, self.previous)
 
-    def test_no_bypass_or_implicit_clearance(self):
+    def test_no_bypass_or_authorization_by_comment(self):
         for state in ('pending', 'rejected', 'cancelled', 'expired', 'bypassed'):
             with self.subTest(state=state):
-                self.check_denied(self.review, state=state)
-        for comment in ('', 'approve', 'sdk=246/1', 'clearance=denied producer=123/3',
-                        'clearance=approved producer=123/2', 'clearance=approved producer=124/3',
-                        'clearance=approved producer=123/3 sdk=246/1', 'clearance=approved producer=123/3\nnot cleared'):
-            with self.subTest(comment=comment):
-                self.check_denied(self.review, comment=comment)
+                self.check_denied(self.review, state=state, comment='approved')
         self.check_denied(self.review, environments=[])
         self.check_denied(self.review, environments=[dict(name='other', id=567)])
         self.check_denied(self.review, environments=[dict(name='github-release', id=568)])

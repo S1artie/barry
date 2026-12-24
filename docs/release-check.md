@@ -111,8 +111,8 @@ The following is an operator procedure, not part of local builds or source expor
    The names use the version alone, e.g. `barry-rust-1.1.3.tar.zst`.
 4. Follow [the tagged build review procedure](testing.md#reviewing-a-tagged-docker-build).
    Check the original downloads and confirm redistribution rights, including
-   the Apple hold above. Only then copy the approval comment from the build
-   summary into **Review deployments** and choose **Approve and deploy**.
+   the Apple hold above. Only then select `github-release` in **Review
+   deployments** and choose **Approve and deploy**. Comments are optional.
    The job checks the same bytes and existing tag, verifies a draft before
    publishing, and reports the release URL. It never rebuilds, signs or deploys
    to registries.

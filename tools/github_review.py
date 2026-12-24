@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Barry contributors
 """Read-only deployment authorization for the active tagged Docker run."""
+from collections import Counter
 import hashlib
 import json
 
@@ -18,32 +19,33 @@ def _reviews(api, run_id):
     return reviews
 
 
-def _digest(reviews):
-    # GitHub reports neither an attempt nor a timestamp for a deployment
-    # review. Compare the entire multiset, not the position of the last row.
-    rows = sorted(json.dumps(item, sort_keys=True, separators=(',', ':')) for item in reviews)
-    return hashlib.sha256('\n'.join(rows).encode('ascii')).hexdigest()
+def _digest(review):
+    row = json.dumps(review, sort_keys=True, separators=(',', ':'))
+    return hashlib.sha256(row.encode('ascii')).hexdigest()
 
 
 def review_history(api, run_id: int) -> str:
     """Capture before the job referencing the protected environment can start."""
-    return _digest(_reviews(api, run_id))
-
-
-def clearance_comment(candidate):
-    return f"clearance=approved producer={candidate['run_id']}/{candidate['attempt']}"
+    return json.dumps([_digest(review) for review in _reviews(api, run_id)])
 
 
 def _fresh_review(api, candidate, previous):
-    reviews = _reviews(api, candidate['run_id'])
-    expected = clearance_comment(candidate)
-    matches = [review for review in reviews if review['comment'] == expected]
-    if len(matches) != 1:
-        raise ValueError('Expected one explicit clearance for the current producer attempt')
-    review = matches[0]
-    if review['state'] != 'approved' or _digest(item for item in reviews if item is not review) != previous:
-        raise ValueError('Expected a fresh approval and otherwise unchanged deployment review history')
-    return review
+    # GitHub reports neither an attempt nor a timestamp. The same reviewer can
+    # approve successive attempts with identical records, in any response order.
+    history = json.loads(previous)
+    if not isinstance(history, list):
+        raise ValueError('Invalid deployment review snapshot')
+    remaining = Counter(history)
+    added = []
+    for review in _reviews(api, candidate['run_id']):
+        digest = _digest(review)
+        if remaining[digest]:
+            remaining[digest] -= 1
+        else:
+            added.append(review)
+    if remaining.total() or len(added) != 1 or added[0]['state'] != 'approved':
+        raise ValueError('Expected one fresh approval and otherwise unchanged deployment review history')
+    return added[0]
 
 
 def _require_reviewer(api, review, producer):
