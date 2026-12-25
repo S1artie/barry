@@ -15,6 +15,7 @@ from urllib.parse import quote, urlsplit
 
 _API = "api.github.com"
 _UPLOADS = "uploads.github.com"
+_GITHUB_JSON = "application/vnd.github+json"
 _STORAGE = re.compile(r"(?:release-assets|objects)\.githubusercontent\.com|"
                       r"[a-z0-9-]+\.(?:blob\.core\.windows\.net|actions\.githubusercontent\.com)")
 
@@ -53,7 +54,7 @@ class GitHub:
         return f"/repos/{self.repository}/{path}"
 
     def _json(self, method, path, *, data=None, stream=None):
-        headers = {**self._headers, "Accept": "application/vnd.github+json"}
+        headers = {**self._headers, "Accept": _GITHUB_JSON}
         host, body = _API, None
         if stream is not None:
             host, body = _UPLOADS, stream
@@ -83,8 +84,8 @@ class GitHub:
             number += 1
 
     @contextmanager
-    def _binary(self, path: str) -> Iterator[HTTPResponse]:
-        headers = {**self._headers, "Accept": "application/octet-stream"}
+    def _binary(self, path: str, *, accept: str) -> Iterator[HTTPResponse]:
+        headers = {**self._headers, "Accept": accept}
         with _request(_API, "GET", self._path(path), headers) as response:
             if response.status == 200:
                 yield response
@@ -100,13 +101,14 @@ class GitHub:
             yield response
 
     def download(self, path: str, dest: Path) -> None:
-        with self._binary(path) as response, dest.open("xb") as output:
+        # Actions negotiates the signed redirect with the REST media type, not the file type.
+        with self._binary(path, accept=_GITHUB_JSON) as response, dest.open("xb") as output:
             shutil.copyfileobj(response, output, length=1024 * 1024)
             if response.length:
                 raise RuntimeError("truncated GitHub download")
 
     def asset_digest(self, asset_id: int) -> str:
-        with self._binary(f"releases/assets/{asset_id}") as response:
+        with self._binary(f"releases/assets/{asset_id}", accept="application/octet-stream") as response:
             return "sha256:" + hashlib.file_digest(response, "sha256").hexdigest()
 
     def create_draft(self, tag: str, notes: str) -> dict:

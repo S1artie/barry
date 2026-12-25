@@ -75,13 +75,19 @@ class TransportTests(unittest.TestCase):
         (path, first), (resource, second) = self.requests
         self.assertEqual(path, f"/repos/{REPO}/actions/artifacts/9/zip")
         self.assertEqual(first["Authorization"], "Bearer private-token")
-        self.assertEqual(first["Accept"], "application/octet-stream")
+        self.assertEqual(first["Accept"], "application/vnd.github+json")
         self.assertEqual(resource, "/container/file?sig=private%2Bsignature")
         self.assertEqual(second["Host"], "production.blob.core.windows.net")
         self.assertNotIn("Authorization", second)
         with self.assertRaises(RuntimeError):
             self.api.download("actions/artifacts/9/zip", self.dest)
         self.assertEqual(self.dest.read_bytes(), raw)
+
+    def test_artifact_media_type_error_stops_before_writing(self):
+        self.replies.append(response({"message": "Unsupported Media Type"}, 415))
+        with self.assertRaisesRegex(RuntimeError, "HTTP 415"):
+            self.api.download("actions/artifacts/9/zip", self.dest)
+        self.assertFalse(self.dest.exists())
 
     def test_redirect_policy_http_errors_and_truncation(self):
         for origin in ("http://release-assets.githubusercontent.com", "https://objects.githubusercontent.com.evil.test",
@@ -172,7 +178,8 @@ class Repository:
             self.readbacks.append(self.release["draft"])
             return response(self.release["assets"])
         if method == "GET" and path == "releases/assets/71":
-            return response(self.files[self.release["assets"][0]["name"]])
+            asset = self.release["assets"][0]
+            return response(self.files[asset["name"]] if headers["Accept"] == "application/octet-stream" else asset)
         if method == "GET" and path == "releases/17":
             return response(self.release)
         if method == "PATCH" and path == "releases/17" and json.loads(body) == {"draft": False}:
